@@ -123,22 +123,25 @@ final class RecordPages {
         RecordsTable<Membership> rows = new RecordsTable<>(shell.data().memberships(), "memberships",
                 "No subscriptions yet", "Add a member and an offered plan before starting a subscription.");
         var compactDate = java.time.format.DateTimeFormatter.ofPattern("dd MMM yy", Formats.INDIA);
-        TableColumn<Membership, LocalDate> start = Ui.column("START", 104,
+        TableColumn<Membership, LocalDate> start = Ui.column("START", 94,
                 Membership::start, compactDate::format, "");
-        TableColumn<Membership, LocalDate> expiry = Ui.column("EXPIRY", 104,
+        TableColumn<Membership, LocalDate> expiry = Ui.column("EXPIRY", 94,
                 Membership::end, compactDate::format, "");
-        TableColumn<Membership, Membership.Status> status = Ui.chipColumn("STATUS", 112,
+        TableColumn<Membership, Membership.Status> status = Ui.chipColumn("STATUS", 104,
                 overview::status, RecordPages::statusColor);
-        start.setMinWidth(88);
-        expiry.setMinWidth(88);
-        status.setMinWidth(92);
-        rows.columns(Ui.column("MEMBER", 168, overview::memberName, text -> text, "primary-cell"),
-                Ui.textColumn("PLAN", 142, Membership::planName),
-                Ui.column("TERM", 96, Membership::term, Object::toString, ""), start, expiry,
+        start.setMinWidth(92);
+        expiry.setMinWidth(92);
+        status.setMinWidth(88);
+        TableColumn<Membership, String> paidCol = Ui.chipColumn("PAYMENT", 104,
+                term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
+                paid -> "Paid".equals(paid) ? "chip-active" : "chip-expiring");
+        paidCol.setMinWidth(90);
+        rows.columns(Ui.column("MEMBER", 142, overview::memberName, text -> text, "primary-cell"),
+                Ui.textColumn("PLAN", 122, Membership::planName),
+                Ui.column("TERM", 88, Membership::term, Object::toString, ""), start, expiry,
                 status,
-                Ui.column("FEE", 96, Membership::fee, Formats::money, "numeric-cell"),
-                Ui.chipColumn("PAYMENT", 98, term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
-                        paid -> "Paid".equals(paid) ? "chip-active" : "chip-expiring"));
+                Ui.column("FEE", 88, Membership::fee, Formats::money, "numeric-cell"),
+                paidCol);
         rows.defaultSort(start, TableColumn.SortType.DESCENDING);
         rows.details(term -> shell.forms().membershipDetails(term, overview));
         Node toolbar = toolbar(rows, termFilter, "Search subscriptions", statuses(false),
@@ -237,6 +240,7 @@ final class RecordPages {
         });
         HBox tabs = Ui.row(4, subscriptions, catalog);
         tabs.getStyleClass().add("view-tabs");
+        tabs.setMaxWidth(Region.USE_PREF_SIZE);
         return tabs;
     }
 

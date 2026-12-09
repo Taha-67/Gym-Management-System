@@ -4,25 +4,21 @@ import in.ironline.model.Activity;
 import in.ironline.model.Membership;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
+import javafx.animation.*;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.chart.BarChart;
-import javafx.scene.chart.CategoryAxis;
-import javafx.scene.chart.NumberAxis;
-import javafx.scene.chart.XYChart;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
-import javafx.util.StringConverter;
+import javafx.util.Duration;
 
 import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -30,55 +26,159 @@ import static in.ironline.model.Membership.Status.*;
 import static in.ironline.service.Formats.money;
 
 final class Dashboard {
+    private static final Interpolator EASE_OUT = Interpolator.SPLINE(0.22, 1.0, 0.36, 1.0);
+
     private Dashboard() {}
 
     static Node build(Shell shell, GymOverview view) {
+        boolean animate = !Shell.reduceMotion();
         String date = shell.today().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Formats.INDIA));
-        HBox dateLabel = Ui.row(8, Glyph.PLANS.draw(), Ui.label(date, "emphasis"));
+        HBox dateLabel = Ui.row(7, Glyph.PLANS.draw(15), Ui.label(date, "emphasis"));
         dateLabel.getStyleClass().add("dashboard-date");
         dateLabel.setMaxHeight(34);
+
+        HBox quickActions = Ui.row(8,
+                dateLabel,
+                Ui.button("Member", Glyph.PLUS, "secondary", () -> shell.forms().member(null)),
+                Ui.button("Subscription", Glyph.PLUS, "secondary", () -> shell.forms().membership(null)),
+                Ui.button("Record fee", Glyph.PAYMENTS, "primary", () -> shell.forms().payment(null)));
+        quickActions.setAlignment(Pos.CENTER_RIGHT);
+
         ScrollPane scroll = new ScrollPane();
-        VBox content = new VBox(12,
-                RecordPages.header("Gym overview", "Membership, trainer allocation and fee activity at a glance.", dateLabel),
-                metrics(shell, view),
-                split(65, collections(view, shell, scroll), breakdown(shell, view)),
-                split(54, activity(shell), expiring(shell, view)));
+        Node kpiBand = metrics(shell, view, animate);
+        Node middleRow = split(57, collections(view, shell, scroll, animate), breakdown(shell, view, animate));
+        Node bottomRow = split(48, activity(shell, view), expiring(shell, view));
+
+        VBox content = new VBox(10,
+                RecordPages.header("Gym overview", "Membership health, trainer capacity, and fee collections at a glance.", quickActions),
+                kpiBand,
+                middleRow,
+                bottomRow);
         content.getStyleClass().add("dashboard-page");
         scroll.setContent(content);
         scroll.getStyleClass().add("dashboard-scroll");
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPannable(false);
+
+        if (animate) {
+            staggerEntrance(kpiBand, 0);
+            staggerEntrance(middleRow, 55);
+            staggerEntrance(bottomRow, 110);
+        }
         return scroll;
     }
 
-    private static Node metrics(Shell shell, GymOverview view) {
+    private static void staggerEntrance(Node node, long delayMs) {
+        node.setOpacity(0);
+        node.setTranslateY(10);
+        FadeTransition fade = new FadeTransition(Duration.millis(260), node);
+        fade.setToValue(1);
+        fade.setInterpolator(EASE_OUT);
+        TranslateTransition move = new TranslateTransition(Duration.millis(260), node);
+        move.setToY(0);
+        move.setInterpolator(EASE_OUT);
+        ParallelTransition seq = new ParallelTransition(fade, move);
+        seq.setDelay(Duration.millis(delayMs));
+        seq.play();
+    }
+
+    private static Node metrics(Shell shell, GymOverview view, boolean animate) {
         GridPane band = new GridPane();
-        band.getStyleClass().add("metric-band");
-        List<Node> metrics = List.of(
-                metric("Total members", String.valueOf(shell.data().members().size()), "In the directory", Glyph.MEMBERS, ""),
-                metric("Active memberships", String.valueOf(view.count(ACTIVE) + view.count(EXPIRING)), "Includes expiring", Glyph.CHECK, "metric-positive"),
-                metric("Expiring soon", String.valueOf(view.count(EXPIRING)), "Within 7 days", Glyph.CLOCK, "metric-warning"),
-                metric("Trainers", String.valueOf(shell.data().trainers().size()), "In the roster", Glyph.TRAINERS, ""),
-                metric("Recorded revenue", money(view.revenue()), "All-time fees", Glyph.PAYMENTS, "metric-positive"));
-        for (int index = 0; index < metrics.size(); index++) {
+        band.setHgap(12);
+        band.getStyleClass().add("kpi-grid");
+
+        long totalMembers = shell.data().members().size();
+        long activeCount = view.count(ACTIVE) + view.count(EXPIRING);
+        long expiringCount = view.count(EXPIRING);
+        int trainerCount = shell.data().trainers().size();
+        int assignedMembers = shell.data().trainers().stream()
+                .mapToInt(t -> view.roster(t.id()).size()).sum();
+        int totalCapacity = shell.data().trainers().stream()
+                .mapToInt(t -> t.capacity()).sum();
+        long activePct = totalMembers == 0 ? 0 : Math.round((double) activeCount * 100.0 / totalMembers);
+        long capPct = totalCapacity == 0 ? 0 : Math.round((double) assignedMembers * 100.0 / totalCapacity);
+
+        VBox totalCard = kpiCard("Total members", totalMembers, "In directory",
+                totalMembers + " registered", "pill-neutral", Glyph.MEMBERS, "",
+                animate, () -> shell.navigate(Shell.Section.MEMBERS));
+
+        VBox activeCard = kpiCard("Active plans", activeCount, "Includes expiring",
+                activePct + "% of roster", "pill-lime", Glyph.CHECK, "metric-positive",
+                animate, () -> shell.showMembers(ACTIVE.toString()));
+
+        VBox expiringCard = kpiCard("Expiring soon", expiringCount, "Within 7 days",
+                expiringCount == 0 ? "All clear" : "Needs renewal",
+                expiringCount == 0 ? "pill-neutral" : "pill-amber",
+                Glyph.CLOCK, expiringCount > 0 ? "metric-warning" : "",
+                animate, shell::showExpiring);
+
+        VBox trainerCard = kpiTextCard("Trainer load", assignedMembers + " / " + totalCapacity,
+                trainerCount + (trainerCount == 1 ? " active coach" : " active coaches"),
+                capPct + "% allocated", "pill-neutral", Glyph.TRAINERS, "",
+                DashboardCharts.segmentedBar(assignedMembers, Math.max(1, totalCapacity), 5),
+                () -> shell.navigate(Shell.Section.TRAINERS));
+
+        VBox revenueCard = kpiTextCard("Recorded revenue", money(view.revenue()),
+                shell.data().payments().size() + " receipts logged",
+                "All-time", "pill-lime", Glyph.PAYMENTS, "metric-positive",
+                null, () -> shell.navigate(Shell.Section.PAYMENTS));
+
+        List<VBox> cards = List.of(totalCard, activeCard, expiringCard, trainerCard, revenueCard);
+        for (int index = 0; index < cards.size(); index++) {
             ColumnConstraints column = new ColumnConstraints();
-            column.setPercentWidth(100.0 / metrics.size());
+            column.setPercentWidth(100.0 / cards.size());
             band.getColumnConstraints().add(column);
-            band.add(metrics.get(index), index, 0);
+            band.add(cards.get(index), index, 0);
         }
         return band;
     }
 
-    private static VBox metric(String title, String value, String note, Glyph icon, String style) {
+    private static VBox kpiCard(String title, long value, String note, String badgeText, String badgeStyle,
+                                Glyph icon, String valueStyle, boolean animate, Runnable onClick) {
+        Label amount = Ui.label(Long.toString(value), "metric-value");
+        if (!valueStyle.isBlank()) amount.getStyleClass().add(valueStyle);
+        DashboardCharts.animateCount(amount, value, animate);
+        return buildKpiTile(title, amount, note, badgeText, badgeStyle, icon, null, onClick);
+    }
+
+    private static VBox kpiTextCard(String title, String value, String note, String badgeText, String badgeStyle,
+                                    Glyph icon, String valueStyle, Node bottomExtra, Runnable onClick) {
         Label amount = Ui.label(value, "metric-value");
-        if (!style.isBlank()) amount.getStyleClass().add(style);
+        if (!valueStyle.isBlank()) amount.getStyleClass().add(valueStyle);
         amount.setTooltip(new Tooltip(value));
-        HBox head = Ui.row(5, Ui.label(title, "metric-label"), Ui.space(), icon.draw());
+        return buildKpiTile(title, amount, note, badgeText, badgeStyle, icon, bottomExtra, onClick);
+    }
+
+    private static VBox buildKpiTile(String title, Label amount, String note, String badgeText,
+                                     String badgeStyle, Glyph icon, Node bottomExtra, Runnable onClick) {
+        HBox head = Ui.row(6, Ui.label(title, "metric-label"), Ui.space(), icon.draw(15));
         head.getStyleClass().add("metric-heading");
-        VBox tile = new VBox(5, head, amount, Ui.label(note, "metric-note"));
+
+        amount.setMinWidth(Region.USE_PREF_SIZE);
+
+        Label noteLbl = Ui.label(note, "metric-note");
+        noteLbl.setMinWidth(Region.USE_PREF_SIZE);
+
+        Label badge = Ui.label(badgeText, "kpi-pill");
+        badge.getStyleClass().add(badgeStyle);
+        badge.setMinWidth(Region.USE_PREF_SIZE);
+
+        VBox tile = new VBox(5, head, amount, noteLbl);
+        if (bottomExtra != null) tile.getChildren().add(bottomExtra);
+        tile.getChildren().add(Ui.row(6, badge, Ui.space(), Glyph.ARROW_UP_RIGHT.draw(12)));
         tile.setMinWidth(0);
-        tile.getStyleClass().add("metric-tile");
+        tile.getStyleClass().addAll("kpi-card");
+        tile.setCursor(javafx.scene.Cursor.HAND);
+        tile.setFocusTraversable(true);
+        tile.setAccessibleText(title + " " + amount.getText() + ". Activate to open.");
+        tile.setOnMouseClicked(e -> onClick.run());
+        tile.setOnKeyPressed(e -> {
+            if (e.getCode() == javafx.scene.input.KeyCode.ENTER || e.getCode() == javafx.scene.input.KeyCode.SPACE) {
+                onClick.run();
+                e.consume();
+            }
+        });
         return tile;
     }
 
@@ -94,113 +194,73 @@ final class Dashboard {
         return row;
     }
 
-    private static VBox collections(GymOverview view, Shell shell, ScrollPane viewport) {
+    private static VBox collections(GymOverview view, Shell shell, ScrollPane viewport, boolean animate) {
         Map<YearMonth, BigDecimal> months = view.monthlyRevenue(6);
         BigDecimal total = months.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        VBox heading = new VBox(3, Ui.label("Fee collections", "section-title"),
+        VBox heading = new VBox(2, Ui.label("Fee collections", "section-title"),
                 Ui.label("Last six months · by payment date", "muted"));
         VBox amount = new VBox(2, Ui.label(money(total), "chart-total"), Ui.label("Period total", "muted"));
         amount.setAlignment(Pos.CENTER_RIGHT);
         Node chart = total.signum() == 0
                 ? Ui.empty("No fees in this period", "Recorded membership fees will appear here.")
-                : chart(months, YearMonth.from(shell.today()));
+                : DashboardCharts.collectionsChart(months, YearMonth.from(shell.today()), animate);
         StackPane chartFrame = new StackPane(chart);
-        chartFrame.prefHeightProperty().bind(Bindings.max(137, Bindings.min(302, viewport.heightProperty().subtract(510))));
-        chartFrame.setMinHeight(137);
+        chartFrame.prefHeightProperty().bind(Bindings.max(134, Bindings.min(265, viewport.heightProperty().subtract(540))));
+        chartFrame.setMinHeight(134);
         return Ui.panel("chart-panel", 10, Ui.row(8, heading, Ui.space(), amount), chartFrame);
     }
 
-    private static BarChart<String, Number> chart(Map<YearMonth, BigDecimal> months, YearMonth current) {
-        double largest = months.values().stream().mapToDouble(BigDecimal::doubleValue).max().orElse(1);
-        double base = Math.pow(10, Math.floor(Math.log10(largest / 3)));
-        double tick = base;
-        for (double factor : new double[]{1, 2, 2.5, 5, 10}) {
-            tick = factor * base;
-            if (tick >= largest / 3) break;
-        }
-        NumberAxis values = new NumberAxis(0, Math.ceil(largest / tick) * tick, tick);
-        values.setMinorTickVisible(false);
-        values.setTickMarkVisible(false);
-        values.setTickLabelFormatter(new StringConverter<>() {
-            @Override public String toString(Number value) {
-                double number = value.doubleValue();
-                if (number >= 100_000) return BigDecimal.valueOf(number / 100_000).stripTrailingZeros().toPlainString() + "L";
-                if (number >= 1000) return BigDecimal.valueOf(number / 1000).stripTrailingZeros().toPlainString() + "k";
-                return BigDecimal.valueOf(number).stripTrailingZeros().toPlainString();
-            }
-            @Override public Number fromString(String value) { return 0; }
-        });
-        CategoryAxis categories = new CategoryAxis();
-        categories.setTickMarkVisible(false);
-        categories.setGapStartAndEnd(true);
-        BarChart<String, Number> chart = new BarChart<>(categories, values);
-        chart.setAnimated(false);
-        chart.setLegendVisible(false);
-        chart.setVerticalGridLinesVisible(false);
-        chart.setAlternativeColumnFillVisible(false);
-        chart.setAlternativeRowFillVisible(false);
-        chart.setCategoryGap(17);
-        chart.setBarGap(0);
-        chart.setMinSize(0, 0);
-        chart.setId("revenue-chart");
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMM", Formats.INDIA);
-        List<String> dataLabels = new ArrayList<>();
-        XYChart.Series<String, Number> series = new XYChart.Series<>();
-        List<YearMonth> plottedMonths = new ArrayList<>(months.keySet());
-        months.forEach((month, amount) -> {
-            String label = month.format(formatter);
-            String tooltip = label + "  " + money(amount);
-            dataLabels.add(tooltip);
-            series.getData().add(new XYChart.Data<>(label, amount));
-        });
-        chart.getData().add(series);
-        for (int index = 0; index < plottedMonths.size(); index++) {
-            Node bar = series.getData().get(index).getNode();
-            bar.getStyleClass().add(plottedMonths.get(index).equals(current) ? "current-bar" : "previous-bar");
-            Tooltip.install(bar, new Tooltip(dataLabels.get(index)));
-        }
-        chart.setAccessibleText("Fee collections in rupees. " + String.join(", ", dataLabels));
-        return chart;
-    }
-
-    private static VBox breakdown(Shell shell, GymOverview view) {
+    private static VBox breakdown(Shell shell, GymOverview view, boolean animate) {
         List<Membership.Status> statuses = List.of(ACTIVE, EXPIRING, EXPIRED, UPCOMING, NONE);
         long total = shell.data().members().size();
-        HBox scale = new HBox(2);
-        scale.getStyleClass().add("status-scale");
-        GridPane labels = new GridPane();
-        labels.setVgap(7);
-        labels.setHgap(12);
-        ColumnConstraints titles = new ColumnConstraints();
-        titles.setHgrow(Priority.ALWAYS);
-        labels.getColumnConstraints().add(titles);
-        for (int index = 0; index < statuses.size(); index++) {
-            Membership.Status status = statuses.get(index);
+        long active = view.count(ACTIVE);
+        long expiring = view.count(EXPIRING);
+        long other = view.count(EXPIRED) + view.count(UPCOMING);
+
+        Pane gauge = DashboardCharts.concentricStatusGauge(total, active, expiring, other, animate);
+        gauge.setMinSize(144, 144);
+        gauge.setPrefSize(148, 148);
+        gauge.setMaxSize(156, 156);
+
+        VBox legend = new VBox(6);
+        legend.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(legend, Priority.ALWAYS);
+
+        for (Membership.Status status : statuses) {
             long count = view.count(status);
+            long pct = total == 0 ? 0 : Math.round(count * 100.0 / total);
             String style = RecordPages.statusColor(status);
-            if (count > 0) {
-                Region segment = new Region();
-                segment.getStyleClass().addAll("status-segment", style);
-                segment.prefWidthProperty().bind(scale.widthProperty()
-                        .subtract(8).multiply((double) count / total));
-                scale.getChildren().add(segment);
-            }
+
             Region dot = new Region();
             dot.getStyleClass().addAll("status-dot", style);
-            labels.addRow(index, Ui.row(8, dot, Ui.label(status.toString(), "legend-label")),
-                    Ui.label(Long.toString(count), "legend-value"));
-            RowConstraints row = new RowConstraints();
-            row.setVgrow(Priority.ALWAYS);
-            row.setValignment(javafx.geometry.VPos.CENTER);
-            labels.getRowConstraints().add(row);
+
+            Label name = Ui.label(status.toString(), "legend-label");
+            name.setMinWidth(Region.USE_PREF_SIZE);
+            Label pctLbl = Ui.label(pct + "%", "muted");
+            pctLbl.setMinWidth(Region.USE_PREF_SIZE);
+            Label countLbl = Ui.label(Long.toString(count), "legend-value");
+            countLbl.setMinWidth(22);
+            HBox row = Ui.row(7, dot, name, Ui.space(), pctLbl, countLbl);
+            row.getStyleClass().add("legend-row");
+            row.setCursor(javafx.scene.Cursor.HAND);
+            row.setOnMouseClicked(e -> shell.showMembers(status.toString()));
+            legend.getChildren().add(row);
         }
-        VBox.setVgrow(labels, Priority.ALWAYS);
-        return Ui.panel("breakdown-panel", 10, new VBox(3, Ui.label("Member status", "section-title"),
-                Ui.label("One status per registered member", "muted")), scale, labels);
+
+        HBox body = Ui.row(12, gauge, legend);
+        body.setAlignment(Pos.CENTER_LEFT);
+        VBox.setVgrow(body, Priority.ALWAYS);
+
+        Button dirBtn = Ui.button("Directory", Glyph.ARROW_UP_RIGHT, "text-button",
+                () -> shell.navigate(Shell.Section.MEMBERS));
+        return Ui.panel("breakdown-panel", 10,
+                Ui.row(8, new VBox(2, Ui.label("Member status", "section-title"),
+                        Ui.label("Click a status to filter directory", "muted")), Ui.space(), dirBtn),
+                body);
     }
 
-    private static VBox activity(Shell shell) {
-        VBox items = new VBox();
+    private static VBox activity(Shell shell, GymOverview view) {
+        VBox items = new VBox(2);
         for (Activity event : shell.data().activity().stream().limit(3).toList()) {
             Glyph icon = switch (event.kind()) {
                 case MEMBER -> Glyph.MEMBERS;
@@ -208,39 +268,67 @@ final class Dashboard {
                 case MEMBERSHIP -> Glyph.PLANS;
                 case PAYMENT -> Glyph.PAYMENTS;
             };
-            StackPane tile = new StackPane(icon.draw());
+            StackPane tile = new StackPane(icon.draw(15));
             tile.getStyleClass().addAll("event-icon", event.kind() == Activity.Kind.PAYMENT ? "event-accent" : "event-neutral");
             Label detail = Ui.label(event.detail(), "muted");
             detail.setTooltip(new Tooltip(event.detail()));
             VBox words = new VBox(2, Ui.label(event.title(), "item-title"), detail);
             words.setMinWidth(0);
-            HBox row = Ui.row(9, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
-            row.getStyleClass().add("dashboard-list-row");
+            HBox row = Ui.row(10, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
+            row.getStyleClass().addAll("dashboard-list-row", "clickable-list-row");
+            row.setOnMouseClicked(e -> {
+                switch (event.kind()) {
+                    case MEMBER -> shell.navigate(Shell.Section.MEMBERS);
+                    case TRAINER -> shell.navigate(Shell.Section.TRAINERS);
+                    case MEMBERSHIP -> shell.navigate(Shell.Section.MEMBERSHIPS);
+                    case PAYMENT -> shell.navigate(Shell.Section.PAYMENTS);
+                }
+            });
             items.getChildren().add(row);
         }
         if (items.getChildren().isEmpty()) {
             items.getChildren().add(Ui.wrapped("Registrations, allocations and payments will appear here.", "empty-line"));
         }
-        return Ui.panel("feed-panel", 7, Ui.row(9, Ui.label("Recent activity", "section-title"),
-                Ui.space(), Glyph.ACTIVITY.draw()), items);
+        long activePct = shell.data().members().isEmpty() ? 0
+                : Math.round((view.count(ACTIVE) + view.count(EXPIRING)) * 100.0 / shell.data().members().size());
+        Label ratePill = Ui.label(activePct + "% active", "kpi-pill");
+        ratePill.getStyleClass().add("pill-lime");
+        return Ui.panel("feed-panel", 8, Ui.row(9, Ui.label("Recent activity", "section-title"),
+                Ui.space(), ratePill, Glyph.ACTIVITY.draw(16)), items);
     }
 
     private static VBox expiring(Shell shell, GymOverview view) {
         Label title = Ui.label("Upcoming renewals", "section-title");
         List<Membership> memberships = view.expiring();
-        VBox items = new VBox();
+        VBox items = new VBox(2);
         for (Membership membership : memberships.stream().limit(3).toList()) {
             String name = view.memberName(membership);
             long days = ChronoUnit.DAYS.between(shell.today(), membership.end());
             String time = days == 0 ? "Today" : days == 1 ? "1 day" : days + " days";
             Label person = Ui.label(name, "item-title");
             person.setTooltip(new Tooltip(name));
-            VBox words = new VBox(2, person, Ui.label(membership.planName(), "muted"));
+            boolean unpaid = view.payment(membership.id()) == null;
+            VBox words = new VBox(2, person,
+                    Ui.label(membership.planName() + " · " + membership.end().format(Formats.SHORT_DATE)
+                            + (unpaid ? " · Unpaid" : ""), "muted"));
             words.setMinWidth(0);
             Label remaining = Ui.label(time, "renewal-days");
             remaining.setTooltip(new Tooltip("Expires " + Formats.date(membership.end())));
-            HBox row = Ui.row(8, words, Ui.space(), Ui.label(membership.end().format(Formats.SHORT_DATE), "time-label"), remaining);
-            row.getStyleClass().add("dashboard-list-row");
+
+            HBox actions = Ui.row(5);
+            if (unpaid) {
+                Button payBtn = Ui.button("Pay", null, "mini-warning", () -> shell.forms().payment(membership));
+                actions.getChildren().add(payBtn);
+            }
+            Button renewBtn = Ui.button("Renew", null, "mini-accent", () -> shell.forms().renew(membership));
+            actions.getChildren().add(renewBtn);
+
+            HBox row = Ui.row(8, words, Ui.space(), remaining, actions);
+            row.getStyleClass().addAll("dashboard-list-row", "clickable-list-row");
+            row.setOnMouseClicked(e -> {
+                if (e.getTarget() instanceof Node n && isInsideButton(n)) return;
+                shell.forms().membershipDetails(membership, view);
+            });
             items.getChildren().add(row);
         }
         if (items.getChildren().isEmpty()) {
@@ -249,7 +337,16 @@ final class Dashboard {
         Button viewAll = Ui.button("View " + memberships.size(), Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
-        return Ui.panel("feed-panel", 6, Ui.row(8, title, Ui.space(), viewAll), items);
+        return Ui.panel("feed-panel", 8, Ui.row(8, title, Ui.space(), viewAll), items);
+    }
+
+    private static boolean isInsideButton(Node node) {
+        Node cur = node;
+        while (cur != null) {
+            if (cur instanceof Button) return true;
+            cur = cur.getParent();
+        }
+        return false;
     }
 
     private static String stamp(Shell shell, java.time.LocalDate date) {
@@ -257,5 +354,4 @@ final class Dashboard {
         if (date.equals(shell.today().minusDays(1))) return "Yesterday";
         return date.format(Formats.SHORT_DATE);
     }
-
 }

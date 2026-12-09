@@ -6,23 +6,23 @@ import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.chart.BarChart;
 import javafx.scene.control.*;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.Pane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIf;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
@@ -32,14 +32,22 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@EnabledIfSystemProperty(named = "ironline.desktopTest", matches = "true")
+@EnabledIf("isDesktopEnabled")
 class DesktopSmokeTest {
     private final AtomicReference<Throwable> fxError = new AtomicReference<>();
     private GymApp app;
     private Stage stage;
 
+    static boolean isDesktopEnabled() {
+        return Boolean.getBoolean("gymstack.desktopTest") || Boolean.getBoolean("ironline.desktopTest");
+    }
+
+    private static boolean screenshotsEnabled() {
+        return Boolean.getBoolean("gymstack.desktopScreenshots") || Boolean.getBoolean("ironline.desktopScreenshots");
+    }
+
     @Test
-    @Timeout(90)
+    @Timeout(120)
     void desktopWorkflowsPersistAndRenderAtLaptopSizes() throws Exception {
         Path evidence = Files.createDirectories(Path.of("target", "desktop-checks"));
         Path fixture = Files.createTempDirectory(evidence, "workspace-");
@@ -79,47 +87,95 @@ class DesktopSmokeTest {
 
     private void demoDashboardAndSearch(Path evidence) throws Exception {
         resize(1366, 768);
+        await(() -> root("#revenue-chart", Pane.class) != null);
+        Thread.sleep(680);
         fx(() -> {
             assertEquals(18, app.service().data().members().size());
-            BarChart<?, ?> chart = root("#revenue-chart", BarChart.class);
-            assertEquals(6, chart.getData().getFirst().getData().size());
+            Pane chart = root("#revenue-chart", Pane.class);
+            assertEquals(6, chart.lookupAll(".chart-capsule").size());
             assertNotNull(chart.lookup(".current-bar"));
             return null;
         });
         capture(stage, evidence.resolve("dashboard.png"));
+
         resize(1920, 1080);
+        Thread.sleep(250);
         capture(stage, evidence.resolve("dashboard-wide.png"));
+
         resize(1366, 768);
+        press("#rail-toggle");
+        Thread.sleep(280);
+        capture(stage, evidence.resolve("dashboard-rail-collapsed.png"));
+        press("#rail-toggle");
+        Thread.sleep(280);
+
         press("#view-expiring");
+        Thread.sleep(240);
         fx(() -> {
             assertEquals("Expiring", root("#record-filter", ComboBox.class).getValue());
             assertTrue(root("#records-table", TableView.class).getItems().size() >= 3);
             return null;
         });
+        capture(stage, evidence.resolve("memberships.png"));
+
+        press("#plans-tab");
+        Thread.sleep(220);
+        capture(stage, evidence.resolve("plans.png"));
+        press("#terms-tab");
+
         press("#nav-members");
+        Thread.sleep(250);
         capture(stage, evidence.resolve("members.png"));
+
+        // Verify global quick search & clear filter
         fx(() -> {
+            TextField global = root("#global-search", TextField.class);
+            global.setText("Maya");
+            return null;
+        });
+        Thread.sleep(150);
+        fx(() -> {
+            root("#global-search", TextField.class).clear();
             TextField search = root("#record-search", TextField.class);
             search.setText("Maya");
             TableView<?> rows = root("#records-table", TableView.class);
             assertEquals(1, rows.getItems().size());
             assertEquals("Maya Dutta", ((Member) rows.getItems().getFirst()).name());
+            assertTrue(root("#clear-filter", Button.class).isVisible());
             search.setText("zzzz");
             assertTrue(rows.getItems().isEmpty());
-            search.clear();
+            root("#clear-filter", Button.class).fire();
+            assertEquals(18, rows.getItems().size());
             TableColumn<?, ?> header = rows.getColumns().getFirst();
             header.setSortType(TableColumn.SortType.DESCENDING);
             rows.sort();
             assertEquals("Vihaan Ghosh", ((Member) rows.getItems().getFirst()).name());
             return null;
         });
+
+        // Open member details dialog & capture
+        selectRow(0);
+        clickAction("Details");
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage));
+        Thread.sleep(250);
+        captureScene(dialog().getScene(), evidence.resolve("member-dialog.png"));
+        fx(() -> {
+            ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire();
+            return null;
+        });
+
         resize(960, 620);
         press("#nav-memberships");
+        Thread.sleep(250);
         capture(stage, evidence.resolve("subscriptions-compact.png"));
+
         resize(1366, 768);
         press("#nav-trainers");
+        Thread.sleep(250);
         capture(stage, evidence.resolve("trainers.png"));
+
         press("#nav-payments");
+        Thread.sleep(250);
         capture(stage, evidence.resolve("payments.png"));
     }
 
@@ -239,11 +295,12 @@ class DesktopSmokeTest {
             return null;
         });
         press("#nav-dashboard");
-        fx(() -> {
-            assertTrue(stage.getScene().getRoot().lookupAll(".metric-value").stream()
+        await(() -> {
+            stage.getScene().getRoot().applyCss();
+            stage.getScene().getRoot().layout();
+            return stage.getScene().getRoot().lookupAll(".metric-value").stream()
                     .filter(Label.class::isInstance).map(Label.class::cast)
-                    .anyMatch(label -> "₹1,249.50".equals(label.getText())));
-            return null;
+                    .anyMatch(label -> "₹1,249.50".equals(label.getText()));
         });
     }
 
@@ -327,11 +384,39 @@ class DesktopSmokeTest {
     }
 
     private void capture(Stage stage, Path file) throws Exception {
-        if (!Boolean.getBoolean("ironline.desktopScreenshots")) return;
-        await(() -> ((javafx.scene.layout.BorderPane) ((javafx.scene.layout.BorderPane) stage.getScene()
-                .getRoot()).getCenter()).getCenter().getOpacity() >= 0.999);
+        if (!screenshotsEnabled()) return;
+        try {
+            await(() -> {
+                Node mainStage = stage.getScene().getRoot().lookup(".main-stage");
+                if (!(mainStage instanceof BorderPane bp) || bp.getCenter() == null) return false;
+                Node pill = stage.getScene().getRoot().lookup(".nav-active-pill");
+                Node selectedNav = stage.getScene().getRoot().lookupAll(".nav-button").stream()
+                        .filter(n -> n instanceof ToggleButton tb && tb.isSelected()).findFirst().orElse(null);
+                boolean pillSettled = pill == null || selectedNav == null
+                        || Math.abs(pill.getTranslateY() - selectedNav.getLayoutY()) < 0.8;
+                return bp.getCenter().getOpacity() >= 0.999 && pillSettled;
+            });
+        } catch (AssertionError err) {
+            fx(() -> {
+                Node pill = stage.getScene().getRoot().lookup(".nav-active-pill");
+                Node selectedNav = stage.getScene().getRoot().lookupAll(".nav-button").stream()
+                        .filter(n -> n instanceof ToggleButton tb && tb.isSelected()).findFirst().orElse(null);
+                System.err.println("DEBUG CAPTURE " + file.getFileName()
+                        + " pillY=" + (pill == null ? "null" : pill.getLayoutY())
+                        + " pillTy=" + (pill == null ? "null" : pill.getTranslateY())
+                        + " sel=" + (selectedNav == null ? "null" : selectedNav.getId() + " y=" + selectedNav.getLayoutY()));
+                return null;
+            });
+            throw err;
+        }
+        captureScene(stage.getScene(), file);
+    }
+
+    private void captureScene(Scene scene, Path file) throws Exception {
+        if (!screenshotsEnabled()) return;
         BufferedImage screenshot = fx(() -> {
-            Scene scene = stage.getScene();
+            scene.getRoot().applyCss();
+            scene.getRoot().layout();
             var shot = scene.snapshot(null);
             int width = (int) shot.getWidth();
             int height = (int) shot.getHeight();

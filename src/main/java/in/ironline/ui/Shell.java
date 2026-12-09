@@ -89,6 +89,7 @@ final class Shell {
     private boolean showPlans;
     private boolean railCollapsed;
     private boolean suppressQuickSearch;
+    private TranslateTransition pillSlide;
 
     Shell(GymApp app) {
         this.app = app;
@@ -172,6 +173,7 @@ final class Shell {
 
         HBox brand = Ui.row(10, Glyph.mark(34), brandText);
         brand.getStyleClass().add("brand");
+        brand.setMinWidth(Region.USE_PREF_SIZE);
 
         Button railToggle = new Button();
         railToggle.setId("rail-toggle");
@@ -183,14 +185,15 @@ final class Shell {
 
         HBox crumb = Ui.row(6, Ui.label("Workspace", "muted"), Ui.label("/", "slash"), breadcrumb);
         crumb.getStyleClass().add("crumb-pill");
+        crumb.setMinWidth(Region.USE_PREF_SIZE);
 
         globalSearch.setId("global-search");
         globalSearch.setPromptText("Search members, trainers, plans, receipts…   Ctrl+K");
         globalSearch.setAccessibleText("Global quick search");
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
-        globalSearch.setMinWidth(180);
-        globalSearch.setPrefWidth(320);
-        globalSearch.setMaxWidth(400);
+        globalSearch.setMinWidth(140);
+        globalSearch.setPrefWidth(300);
+        globalSearch.setMaxWidth(380);
         globalSearch.textProperty().addListener((obs, old, text) -> {
             if (!suppressQuickSearch) updateQuickJump(text);
         });
@@ -204,6 +207,7 @@ final class Shell {
         alertsButton = new Button();
         alertsButton.setId("alerts-button");
         alertsButton.getStyleClass().add("alerts-pill-button");
+        alertsButton.setMinWidth(Region.USE_PREF_SIZE);
         alertsCount.setMouseTransparent(true);
         HBox alertContent = Ui.row(6, Glyph.BELL.draw(16), alertsCount);
         alertsButton.setGraphic(alertContent);
@@ -215,13 +219,22 @@ final class Shell {
         workspaceMenu.setId("workspace-menu");
         workspaceMenu.getStyleClass().add("workspace-menu");
         workspaceMenu.setGraphic(workspaceBadge);
+        workspaceMenu.setMinWidth(Region.USE_PREF_SIZE);
 
         Button export = Ui.button("Export", Glyph.EXPORT, "secondary", this::exportRecords);
         export.setId("export-records");
+        export.setMinWidth(Region.USE_PREF_SIZE);
         export.setTooltip(new Tooltip("Export workspace records to text"));
 
-        HBox bar = Ui.row(12, brand, railToggle, crumb, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
+        HBox bar = Ui.row(10, brand, railToggle, crumb, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
+        shellRoot.widthProperty().addListener((obs, o, width) -> {
+            boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
+            crumb.setVisible(!compact);
+            crumb.setManaged(!compact);
+            if (compact && !railCollapsed) setRailCollapsed(true, false);
+            else if (!compact && railCollapsed && width.doubleValue() >= 1200) setRailCollapsed(false, false);
+        });
         return bar;
     }
 
@@ -281,7 +294,12 @@ final class Shell {
     }
 
     private void toggleRail() {
-        railCollapsed = !railCollapsed;
+        setRailCollapsed(!railCollapsed, true);
+    }
+
+    private void setRailCollapsed(boolean collapsed, boolean animate) {
+        if (railCollapsed == collapsed) return;
+        railCollapsed = collapsed;
         double target = railCollapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
         for (Section s : Section.values()) {
             ToggleButton btn = navigation.get(s);
@@ -295,7 +313,7 @@ final class Shell {
         workspaceFooter.setVisible(!railCollapsed);
         workspaceFooter.setManaged(!railCollapsed);
 
-        if (reduceMotion()) {
+        if (!animate || reduceMotion()) {
             sidebarDock.setPrefWidth(target);
             sidebarDock.setMinWidth(target);
             sidebarDock.setMaxWidth(target);
@@ -303,7 +321,7 @@ final class Shell {
             return;
         }
         Timeline anim = new Timeline(
-                new KeyFrame(Duration.millis(210),
+                new KeyFrame(Duration.millis(180),
                         new KeyValue(sidebarDock.prefWidthProperty(), target, EASE_OUT),
                         new KeyValue(sidebarDock.minWidthProperty(), target, EASE_OUT),
                         new KeyValue(sidebarDock.maxWidthProperty(), target, EASE_OUT))
@@ -314,7 +332,10 @@ final class Shell {
 
     private void positionActivePill(boolean animate) {
         ToggleButton selected = navigation.get(section);
-        if (selected == null || selected.getWidth() <= 0 || selected.getHeight() <= 0) {
+        if (selected == null) return;
+        navItemsBox.applyCss();
+        navItemsBox.layout();
+        if (selected.getWidth() <= 0 || selected.getHeight() <= 0) {
             Platform.runLater(() -> positionActivePill(false));
             return;
         }
@@ -323,13 +344,14 @@ final class Shell {
         double w = selected.getWidth();
         double h = selected.getHeight();
         activeNavPill.resizeRelocate(x, 0, w, h);
+        if (pillSlide != null) pillSlide.stop();
         if (!animate || reduceMotion()) {
             activeNavPill.setTranslateY(y);
         } else {
-            TranslateTransition slide = new TranslateTransition(Duration.millis(190), activeNavPill);
-            slide.setToY(y);
-            slide.setInterpolator(EASE_OUT);
-            slide.play();
+            pillSlide = new TranslateTransition(Duration.millis(130), activeNavPill);
+            pillSlide.setToY(y);
+            pillSlide.setInterpolator(EASE_OUT);
+            pillSlide.play();
         }
     }
 
@@ -381,7 +403,7 @@ final class Shell {
             case PAYMENTS -> records.payments(summary);
         };
         main.setCenter(page);
-        Platform.runLater(() -> positionActivePill(animate));
+        positionActivePill(animate);
 
         if (focusPlanTab) {
             Platform.runLater(() -> {
@@ -427,7 +449,7 @@ final class Shell {
         workspaceBadge.getStyleClass().removeAll("badge-demo", "badge-live");
         workspaceBadge.getStyleClass().add(isDemo ? "badge-demo" : "badge-live");
         if (workspaceFooterNote != null) {
-            workspaceFooterNote.setText(isDemo ? "Sample records · safe to experiment" : "Live gym data · data/gym.ser");
+            workspaceFooterNote.setText(isDemo ? "Sample data · safe to test" : "Live data · data/gym.ser");
         }
         workspaceMenu.getStyleClass().removeAll("demo-menu", "live-menu");
         workspaceMenu.getStyleClass().add(isDemo ? "demo-menu" : "live-menu");
