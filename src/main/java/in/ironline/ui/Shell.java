@@ -411,17 +411,7 @@ final class Shell {
                 if (tab != null) tab.requestFocus();
             });
         }
-        if (animate && !reduceMotion()) {
-            page.setOpacity(0.0);
-            page.setTranslateY(8);
-            FadeTransition fade = new FadeTransition(Duration.millis(170), page);
-            fade.setToValue(1.0);
-            fade.setInterpolator(EASE_OUT);
-            TranslateTransition lift = new TranslateTransition(Duration.millis(170), page);
-            lift.setToY(0);
-            lift.setInterpolator(EASE_OUT);
-            new ParallelTransition(fade, lift).play();
-        }
+
     }
 
     private void updateAlertsBadge(GymOverview summary) {

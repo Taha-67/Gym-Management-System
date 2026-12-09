@@ -405,7 +405,6 @@ final class Forms {
         boolean[] pending = {false};
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });
         dialog.setOnShown(event -> {
-            animateDialogEntrance(pane);
             Platform.runLater((initial == null ? cancel : initial)::requestFocus);
         });
         save.addEventFilter(ActionEvent.ACTION, event -> {
@@ -443,16 +442,7 @@ final class Forms {
     private static void showError(Label error, String message) {
         error.setText(message);
         error.requestFocus();
-        if (!Shell.reduceMotion()) {
-            Timeline shake = new Timeline(
-                    new KeyFrame(Duration.millis(0), new KeyValue(error.translateXProperty(), 0)),
-                    new KeyFrame(Duration.millis(45), new KeyValue(error.translateXProperty(), -5)),
-                    new KeyFrame(Duration.millis(95), new KeyValue(error.translateXProperty(), 5)),
-                    new KeyFrame(Duration.millis(145), new KeyValue(error.translateXProperty(), -3)),
-                    new KeyFrame(Duration.millis(195), new KeyValue(error.translateXProperty(), 0))
-            );
-            shake.play();
-        }
+
     }
 
     private Dialog<ButtonType> dialog(String title, String subtitle) {
@@ -476,31 +466,11 @@ final class Forms {
         VBox body = new VBox(12, content);
         body.getStyleClass().add("dialog-content");
         pane.setContent(body);
-        dialog.setOnShown(e -> animateDialogEntrance(pane));
         return dialog;
     }
 
     private void detail(String title, String subtitle, Node content) {
         createDetailDialog(title, subtitle, content).show();
-    }
-
-    private static void animateDialogEntrance(DialogPane pane) {
-        if (Shell.reduceMotion()) return;
-        pane.setOpacity(0.0);
-        pane.setScaleX(0.97);
-        pane.setScaleY(0.97);
-        pane.setTranslateY(6);
-        FadeTransition fade = new FadeTransition(Duration.millis(165), pane);
-        fade.setToValue(1.0);
-        fade.setInterpolator(EASE_OUT);
-        ScaleTransition scale = new ScaleTransition(Duration.millis(165), pane);
-        scale.setToX(1.0);
-        scale.setToY(1.0);
-        scale.setInterpolator(EASE_OUT);
-        TranslateTransition move = new TranslateTransition(Duration.millis(165), pane);
-        move.setToY(0);
-        move.setInterpolator(EASE_OUT);
-        new ParallelTransition(fade, scale, move).play();
     }
 
     private static Button detailAction(Dialog<ButtonType> dlg, String label, Glyph icon, String style, Runnable action) {

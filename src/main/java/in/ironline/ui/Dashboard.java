@@ -61,26 +61,7 @@ final class Dashboard {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPannable(false);
 
-        if (animate) {
-            staggerEntrance(kpiBand, 0);
-            staggerEntrance(middleRow, 55);
-            staggerEntrance(bottomRow, 110);
-        }
         return scroll;
-    }
-
-    private static void staggerEntrance(Node node, long delayMs) {
-        node.setOpacity(0);
-        node.setTranslateY(10);
-        FadeTransition fade = new FadeTransition(Duration.millis(260), node);
-        fade.setToValue(1);
-        fade.setInterpolator(EASE_OUT);
-        TranslateTransition move = new TranslateTransition(Duration.millis(260), node);
-        move.setToY(0);
-        move.setInterpolator(EASE_OUT);
-        ParallelTransition seq = new ParallelTransition(fade, move);
-        seq.setDelay(Duration.millis(delayMs));
-        seq.play();
     }
 
     private static Node metrics(Shell shell, GymOverview view, boolean animate) {
