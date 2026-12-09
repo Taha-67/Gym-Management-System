@@ -2,12 +2,8 @@ package in.ironline.ui;
 
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.LinearGradient;
-import javafx.scene.paint.Stop;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
+import javafx.scene.transform.Scale;
 
 enum Glyph {
     DASHBOARD("M2.5 2.5h5.2v5.2H2.5z M10.3 2.5h5.2v5.2h-5.2z M2.5 10.3h5.2v5.2H2.5z M10.3 10.3h5.2v5.2h-5.2z"),
@@ -25,7 +21,7 @@ enum Glyph {
     CHECK("M3.6 9.1 7.2 12.7 14.4 5.5"),
     ALLOCATION("M4 6h10 M11 3l3 3-3 3 M14 12H4 M7 9l-3 3 3 3"),
     ACTIVITY("M2 9h3.4l2.2-5.3 2.7 10.6 2.1-5.3H16"),
-    BELL("M13.5 12H4.5l1.2-1.8V7.6a3.3 3.3 0 0 1 6.6 0v2.6ZM7.6 14.2a1.6 1.6 0 0 0 2.8 0"),
+    BELL("M3 12.8c1.5-1.5 1.6-3 1.6-5.1a4.4 4.4 0 0 1 8.8 0c0 2.1.1 3.6 1.6 5.1H3Z M7.3 15a1.9 1.9 0 0 0 3.4 0 M9 2V1.2"),
     SIDEBAR("M3 3.5h12v11H3Z M7 3.5v11"),
     EDIT("M11.6 3.4 14.6 6.4 6.5 14.5H3.5v-3ZM10.1 4.9l3 3"),
     RENEW("M14.2 8.2A5.3 5.3 0 0 0 4.5 6.3 M3.8 9.8a5.3 5.3 0 0 0 9.7 1.9 M12.2 3.8v2.6h2.6 M5.8 14.2v-2.6H3.2"),
@@ -45,8 +41,7 @@ enum Glyph {
         shape.setContent(path);
         shape.getStyleClass().add("glyph-path");
         double scale = size / 18.0;
-        shape.setScaleX(scale);
-        shape.setScaleY(scale);
+        shape.getTransforms().add(new Scale(scale, scale, 0, 0));
         Pane box = new Pane(shape);
         box.getStyleClass().add("glyph");
         box.setMinSize(size, size);
@@ -56,45 +51,16 @@ enum Glyph {
         return box;
     }
 
-    /** Original GymStack geometric logo mark: three ascending modular bars + precision dot. */
     static Pane mark() {
         return mark(34);
     }
 
     static Pane mark(double size) {
-        double s = size / 34.0;
-        Rectangle base = new Rectangle(size, size);
-        base.setArcWidth(16 * s);
-        base.setArcHeight(16 * s);
-        base.setFill(new LinearGradient(
-                0.08, 0.05, 0.92, 0.95, true, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.web("#D6F866")),
-                new Stop(0.55, Color.web("#C4EC4A")),
-                new Stop(1, Color.web("#9AD02B"))
-        ));
-        base.setStroke(Color.rgb(238, 255, 168, 0.55));
-        base.setStrokeWidth(1.0);
-
-        Color ink = Color.web("#0A0F0B");
-        Rectangle topBar = new Rectangle(7.5 * s, 9.0 * s, 19.0 * s, 4.0 * s);
-        topBar.setArcWidth(4.0 * s);
-        topBar.setArcHeight(4.0 * s);
-        topBar.setFill(ink);
-
-        Rectangle midBar = new Rectangle(7.5 * s, 15.0 * s, 13.4 * s, 4.0 * s);
-        midBar.setArcWidth(4.0 * s);
-        midBar.setArcHeight(4.0 * s);
-        midBar.setFill(ink);
-
-        Circle dot = new Circle(24.5 * s, 17.0 * s, 2.0 * s, ink);
-
-        Rectangle bottomBar = new Rectangle(7.5 * s, 21.0 * s, 19.0 * s, 4.0 * s);
-        bottomBar.setArcWidth(4.0 * s);
-        bottomBar.setArcHeight(4.0 * s);
-        bottomBar.setFill(ink);
-
-        Pane mark = new Pane(base, topBar, midBar, dot, bottomBar);
-        mark.getStyleClass().add("brand-mark");
+        SVGPath fold = new SVGPath();
+        fold.setContent("M3 12 14 3H32L21 12Z M3 15H20L30 19H13Z M2 31 13 22H31L20 31Z");
+        fold.setFill(Color.web("#CCDDA0"));
+        fold.getTransforms().add(new Scale(size / 34, size / 34, 0, 0));
+        Pane mark = new Pane(fold);
         mark.setMinSize(size, size);
         mark.setPrefSize(size, size);
         mark.setMaxSize(size, size);

@@ -166,12 +166,7 @@ final class Shell {
 
     private HBox topBar() {
         Label word = Ui.label("GymStack", "brand-word");
-        Label dot = Ui.label(".", "brand-dot");
-        HBox wordmark = new HBox(0, word, dot);
-        wordmark.setAlignment(Pos.BASELINE_LEFT);
-        VBox brandText = new VBox(0, wordmark, Ui.label("GYM OS", "brand-sub"));
-
-        HBox brand = Ui.row(10, Glyph.mark(34), brandText);
+        HBox brand = Ui.row(9, Glyph.mark(28), word);
         brand.getStyleClass().add("brand");
         brand.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -209,7 +204,7 @@ final class Shell {
         alertsButton.getStyleClass().add("alerts-pill-button");
         alertsButton.setMinWidth(Region.USE_PREF_SIZE);
         alertsCount.setMouseTransparent(true);
-        HBox alertContent = Ui.row(6, Glyph.BELL.draw(16), alertsCount);
+        HBox alertContent = Ui.row(6, Glyph.BELL.draw(20), alertsCount);
         alertsButton.setGraphic(alertContent);
         alertsButton.setTooltip(new Tooltip("Upcoming renewals & alerts"));
         alertsButton.setAccessibleText("Upcoming renewals and alerts");
