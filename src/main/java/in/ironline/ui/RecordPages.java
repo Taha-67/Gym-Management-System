@@ -70,7 +70,7 @@ final class RecordPages {
                 rows.action("Edit", null, "", shell.forms()::member),
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateMember),
                 rows.action("Remove", null, "quiet-danger", shell.forms()::removeMember));
-        rows.mount(toolbar, Ui.label("Double-click or right-click a row for actions", "muted"));
+        rows.mount(toolbar, Ui.label("Enter to open · Shift+F10 for actions", "muted"));
         return page("Members", "Manage your member directory, trainer allocations, and active plans.",
                 Ui.button("New member", Glyph.PLUS, "primary", () -> shell.forms().member(null)), null, rows);
     }
@@ -85,6 +85,8 @@ final class RecordPages {
         loadCol.setPrefWidth(160);
         loadCol.setMinWidth(135);
         loadCol.setReorderable(false);
+        loadCol.setComparator(java.util.Comparator.comparingDouble(trainer ->
+                (double) overview.roster(trainer.id()).size() / Math.max(1, trainer.capacity())));
         loadCol.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(row.getValue()));
         loadCol.setCellFactory(col -> new TableCell<>() {
             @Override protected void updateItem(Trainer trainer, boolean empty) {
@@ -183,7 +185,7 @@ final class RecordPages {
                         && (state.unfiltered() || (plan.offered() == "Offered".equals(state.selection))),
                 rows.action("Edit plan", Glyph.EDIT, "", shell.forms()::plan));
         rows.mount(toolbar, null);
-        return page("Memberships", "Set the fee and duration for plans available to members.",
+        return page("Plans", "Set the fee and duration for plans available to members.",
                 Ui.button("New plan", Glyph.PLUS, "primary", () -> shell.forms().plan(null)), planTabs(true), rows);
     }
 
@@ -273,13 +275,14 @@ final class RecordPages {
         return page;
     }
 
-    private static <T> FlowPane toolbar(RecordsTable<T> table, SearchState state, String prompt, List<String> options,
+    private static <T> HBox toolbar(RecordsTable<T> table, SearchState state, String prompt, List<String> options,
                                         BiPredicate<T, SearchState> predicate, Button... actions) {
         TextField search = Ui.field(state.query, prompt);
         search.setId("record-search");
         search.setAccessibleText(prompt);
         search.getStyleClass().add("search-field");
-        search.setPrefWidth(210);
+        search.setPrefWidth(190);
+        search.setMinWidth(155);
         StackPane searchBox = new StackPane(search, Glyph.SEARCH.draw(15));
         StackPane.setAlignment(searchBox.getChildren().get(1), Pos.CENTER_LEFT);
         StackPane.setMargin(searchBox.getChildren().get(1), new Insets(0, 0, 0, 12));
@@ -290,7 +293,7 @@ final class RecordPages {
         ComboBox<String> filter = Ui.choice(values, state.all, text -> text);
         filter.setId("record-filter");
         filter.setAccessibleText("Filter records");
-        filter.setPrefWidth(136);
+        filter.setPrefWidth(156);
         filter.setValue(state.selection);
 
         Button clearBtn = Ui.button("Clear", Glyph.CLOSE, "clear-filter-button", () -> {
@@ -317,10 +320,11 @@ final class RecordPages {
             table.filter(record -> predicate.test(record, state));
         });
 
-        FlowPane bar = new FlowPane(8, 8);
+        HBox rowActions = new HBox(5, actions);
+        rowActions.setAlignment(Pos.CENTER_RIGHT);
+        rowActions.getStyleClass().add("record-actions");
+        HBox bar = Ui.row(8, searchBox, filter, clearBtn, Ui.space(), rowActions);
         bar.getStyleClass().add("record-tools");
-        bar.getChildren().addAll(searchBox, filter, clearBtn);
-        bar.getChildren().addAll(actions);
         return bar;
     }
 

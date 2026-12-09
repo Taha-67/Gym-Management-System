@@ -155,8 +155,19 @@ class DesktopSmokeTest {
             return null;
         });
 
-        // Open member details dialog & capture
         selectRow(0);
+        fx(() -> {
+            TableView<?> table = root("#records-table", TableView.class);
+            Event.fireEvent(table, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.F10, true, false, false, false));
+            return null;
+        });
+        Window context = fx(() -> Window.getWindows().stream().filter(Window::isShowing)
+                .filter(w -> w != stage && w.getScene().lookup(".context-menu") != null).findFirst().orElseThrow());
+        captureScene(context.getScene(), evidence.resolve("member-context.png"));
+        fx(() -> { context.hide(); return null; });
+
+        // Open member details from the selected row.
+
         clickAction("Details");
         await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage));
         Thread.sleep(250);
@@ -169,6 +180,11 @@ class DesktopSmokeTest {
         resize(960, 620);
         press("#nav-memberships");
         Thread.sleep(250);
+        fx(() -> {
+            Node actions = root(".record-actions", Node.class);
+            assertTrue(actions.localToScene(actions.getBoundsInLocal()).getMaxX() <= stage.getScene().getWidth() - 16);
+            return null;
+        });
         capture(stage, evidence.resolve("subscriptions-compact.png"));
 
         resize(1366, 768);

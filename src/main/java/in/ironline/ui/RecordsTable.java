@@ -5,7 +5,9 @@ import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.geometry.Side;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 
@@ -21,6 +23,7 @@ final class RecordsTable<T> extends VBox {
     private final String noun;
     private final List<RowCommand<T>> contextCommands = new ArrayList<>();
     private Consumer<T> onDoubleClick;
+    private final ContextMenu actionsMenu = new ContextMenu();
 
     RecordsTable(List<T> rows, String noun, String emptyTitle, String emptyDescription) {
         super(0);
@@ -41,6 +44,14 @@ final class RecordsTable<T> extends VBox {
         filtered.addListener((javafx.collections.ListChangeListener<T>) change -> updateCount());
         updateCount();
         installRowFactory();
+        table.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() != KeyCode.CONTEXT_MENU && !(event.isShiftDown() && event.getCode() == KeyCode.F10)) return;
+            T selected = table.getSelectionModel().getSelectedItem();
+            if (selected == null || contextCommands.isEmpty()) return;
+            prepareActions(selected);
+            actionsMenu.show(table, Side.TOP, 12, 32);
+            event.consume();
+        });
     }
 
     @SafeVarargs
@@ -56,11 +67,12 @@ final class RecordsTable<T> extends VBox {
     void filter(Predicate<T> predicate) { filtered.setPredicate(predicate); }
 
     Button action(String title, Glyph icon, String style, Consumer<T> onAction) {
-        contextCommands.add(new RowCommand<>(title, style, onAction));
+        contextCommands.add(new RowCommand<>(title, icon, style, onAction));
         Button button = Ui.button(title, icon, style, () -> {
             T item = table.getSelectionModel().getSelectedItem();
             if (item != null) onAction.accept(item);
         });
+        button.getStyleClass().add("record-action");
         button.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
         return button;
     }
@@ -78,31 +90,31 @@ final class RecordsTable<T> extends VBox {
     private void installRowFactory() {
         table.setRowFactory(parent -> {
             TableRow<T> row = new TableRow<>();
-            ContextMenu menu = new ContextMenu();
             row.setOnContextMenuRequested(event -> {
-                if (row.isEmpty() || contextCommands.isEmpty()) {
-                    menu.hide();
-                    return;
-                }
-                table.getSelectionModel().select(row.getItem());
-                menu.getItems().clear();
-                for (RowCommand<T> cmd : contextCommands) {
-                    MenuItem item = new MenuItem(cmd.title);
-                    if ("quiet-danger".equals(cmd.style)) item.getStyleClass().add("menu-danger");
-                    item.setOnAction(e -> cmd.action.accept(row.getItem()));
-                    menu.getItems().add(item);
-                }
-                menu.show(row, event.getScreenX(), event.getScreenY());
+                if (event.isKeyboardTrigger() || row.isEmpty() || contextCommands.isEmpty()) return;
+                T selected = row.getItem();
+                table.getSelectionModel().select(selected);
+                prepareActions(selected);
+                actionsMenu.show(row, event.getScreenX(), event.getScreenY());
                 event.consume();
             });
             row.setOnMouseClicked(event -> {
-                if (menu.isShowing()) menu.hide();
+                if (actionsMenu.isShowing()) actionsMenu.hide();
                 if (!row.isEmpty() && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && onDoubleClick != null) {
                     onDoubleClick.accept(row.getItem());
                 }
             });
             return row;
         });
+    }
+
+    private void prepareActions(T record) {
+        actionsMenu.getItems().setAll(contextCommands.stream().map(command -> {
+            MenuItem item = new MenuItem(command.title(), command.icon() == null ? null : command.icon().draw(15));
+            if ("quiet-danger".equals(command.style())) item.getStyleClass().add("menu-danger");
+            item.setOnAction(event -> command.action().accept(record));
+            return item;
+        }).toList());
     }
 
     void mount(Node tools, Node additionalFooter) {
@@ -120,5 +132,5 @@ final class RecordsTable<T> extends VBox {
         count.setText(countLabel);
     }
 
-    private record RowCommand<T>(String title, String style, Consumer<T> action) {}
+    private record RowCommand<T>(String title, Glyph icon, String style, Consumer<T> action) {}
 }
