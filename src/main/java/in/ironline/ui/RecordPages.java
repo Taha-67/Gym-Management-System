@@ -40,6 +40,12 @@ final class RecordPages {
         }
     }
 
+    private List<String> memberStatuses() {
+        List<String> options = new ArrayList<>(statuses(true));
+        options.add(1, "Current");
+        return options;
+    }
+
     Node members(GymOverview overview) {
         RecordsTable<Member> rows = new RecordsTable<>(shell.data().members(), "members",
                 "No members yet", "Register a member to start managing subscriptions and trainer allocation.");
@@ -55,9 +61,11 @@ final class RecordPages {
                 Ui.chipColumn("STATUS", 132, overview::status, RecordPages::statusColor));
         rows.defaultSort(name, TableColumn.SortType.ASCENDING);
         rows.details(member -> shell.forms().memberDetails(member, overview));
-        Node toolbar = toolbar(rows, memberFilter, "Search members", statuses(true),
+        Node toolbar = toolbar(rows, memberFilter, "Search members", memberStatuses(),
                 (member, state) -> matches(state.query, member.name(), member.shortCode(), member.phone(), member.email(),
-                        overview.trainerName(member)) && (state.unfiltered() || overview.status(member).toString().equals(state.selection)),
+                        overview.trainerName(member)) && (state.unfiltered() || overview.status(member).toString().equals(state.selection)
+                        || ("Current".equals(state.selection) && (overview.status(member) == Membership.Status.ACTIVE
+                        || overview.status(member) == Membership.Status.EXPIRING))),
                 rows.action("Details", null, "", member -> shell.forms().memberDetails(member, overview)),
                 rows.action("Edit", null, "", shell.forms()::member),
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateMember),

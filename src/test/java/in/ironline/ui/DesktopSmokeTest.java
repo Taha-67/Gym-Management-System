@@ -92,7 +92,7 @@ class DesktopSmokeTest {
         fx(() -> {
             assertEquals(18, app.service().data().members().size());
             Pane chart = root("#revenue-chart", Pane.class);
-            assertEquals(6, chart.lookupAll(".chart-capsule").size());
+            assertEquals(6, chart.lookupAll(".collection-bar").size());
             assertNotNull(chart.lookup(".current-bar"));
             return null;
         });

@@ -97,7 +97,7 @@ final class Shell {
         records = new RecordPages(this);
 
         shellRoot.getStyleClass().add("app-shell");
-        shellRoot.getChildren().addAll(ambientBackdrop(), frame);
+        shellRoot.getChildren().add(frame);
 
         frame.getStyleClass().add("shell-frame");
         frame.setTop(topBar());
@@ -138,31 +138,6 @@ final class Shell {
     Forms forms() { return forms; }
     boolean showPlans() { return showPlans; }
     Section currentSection() { return section; }
-
-    private Pane ambientBackdrop() {
-        Pane backdrop = new Pane();
-        backdrop.getStyleClass().add("ambient-backdrop");
-        backdrop.setMouseTransparent(true);
-
-        Circle topGlow = new Circle(420);
-        topGlow.setFill(new RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.rgb(122, 178, 48, 0.16)),
-                new Stop(0.45, Color.rgb(52, 92, 42, 0.09)),
-                new Stop(1, Color.TRANSPARENT)));
-        topGlow.centerXProperty().bind(backdrop.widthProperty().multiply(0.24));
-        topGlow.centerYProperty().bind(backdrop.heightProperty().multiply(0.14));
-
-        Circle bottomGlow = new Circle(480);
-        bottomGlow.setFill(new RadialGradient(0, 0, 0.5, 0.5, 0.5, true, CycleMethod.NO_CYCLE,
-                new Stop(0, Color.rgb(44, 108, 66, 0.15)),
-                new Stop(0.5, Color.rgb(22, 54, 34, 0.08)),
-                new Stop(1, Color.TRANSPARENT)));
-        bottomGlow.centerXProperty().bind(backdrop.widthProperty().multiply(0.84));
-        bottomGlow.centerYProperty().bind(backdrop.heightProperty().multiply(0.82));
-
-        backdrop.getChildren().addAll(topGlow, bottomGlow);
-        return backdrop;
-    }
 
     private HBox topBar() {
         Label word = Ui.label("GymStack", "brand-word");
@@ -234,8 +209,6 @@ final class Shell {
     }
 
     private VBox sidebar() {
-        Label navCaption = Ui.label("NAVIGATION", "navigation-caption");
-        collapsibleLabels.add(navCaption);
 
         activeNavPill.getStyleClass().add("nav-active-pill");
         activeNavPill.setManaged(false);
@@ -271,17 +244,17 @@ final class Shell {
         workspaceFooter = new VBox(3, footerCaption, workspaceFooterNote);
         workspaceFooter.getStyleClass().add("workspace-box");
 
-        sidebarDock = new VBox(12, navCaption, navStack, Ui.space(), workspaceFooter);
+        sidebarDock = new VBox(12, navStack, Ui.space(), workspaceFooter);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(RAIL_EXPANDED);
         sidebarDock.setMaxWidth(RAIL_EXPANDED);
-        BorderPane.setMargin(sidebarDock, new Insets(4, 14, 12, 16));
+        BorderPane.setMargin(sidebarDock, new Insets(0, 0, 0, 0));
         return sidebarDock;
     }
 
     private HBox statusBar() {
-        HBox bar = Ui.row(8, Glyph.DISK.draw(14), Ui.label("Local atomic storage", "muted"),
+        HBox bar = Ui.row(8, Glyph.DISK.draw(14), Ui.label("Stored on this device", "muted"),
                 Ui.space(), notice);
         bar.getStyleClass().add("status-bar");
         notice.setId("save-notice");
