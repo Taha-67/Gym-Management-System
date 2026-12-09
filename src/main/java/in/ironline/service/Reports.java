@@ -55,7 +55,7 @@ public final class Reports {
             Member member = view.member(term.memberId());
             line(report, view.memberName(term), member == null ? code(term.memberId()) : member.shortCode(),
                     term.planName(), term.term().toString(), date(term.start()) + " to " + date(term.end()),
-                    term.status(today).toString(), money(term.fee()), view.payment(term.id()) == null ? "Unpaid" : "Paid");
+                    view.status(term).toString(), money(term.fee()), view.payment(term.id()) == null ? "Unpaid" : "Paid");
         }
         report.append("\nPAYMENTS (").append(data.payments().size()).append(")\n");
         for (Payment payment : data.payments().stream().sorted(Comparator.comparing(Payment::paidOn).reversed()).toList()) {

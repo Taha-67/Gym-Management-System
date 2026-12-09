@@ -1,0 +1,416 @@
+package in.ironline.ui;
+
+import in.ironline.model.*;
+import in.ironline.service.GymOverview;
+import javafx.application.Platform;
+import javafx.event.Event;
+import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.chart.BarChart;
+import javafx.scene.control.*;
+import javafx.scene.image.PixelFormat;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
+import javafx.stage.Stage;
+import javafx.stage.Window;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@EnabledIfSystemProperty(named = "ironline.desktopTest", matches = "true")
+class DesktopSmokeTest {
+    private final AtomicReference<Throwable> fxError = new AtomicReference<>();
+    private GymApp app;
+    private Stage stage;
+
+    @Test
+    @Timeout(90)
+    void desktopWorkflowsPersistAndRenderAtLaptopSizes() throws Exception {
+        Path evidence = Files.createDirectories(Path.of("target", "desktop-checks"));
+        Path fixture = Files.createTempDirectory(evidence, "workspace-");
+        Platform.startup(() -> {
+            Platform.setImplicitExit(false);
+            Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> {
+                fxError.compareAndSet(null, error);
+                error.printStackTrace();
+            });
+        });
+        try {
+            open(fixture);
+            demoDashboardAndSearch(evidence);
+            switchWorkspace("Switch to live workspace", "Live workspace opened.");
+            registerAndEdit();
+            addAndAllocateTrainer();
+            createPlanAndRenew();
+            recordAndFilterPayment();
+            close();
+            open(fixture);
+            removeWithConfirmation();
+            switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
+            fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
+            fireDialog();
+            awaitNotice("Demo records reset.");
+            assertEquals(18, fx(() -> app.service().data().members().size()));
+            assertNull(fxError.get());
+        } finally {
+            fx(() -> {
+                for (Window window : java.util.List.copyOf(Window.getWindows())) window.hide();
+                if (app != null) app.stop();
+                return null;
+            });
+            Platform.exit();
+        }
+    }
+
+    private void demoDashboardAndSearch(Path evidence) throws Exception {
+        resize(1366, 768);
+        fx(() -> {
+            assertEquals(18, app.service().data().members().size());
+            BarChart<?, ?> chart = root("#revenue-chart", BarChart.class);
+            assertEquals(6, chart.getData().getFirst().getData().size());
+            assertNotNull(chart.lookup(".current-bar"));
+            return null;
+        });
+        capture(stage, evidence.resolve("dashboard.png"));
+        resize(1920, 1080);
+        capture(stage, evidence.resolve("dashboard-wide.png"));
+        resize(1366, 768);
+        press("#view-expiring");
+        fx(() -> {
+            assertEquals("Expiring", root("#record-filter", ComboBox.class).getValue());
+            assertTrue(root("#records-table", TableView.class).getItems().size() >= 3);
+            return null;
+        });
+        press("#nav-members");
+        capture(stage, evidence.resolve("members.png"));
+        fx(() -> {
+            TextField search = root("#record-search", TextField.class);
+            search.setText("Maya");
+            TableView<?> rows = root("#records-table", TableView.class);
+            assertEquals(1, rows.getItems().size());
+            assertEquals("Maya Dutta", ((Member) rows.getItems().getFirst()).name());
+            search.setText("zzzz");
+            assertTrue(rows.getItems().isEmpty());
+            search.clear();
+            TableColumn<?, ?> header = rows.getColumns().getFirst();
+            header.setSortType(TableColumn.SortType.DESCENDING);
+            rows.sort();
+            assertEquals("Vihaan Ghosh", ((Member) rows.getItems().getFirst()).name());
+            return null;
+        });
+        resize(960, 620);
+        press("#nav-memberships");
+        capture(stage, evidence.resolve("subscriptions-compact.png"));
+        resize(1366, 768);
+        press("#nav-trainers");
+        capture(stage, evidence.resolve("trainers.png"));
+        press("#nav-payments");
+        capture(stage, evidence.resolve("payments.png"));
+    }
+
+    private void registerAndEdit() throws Exception {
+        press("#nav-members");
+        assertTrue(fx(() -> root("#records-table", TableView.class).getItems().isEmpty()));
+        press("#page-primary");
+        await(() -> dialog().lookup("#member-name").isFocused());
+        fx(() -> {
+            Event.fireEvent(dialog().lookup("#member-name"),
+                    new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB, false, false, false, false));
+            return null;
+        });
+        await(() -> dialog().lookup("#member-phone").isFocused());
+        fill("#member-name", "Mina Example");
+        fill("#member-phone", "bad number");
+        fireDialog();
+        await(() -> "Enter a 10-digit phone number, optionally prefixed with +91.".equals(error()));
+        assertEquals(0, fx(() -> app.service().data().members().size()));
+        fill("#member-phone", "0000000400");
+        fill("#member-email", "mina@example.invalid");
+        fireDialog();
+        awaitNotice("Member registered.");
+        var id = fx(() -> app.service().data().members().getFirst().id());
+
+        selectRow(0);
+        clickAction("Edit");
+        fill("#member-name", "Mina Edited");
+        fireDialog();
+        awaitNotice("Member updated.");
+        assertEquals(id, fx(() -> app.service().data().members().getFirst().id()));
+        assertEquals("Mina Edited", fx(() -> app.service().data().members().getFirst().name()));
+    }
+
+    private void addAndAllocateTrainer() throws Exception {
+        press("#nav-trainers");
+        press("#page-primary");
+        fill("#trainer-name", "Nila Example");
+        fill("#trainer-phone", "0000000500");
+        fill("#trainer-specialty", "Mobility");
+        fill("#trainer-capacity", "2");
+        fireDialog();
+        awaitNotice("Trainer added.");
+        selectRow(0);
+        clickAction("Edit");
+        fill("#trainer-capacity", "1");
+        fireDialog();
+        awaitNotice("Trainer updated.");
+        selectRow(0);
+        clickAction("Allocate");
+        choose("#allocation-member", 0);
+        fireDialog();
+        awaitNotice("Trainer allocation saved.");
+        fx(() -> {
+            GymData data = app.service().data();
+            assertEquals(data.trainers().getFirst().id(), data.members().getFirst().trainerId());
+            return null;
+        });
+    }
+
+    private void createPlanAndRenew() throws Exception {
+        press("#nav-memberships");
+        press("#plans-tab");
+        press("#page-primary");
+        fill("#plan-name", "Academic Pass");
+        fill("#plan-fee", "1249.50");
+        fireDialog();
+        awaitNotice("Plan created.");
+        press("#terms-tab");
+        press("#page-primary");
+        choose("#subscription-member", 0);
+        choose("#subscription-plan", 0);
+        fx(() -> {
+            DatePicker start = (DatePicker) dialog().lookup("#subscription-start");
+            start.getEditor().requestFocus();
+            start.getEditor().setText("31 Feb 2026");
+            dialog().lookup("#dialog-submit").requestFocus();
+            return null;
+        });
+        fireDialog();
+        await(() -> error().startsWith("Enter a date"));
+        fx(() -> {
+            DatePicker start = (DatePicker) dialog().lookup("#subscription-start");
+            start.getEditor().setText(app.service().today().toString());
+            return null;
+        });
+        fireDialog();
+        awaitNotice("Subscription started.");
+
+        selectRow(0);
+        clickAction("Renew");
+        fireDialog();
+        awaitNotice("Subscription renewed.");
+        fx(() -> {
+            var terms = app.service().data().memberships().stream().sorted(Comparator.comparing(Membership::start)).toList();
+            assertEquals(2, terms.size());
+            assertEquals(terms.getFirst().end().plusDays(1), terms.getLast().start());
+            assertEquals(new BigDecimal("1249.50"), terms.getLast().fee());
+            return null;
+        });
+    }
+
+    private void recordAndFilterPayment() throws Exception {
+        press("#nav-payments");
+        press("#page-primary");
+        choose("#payment-membership", 0);
+        choose("#payment-method", Payment.Method.UPI.ordinal());
+        fireDialog();
+        awaitNotice("Payment recorded.");
+        fx(() -> {
+            assertEquals(new BigDecimal("1249.50"), new GymOverview(app.service().data(), app.service().today()).revenue());
+            ComboBox<?> method = root("#record-filter", ComboBox.class);
+            method.getSelectionModel().select(1);
+            assertTrue(root("#records-table", TableView.class).getItems().isEmpty());
+            method.getSelectionModel().select(2);
+            assertEquals(1, root("#records-table", TableView.class).getItems().size());
+            return null;
+        });
+        press("#nav-dashboard");
+        fx(() -> {
+            assertTrue(stage.getScene().getRoot().lookupAll(".metric-value").stream()
+                    .filter(Label.class::isInstance).map(Label.class::cast)
+                    .anyMatch(label -> "₹1,249.50".equals(label.getText())));
+            return null;
+        });
+    }
+
+    private void removeWithConfirmation() throws Exception {
+        assertFalse(fx(() -> app.demo()));
+        fx(() -> {
+            var data = app.service().data();
+            assertEquals("Mina Edited", data.members().getFirst().name());
+            assertEquals(data.trainers().getFirst().id(), data.members().getFirst().trainerId());
+            assertEquals(2, data.memberships().size());
+            assertEquals(1, data.payments().size());
+            return null;
+        });
+        press("#nav-trainers");
+        selectRow(0);
+        clickAction("Remove");
+        await(() -> dialog().lookup("#dialog-cancel").isFocused());
+        fx(() -> { ((Button) dialog().lookup("#dialog-cancel")).fire(); return null; });
+        assertEquals(1, fx(() -> app.service().data().trainers().size()));
+        clickAction("Remove");
+        fireDialog();
+        awaitNotice("Trainer removed.");
+        assertNull(fx(() -> app.service().data().members().getFirst().trainerId()));
+
+        press("#nav-members");
+        selectRow(0);
+        clickAction("Remove");
+        fireDialog();
+        awaitNotice("Member removed.");
+        assertTrue(fx(() -> app.service().data().members().isEmpty()));
+        assertEquals(1, fx(() -> app.service().data().payments().size()));
+    }
+
+    private void open(Path directory) throws Exception {
+        fx(() -> {
+            app = new GymApp();
+            stage = new Stage();
+            app.start(stage, directory);
+            stage.toFront();
+            return null;
+        });
+        awaitNotice("Ready");
+    }
+
+    private void close() throws Exception {
+        fx(() -> {
+            stage.close();
+            app.stop();
+            app = null;
+            return null;
+        });
+    }
+
+    private void switchWorkspace(String menuItem, String message) throws Exception {
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().stream()
+                    .filter(item -> menuItem.equals(item.getText())).findFirst().orElseThrow().fire();
+            return null;
+        });
+        awaitNotice(message);
+    }
+
+    private void resize(int width, int height) throws Exception {
+        fx(() -> {
+            stage.setWidth(width);
+            stage.setHeight(height);
+            stage.setX(0);
+            stage.setY(0);
+            return null;
+        });
+        await(() -> Math.abs(stage.getWidth() - width) <= 2 && Math.abs(stage.getHeight() - height) <= 2
+                && stage.getScene().getWidth() >= width - 26 && stage.getScene().getWidth() <= width
+                && stage.getScene().getHeight() >= height - 48 && stage.getScene().getHeight() <= height);
+        fx(() -> {
+            stage.getScene().getRoot().applyCss();
+            stage.getScene().getRoot().layout();
+            Node primary = stage.getScene().lookup("#export-records");
+            assertTrue(primary.localToScene(primary.getBoundsInLocal()).getMaxX() < stage.getScene().getWidth());
+            return null;
+        });
+    }
+
+    private void capture(Stage stage, Path file) throws Exception {
+        if (!Boolean.getBoolean("ironline.desktopScreenshots")) return;
+        await(() -> ((javafx.scene.layout.BorderPane) ((javafx.scene.layout.BorderPane) stage.getScene()
+                .getRoot()).getCenter()).getCenter().getOpacity() >= 0.999);
+        BufferedImage screenshot = fx(() -> {
+            Scene scene = stage.getScene();
+            var shot = scene.snapshot(null);
+            int width = (int) shot.getWidth();
+            int height = (int) shot.getHeight();
+            int[] pixels = new int[width * height];
+            shot.getPixelReader().getPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), pixels, 0, width);
+            BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+            result.setRGB(0, 0, width, height, pixels, 0, width);
+            return result;
+        });
+        assertTrue(ImageIO.write(screenshot, "png", file.toFile()));
+    }
+
+    private void fill(String selector, String value) throws Exception {
+        fx(() -> { ((TextField) dialog().lookup(selector)).setText(value); return null; });
+    }
+
+    private void choose(String selector, int index) throws Exception {
+        fx(() -> { ((ComboBox<?>) dialog().lookup(selector)).getSelectionModel().select(index); return null; });
+    }
+
+    private void selectRow(int index) throws Exception {
+        fx(() -> { root("#records-table", TableView.class).getSelectionModel().select(index); return null; });
+    }
+
+    private void clickAction(String text) throws Exception {
+        fx(() -> {
+            Button target = stage.getScene().getRoot().lookupAll(".button").stream().filter(Button.class::isInstance)
+                    .map(Button.class::cast).filter(button -> text.equals(button.getText())).findFirst().orElseThrow();
+            assertFalse(target.isDisabled(), text);
+            target.fire();
+            return null;
+        });
+    }
+
+    private <T> T root(String selector, Class<T> type) {
+        return type.cast(stage.getScene().getRoot().lookup(selector));
+    }
+
+    private DialogPane dialog() {
+        return Window.getWindows().stream().filter(Window::isShowing).filter(window -> window != stage)
+                .map(window -> window.getScene().getRoot()).filter(DialogPane.class::isInstance)
+                .map(DialogPane.class::cast).findFirst().orElseThrow();
+    }
+
+    private String error() { return ((Label) dialog().lookup("#form-error")).getText(); }
+
+    private void press(String selector) throws Exception {
+        fx(() -> {
+            ButtonBase button = root(selector, ButtonBase.class);
+            if (selector.startsWith("#nav-")) button.requestFocus();
+            button.fire();
+            return null;
+        });
+    }
+
+    private void fireDialog() throws Exception {
+        fx(() -> { ((Button) dialog().lookup("#dialog-submit")).fire(); return null; });
+    }
+
+    private void awaitNotice(String expected) throws Exception {
+        await(() -> {
+            Label notice = root("#save-notice", Label.class);
+            return notice != null && expected.equals(notice.getText());
+        });
+    }
+
+    private void await(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
+        while (System.nanoTime() < deadline) {
+            if (fxError.get() != null) throw new AssertionError("JavaFX thread error", fxError.get());
+            if (fx(condition::getAsBoolean)) return;
+            Thread.sleep(35);
+        }
+        fail("Timed out waiting for the expected desktop state.");
+    }
+
+    private static <T> T fx(Callable<T> action) throws Exception {
+        FutureTask<T> task = new FutureTask<>(action);
+        Platform.runLater(task);
+        return task.get(8, TimeUnit.SECONDS);
+    }
+}

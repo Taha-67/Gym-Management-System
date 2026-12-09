@@ -137,6 +137,7 @@ class GymServiceTest {
         assertEquals(new BigDecimal("1499.50"), view.revenue());
         assertEquals(view.revenue(), view.monthlyRevenue(6).get(YearMonth.from(TODAY)));
         assertEquals("Asha Dey (removed)", view.memberName(membership));
+        assertEquals(Membership.Status.ARCHIVED, view.status(membership));
         assertTrue(Reports.receipt(saved.payments().getFirst(), membership, false).contains("₹1,499.50"));
     }
 

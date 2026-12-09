@@ -11,7 +11,7 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
 
     public enum Status {
         ACTIVE("Active"), EXPIRING("Expiring"), EXPIRED("Expired"),
-        UPCOMING("Upcoming"), NONE("No membership");
+        UPCOMING("Upcoming"), NONE("No membership"), ARCHIVED("Archived");
 
         private final String label;
 

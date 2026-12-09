@@ -66,6 +66,10 @@ public final class GymOverview {
         return membership == null ? Membership.Status.NONE : membership.status(today);
     }
 
+    public Membership.Status status(Membership membership) {
+        return member(membership.memberId()) == null ? Membership.Status.ARCHIVED : membership.status(today);
+    }
+
     public long count(Membership.Status status) {
         return data.members().stream().filter(member -> status(member) == status).count();
     }
