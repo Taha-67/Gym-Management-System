@@ -118,7 +118,7 @@ final class Dashboard {
         frame.prefHeightProperty().bind(Bindings.max(112, Bindings.min(274, viewport.heightProperty().subtract(540))));
         VBox.setVgrow(frame, Priority.ALWAYS);
         return Ui.panel("chart-panel", 4,
-                Ui.row(6, Ui.label("Recorded revenue", "section-title"), Ui.space(), ledger),
+                Ui.row(6, Ui.label("All-time revenue", "section-title"), Ui.space(), ledger),
                 revenue, frame, Ui.label("Last six months   ·   " + money(total) + " collected", "chart-caption"));
     }
 

@@ -10,7 +10,6 @@ import in.ironline.service.DemoData;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.Reports;
-import javafx.animation.*;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
@@ -22,7 +21,6 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Popup;
-import javafx.util.Duration;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -55,7 +53,6 @@ final class Shell {
 
     private static final double RAIL_EXPANDED = 204;
     private static final double RAIL_COLLAPSED = 66;
-    private static final Interpolator EASE_OUT = Interpolator.SPLINE(0.22, 1.0, 0.36, 1.0);
 
     private final GymApp app;
     private final StackPane shellRoot = new StackPane();
@@ -79,7 +76,9 @@ final class Shell {
     private boolean showPlans;
     private boolean railCollapsed;
     private boolean suppressQuickSearch;
-    private Timeline railMotion;
+    private final Motion railMotion = new Motion();
+    private final Motion feedbackMotion = new Motion();
+    private final Pane storageIcon = Glyph.DISK.draw(14);
     private List<JumpEntry> searchResults = List.of();
     private int selectedResult;
     private final VBox resultsPanel = new VBox(4);
@@ -223,7 +222,10 @@ final class Shell {
             button.setId("nav-" + item.name().toLowerCase(Locale.ROOT));
             button.getStyleClass().add("nav-button");
             button.setAlignment(Pos.CENTER_LEFT);
+            button.setMinWidth(0);
             button.setMaxWidth(Double.MAX_VALUE);
+            button.setAccessibleText(item.title);
+            button.setTextOverrun(OverrunStyle.CLIP);
             button.setToggleGroup(group);
             button.setTooltip(new Tooltip(item.title));
             button.setOnAction(event -> {
@@ -237,15 +239,14 @@ final class Shell {
         sidebarDock = new VBox(navItemsBox);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
-        sidebarDock.setMinWidth(RAIL_EXPANDED);
-        sidebarDock.setMaxWidth(RAIL_EXPANDED);
+        sidebarDock.setMinWidth(Region.USE_PREF_SIZE);
+        sidebarDock.setMaxWidth(Region.USE_PREF_SIZE);
         BorderPane.setMargin(sidebarDock, new Insets(0, 0, 0, 0));
         return sidebarDock;
     }
 
     private HBox statusBar() {
-        HBox bar = Ui.row(8, Glyph.DISK.draw(14), Ui.label("Stored on this device", "muted"),
-                Ui.space(), notice);
+        HBox bar = Ui.row(8, Ui.label("Stored on this device", "muted"), Ui.space(), storageIcon, notice);
         bar.getStyleClass().add("status-bar");
         notice.setId("save-notice");
         return bar;
@@ -257,33 +258,13 @@ final class Shell {
 
     private void setRailCollapsed(boolean collapsed, boolean animate) {
         if (railCollapsed == collapsed) return;
-        if (railMotion != null) {
-            double width = sidebarDock.getWidth();
-            railMotion.stop();
-            sidebarDock.setMinWidth(width);
-            sidebarDock.setPrefWidth(width);
-            sidebarDock.setMaxWidth(width);
-        }
         railCollapsed = collapsed;
-        double target = railCollapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
-        for (Section s : Section.values()) {
-            ToggleButton btn = navigation.get(s);
-            btn.setContentDisplay(railCollapsed ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT);
-            btn.setAlignment(railCollapsed ? Pos.CENTER : Pos.CENTER_LEFT);
-        }
-        if (!animate || reduceMotion()) {
-            sidebarDock.setPrefWidth(target);
-            sidebarDock.setMinWidth(target);
-            sidebarDock.setMaxWidth(target);
-            return;
-        }
-        railMotion = new Timeline(
-                new KeyFrame(Duration.millis(180),
-                        new KeyValue(sidebarDock.prefWidthProperty(), target, EASE_OUT),
-                        new KeyValue(sidebarDock.minWidthProperty(), target, EASE_OUT),
-                        new KeyValue(sidebarDock.maxWidthProperty(), target, EASE_OUT))
-        );
-        railMotion.play();
+        // Text clips at the trailing edge. The icon stays at the same x throughout.
+        double target = collapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
+        double start = sidebarDock.getWidth() > 0 ? sidebarDock.getWidth() : sidebarDock.getPrefWidth();
+        double distance = Math.abs(target - start) / (RAIL_EXPANDED - RAIL_COLLAPSED);
+        railMotion.move(sidebarDock.prefWidthProperty(), start, target,
+                animate ? Motion.RAIL_MS * Math.min(1, distance) : 0);
     }
 
     void refresh() {
@@ -533,12 +514,8 @@ final class Shell {
         notice.getStyleClass().remove("notice-error");
         if (error) notice.getStyleClass().add("notice-error");
         notice.setTooltip(new Tooltip(message));
-        if (!error && !reduceMotion() && !"Ready".equals(message)) {
-            notice.setOpacity(0.4);
-            FadeTransition fade = new FadeTransition(Duration.millis(220), notice);
-            fade.setToValue(1.0);
-            fade.play();
-        }
+        boolean acknowledge = !error && !"Ready".equals(message);
+        feedbackMotion.move(storageIcon.opacityProperty(), acknowledge ? 0.45 : 1, 1, Motion.FEEDBACK_MS);
     }
 
     private void exportRecords() {
@@ -568,11 +545,6 @@ final class Shell {
             Reports.write(destination.toPath(), body.get());
             return destination.getName();
         }, saved -> notice("Saved " + saved, false), error -> notice("Export failed. " + error, true));
-    }
-
-    static boolean reduceMotion() {
-        return "1".equals(System.getenv("GYMSTACK_REDUCE_MOTION"))
-                || "1".equals(System.getenv("IRONLINE_REDUCE_MOTION"));
     }
 
     private record JumpEntry(String title, String subtitle, String tag, Runnable action) {}

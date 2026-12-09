@@ -185,6 +185,13 @@ class DesktopSmokeTest {
         fx(() -> {
             Label heading = root(".page-title", Label.class);
             assertEquals("Inter SemiBold", heading.getFont().getName());
+            assertEquals("Inter Medium", root(".metric-label", Label.class).getFont().getName());
+            assertEquals("Inter Regular", root(".page-subtitle", Label.class).getFont().getName());
+            for (Node parent = heading; parent != null; parent = parent.getParent()) {
+                assertFalse(parent.isCache(), "Dashboard text should render at the active output scale");
+                assertNull(parent.getEffect());
+                assertEquals(1.0, parent.getOpacity());
+            }
             ScrollPane dashboard = root(".dashboard-scroll", ScrollPane.class);
             assertTrue(dashboard.getContent().getBoundsInLocal().getHeight() <= dashboard.getViewportBounds().getHeight() + 2,
                     () -> "Laptop dashboard content " + dashboard.getContent().getBoundsInLocal().getHeight()

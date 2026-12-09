@@ -75,7 +75,8 @@
 
 
 .nav-button {
-    -fx-padding: 0 13;
+    -fx-border-width: 1 1 1 2;
+    -fx-padding: 0 12;
     -fx-min-height: 41;
     -fx-background-radius: 5;
     -fx-border-radius: 5;
@@ -693,8 +694,9 @@
 .nav-button:selected, .nav-button:selected:hover {
     -fx-background-color: #303636;
     -fx-border-color: transparent transparent transparent -accent;
-    -fx-border-width: 0 0 0 2;
+    -fx-border-width: 1 1 1 2;
     -fx-background-radius: 3;
+    -fx-border-radius: 3;
 }
 .kpi-grid {
     -fx-border-color: -line transparent -line transparent;
@@ -775,7 +777,4 @@
     -fx-font-family: "Inter Medium";
     -fx-font-weight: normal;
 }
-.button.kpi-card:focused, .nav-button:selected:focused {
-    -fx-border-color: -accent;
-    -fx-border-width: 1;
-}
+.button.kpi-card:focused, .nav-button:selected:focused { -fx-border-color: -accent; }
