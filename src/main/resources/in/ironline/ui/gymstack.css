@@ -649,24 +649,38 @@
 }
 
 .gymstack-dialog {
-    -fx-background-color: #1D2022;
-    -fx-border-color: -line-bright;
+    -fx-background-color: #202426;
+    -fx-border-color: #495150 #343A3B #303537 #343A3B;
     -fx-border-width: 1;
     -fx-padding: 0;
 }
 .gymstack-dialog > .header-panel {
-    -fx-background-color: rgba(255, 255, 255, 0.025);
-    -fx-padding: 20 24 14 24;
+    -fx-background-color: linear-gradient(to right, #303737, #262B2D 78%);
+    -fx-padding: 18 24 15 24;
     -fx-border-color: transparent transparent -line transparent;
 }
 .dialog-title {
-    -fx-font-family: "Inter";
+    -fx-font-family: "Inter SemiBold";
     -fx-font-size: 20;
-    -fx-font-weight: bold;
 }
-.gymstack-dialog > .content { -fx-padding: 16 24 12 24; }
+.gymstack-dialog > .content { -fx-padding: 0; }
+.dialog-content { -fx-padding: 16 24 14 24; }
 .gymstack-dialog > .button-bar > .container { -fx-padding: 12 24 18 24; }
-.field-label { -fx-font-weight: bold; -fx-font-size: 12; -fx-text-fill: -ink-soft; }
+.field-label {
+    -fx-font-family: "Inter Medium";
+    -fx-font-size: 12;
+    -fx-text-fill: -ink-soft;
+}
+.dialog-scroll, .dialog-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+}
+.gymstack-dialog > .button-bar { -fx-border-color: -line transparent transparent transparent; }
+.detail-value { -fx-font-family: "Inter Medium"; -fx-text-fill: -ink; }
+.search-empty { -fx-padding: 8 6; -fx-text-fill: -muted; }
+.popover-row.alert-row { -fx-cursor: default; -fx-border-color: -line transparent transparent transparent; }
+.jump-tag { -fx-background-color: transparent; -fx-padding: 0; }
 
 .preview {
     -fx-padding: 10 13;

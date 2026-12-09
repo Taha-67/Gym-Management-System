@@ -21,6 +21,7 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Popup;
+import javafx.stage.Window;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -110,6 +111,7 @@ final class Shell {
             if (event.isShortcutDown() && event.getCode() == KeyCode.K) {
                 globalSearch.requestFocus();
                 globalSearch.selectAll();
+                updateQuickJump(globalSearch.getText());
                 event.consume();
             } else if (event.isShortcutDown() && event.getCode() == KeyCode.F) {
                 Node search = main.lookup("#record-search");
@@ -366,6 +368,7 @@ final class Shell {
 
     private void updateQuickJump(String query) {
         if (query == null || query.isBlank()) {
+            searchResults = List.of();
             quickJumpPopup.hide();
             return;
         }
@@ -376,24 +379,26 @@ final class Shell {
         panel.setPrefWidth(Math.max(320, globalSearch.getWidth()));
 
         if (searchResults.isEmpty()) {
-            panel.getChildren().add(Ui.label("No matching records for \"" + query.strip() + "\"", "muted"));
+            panel.getChildren().add(Ui.wrapped("No matching records. Try a name, phone number or reference.", "search-empty"));
         } else {
             for (JumpEntry hit : searchResults) {
                 Label title = Ui.label(hit.title(), "item-title");
                 Label sub = Ui.label(hit.subtitle(), "muted");
                 Label tag = Ui.label(hit.tag(), "jump-tag");
-                HBox row = Ui.row(10, new VBox(1, title, sub), Ui.space(), tag);
+                VBox words = new VBox(2, title, sub);
+                words.setMinWidth(0);
+                HBox row = Ui.row(10, words, Ui.space(), tag);
                 row.getStyleClass().add("popover-row");
                 int index = panel.getChildren().size();
                 row.setOnMouseEntered(e -> selectResult(index));
-                row.setOnMouseClicked(e -> openResult(index));
+                row.setOnMouseClicked(e -> { if (e.getButton() == javafx.scene.input.MouseButton.PRIMARY) openResult(index); });
                 panel.getChildren().add(row);
             }
         }
         if (!searchResults.isEmpty()) selectResult(0);
         Bounds bounds = globalSearch.localToScreen(globalSearch.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
-            quickJumpPopup.show(app.stage(), bounds.getMinX(), bounds.getMaxY() + 6);
+            quickJumpPopup.show(globalSearch, bounds.getMinX(), bounds.getMaxY() + 6);
         }
     }
 
@@ -479,7 +484,7 @@ final class Shell {
         panel.getChildren().add(head);
 
         if (expiring.isEmpty()) {
-            panel.getChildren().add(Ui.wrapped("No subscriptions expire in the next seven days.", "muted"));
+            panel.getChildren().add(Ui.wrapped("No subscriptions expire in the next seven days.", "search-empty"));
         } else {
             for (Membership term : expiring.stream().limit(5).toList()) {
                 long days = ChronoUnit.DAYS.between(today(), term.end());
@@ -491,8 +496,11 @@ final class Shell {
                     alertsPopup.hide();
                     forms.renew(term);
                 });
-                HBox row = Ui.row(8, new VBox(1, name, sub), Ui.space(), daysLbl, renewBtn);
-                row.getStyleClass().add("popover-row");
+                VBox words = new VBox(2, name, sub);
+                words.setMinWidth(0);
+                name.setTooltip(new Tooltip(name.getText()));
+                HBox row = Ui.row(8, words, Ui.space(), daysLbl, renewBtn);
+                row.getStyleClass().addAll("popover-row", "alert-row");
                 panel.getChildren().add(row);
             }
         }
@@ -500,7 +508,7 @@ final class Shell {
         alertsPopup.getContent().setAll(panel);
         Bounds bounds = alertsButton.localToScreen(alertsButton.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
-            alertsPopup.show(app.stage(), bounds.getMaxX() - panel.prefWidth(-1), bounds.getMaxY() + 6);
+            alertsPopup.show(alertsButton, bounds.getMaxX() - panel.prefWidth(-1), bounds.getMaxY() + 6);
         }
     }
 
@@ -522,24 +530,26 @@ final class Shell {
         GymData snapshot = data();
         LocalDate asOf = today();
         boolean demo = app.demo();
-        saveText("Export gym records", demo ? "gymstack-demo-records.txt" : "gymstack-gym-records.txt",
+        saveText(app.stage(), "Export gym records", demo ? "gymstack-demo-records.txt" : "gymstack-gym-records.txt",
                 () -> Reports.records(snapshot, asOf, demo));
     }
 
-    void receipt(Payment payment) {
+    void receipt(Payment payment) { receipt(payment, app.stage()); }
+
+    void receipt(Payment payment, Window owner) {
         Membership membership = data().memberships().stream()
                 .filter(term -> term.id().equals(payment.membershipId())).findFirst().orElseThrow();
         boolean demo = app.demo();
-        saveText("Save fee receipt", payment.receiptNumber() + ".txt", () -> Reports.receipt(payment, membership, demo));
+        saveText(owner, "Save fee receipt", payment.receiptNumber() + ".txt", () -> Reports.receipt(payment, membership, demo));
     }
 
-    private void saveText(String title, String name, java.util.function.Supplier<String> body) {
+    private void saveText(Window owner, String title, String name, java.util.function.Supplier<String> body) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
         chooser.setInitialDirectory(app.dataDirectory().toFile());
         chooser.setInitialFileName(name);
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text documents (*.txt)", "*.txt"));
-        File destination = chooser.showSaveDialog(app.stage());
+        File destination = chooser.showSaveDialog(owner);
         if (destination == null) return;
         app.run(() -> {
             Reports.write(destination.toPath(), body.get());

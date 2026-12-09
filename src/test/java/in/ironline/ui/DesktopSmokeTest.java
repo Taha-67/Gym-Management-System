@@ -62,13 +62,13 @@ class DesktopSmokeTest {
             open(fixture);
             demoDashboardAndSearch(evidence);
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
-            registerAndEdit();
+            registerAndEdit(evidence);
             addAndAllocateTrainer();
             createPlanAndRenew();
             recordAndFilterPayment();
             close();
             open(fixture);
-            removeWithConfirmation();
+            removeWithConfirmation(evidence);
             switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
             fireDialog();
@@ -186,15 +186,37 @@ class DesktopSmokeTest {
             return null;
         });
         capture(stage, evidence.resolve("subscriptions-compact.png"));
+        selectRow(0);
+        clickAction("Details");
+        captureOpenDetail(evidence, "subscription-details.png");
 
         resize(1366, 768);
         press("#nav-trainers");
         Thread.sleep(250);
         capture(stage, evidence.resolve("trainers.png"));
+        selectRow(0);
+        clickAction("Roster");
+        captureOpenDetail(evidence, "trainer-details.png");
 
         press("#nav-payments");
         Thread.sleep(250);
         capture(stage, evidence.resolve("payments.png"));
+        selectRow(0);
+        clickAction("Details");
+        captureOpenDetail(evidence, "receipt-details.png");
+    }
+
+    private void captureOpenDetail(Path evidence, String name) throws Exception {
+        await(() -> dialog().isVisible());
+        captureScene(dialog().getScene(), evidence.resolve(name));
+        fx(() -> {
+            var scroll = (ScrollPane) dialog().lookup(".dialog-scroll");
+            assertFalse(scroll.lookup(".viewport").isCache());
+            assertTrue(scroll.getViewportBounds().getHeight() >= scroll.getContent().getLayoutBounds().getHeight() - 2,
+                    () -> "Ordinary detail body clips at " + scroll.getViewportBounds());
+            ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire();
+            return null;
+        });
     }
 
     private void verifyOverviewInteractions(Path evidence) throws Exception {
@@ -242,6 +264,16 @@ class DesktopSmokeTest {
         fx(() -> {
             TextField field = root("#global-search", TextField.class);
             field.setText("a");
+            return null;
+        });
+        Window searchWindow = fx(() -> Window.getWindows().stream().filter(Window::isShowing)
+                .filter(w -> w != stage && w.getScene().lookup(".popover-card") != null).findFirst().orElseThrow());
+        captureScene(searchWindow.getScene(), evidence.resolve("global-search.png"));
+        fx(() -> {
+            searchWindow.hide();
+            TextField field = root("#global-search", TextField.class);
+            Event.fireEvent(field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.K, false, true, false, false));
+            assertTrue(searchWindow.isShowing(), "Ctrl+K should reopen the current query");
             field.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false));
             field.fireEvent(new javafx.event.ActionEvent());
             return null;
@@ -258,11 +290,13 @@ class DesktopSmokeTest {
                 && root("#revenue-chart", Pane.class) != null);
     }
 
-    private void registerAndEdit() throws Exception {
+    private void registerAndEdit(Path evidence) throws Exception {
         press("#nav-members");
         assertTrue(fx(() -> root("#records-table", TableView.class).getItems().isEmpty()));
+        capture(stage, evidence.resolve("members-empty.png"));
         press("#page-primary");
         await(() -> dialog().lookup("#member-name").isFocused());
+        captureScene(dialog().getScene(), evidence.resolve("member-form.png"));
         fx(() -> {
             Event.fireEvent(dialog().lookup("#member-name"),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB, false, false, false, false));
@@ -274,6 +308,8 @@ class DesktopSmokeTest {
         fireDialog();
         await(() -> "Enter a 10-digit phone number, optionally prefixed with +91.".equals(error()));
         assertEquals(0, fx(() -> app.service().data().members().size()));
+        await(() -> dialog().lookup("#form-error").isFocused());
+        captureScene(dialog().getScene(), evidence.resolve("member-validation.png"));
         fill("#member-phone", "0000000400");
         fill("#member-email", "mina@example.invalid");
         fireDialog();
@@ -383,7 +419,7 @@ class DesktopSmokeTest {
         });
     }
 
-    private void removeWithConfirmation() throws Exception {
+    private void removeWithConfirmation(Path evidence) throws Exception {
         assertFalse(fx(() -> app.demo()));
         fx(() -> {
             var data = app.service().data();
@@ -397,6 +433,7 @@ class DesktopSmokeTest {
         selectRow(0);
         clickAction("Remove");
         await(() -> dialog().lookup("#dialog-cancel").isFocused());
+        captureScene(dialog().getScene(), evidence.resolve("remove-confirmation.png"));
         fx(() -> { ((Button) dialog().lookup("#dialog-cancel")).fire(); return null; });
         assertEquals(1, fx(() -> app.service().data().trainers().size()));
         clickAction("Remove");
@@ -478,6 +515,7 @@ class DesktopSmokeTest {
             scene.getRoot().applyCss();
             scene.getRoot().layout();
             var params = new javafx.scene.SnapshotParameters();
+            params.setFill(javafx.scene.paint.Color.web("#101213"));
             Window window = scene.getWindow();
             params.setTransform(javafx.scene.transform.Transform.scale(window.getRenderScaleX(), window.getRenderScaleY()));
             var shot = scene.getRoot().snapshot(params, null);

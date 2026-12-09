@@ -67,6 +67,14 @@ final class Ui {
         return content;
     }
 
+    static void keepViewportLive(ScrollPane scroll) {
+        // JavaFX caches the skin's viewport by default, including the text inside it.
+        scroll.skinProperty().addListener((property, oldSkin, skin) -> {
+            Node viewport = scroll.lookup(".viewport");
+            if (viewport != null) viewport.setCache(false);
+        });
+    }
+
     static TextField field(String text, String prompt) {
         TextField field = new TextField(text == null ? "" : text);
         field.setPromptText(prompt);

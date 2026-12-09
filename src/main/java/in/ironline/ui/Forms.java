@@ -6,9 +6,11 @@ import in.ironline.service.GymService;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.Screen;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -22,6 +24,7 @@ import static in.ironline.service.Formats.date;
 import static in.ironline.service.Formats.money;
 
 final class Forms {
+    private static final int DIALOG_WIDTH = 512;
     private final GymApp app;
     private final Shell shell;
 
@@ -70,8 +73,7 @@ final class Forms {
         }
 
         Dialog<ButtonType> dlg = createDetailDialog(member.name(), "Member profile · " + member.shortCode(), facts);
-        HBox quick = new HBox(8);
-        quick.getStyleClass().add("detail-actions");
+        FlowPane quick = detailActions();
         quick.getChildren().addAll(
                 detailAction(dlg, "Edit profile", Glyph.EDIT, "", () -> member(member)),
                 detailAction(dlg, "Allocate trainer", Glyph.ALLOCATION, "", () -> allocateMember(member))
@@ -141,10 +143,8 @@ final class Forms {
         Dialog<ButtonType> dlg = createDetailDialog(trainer.name(), "Trainer roster · " + trainer.shortCode(), facts);
         Button allocBtn = detailAction(dlg, "Allocate member", Glyph.ALLOCATION, open > 0 ? "primary" : "", () -> allocateTrainer(trainer));
         allocBtn.setDisable(open <= 0);
-        HBox quick = new HBox(8,
-                detailAction(dlg, "Edit trainer", Glyph.EDIT, "", () -> trainer(trainer)),
-                allocBtn);
-        quick.getStyleClass().add("detail-actions");
+        FlowPane quick = detailActions(
+                detailAction(dlg, "Edit trainer", Glyph.EDIT, "", () -> trainer(trainer)), allocBtn);
         facts.getChildren().add(quick);
         dlg.show();
     }
@@ -276,8 +276,7 @@ final class Forms {
                         paid == null ? "chip-expiring" : "chip-active"));
 
         Dialog<ButtonType> dlg = createDetailDialog(view.memberName(term), "Subscription details", facts);
-        HBox quick = new HBox(8);
-        quick.getStyleClass().add("detail-actions");
+        FlowPane quick = detailActions();
         boolean memberExists = view.member(term.memberId()) != null;
         if (memberExists && view.terms(term.memberId()).getFirst().id().equals(term.id())) {
             quick.getChildren().add(detailAction(dlg, "Renew subscription", Glyph.RENEW, "", () -> renew(term)));
@@ -359,8 +358,8 @@ final class Forms {
                 fact("Method", payment.method().toString()),
                 fact("Amount", money(payment.amount())));
         Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), "Recorded payment", facts);
-        HBox quick = new HBox(8, detailAction(dlg, "Save receipt", Glyph.EXPORT, "primary", () -> shell.receipt(payment)));
-        quick.getStyleClass().add("detail-actions");
+        FlowPane quick = detailActions(Ui.button("Save receipt", Glyph.EXPORT, "primary",
+                () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow())));
         facts.getChildren().add(quick);
         dlg.show();
     }
@@ -395,9 +394,10 @@ final class Forms {
         error.visibleProperty().bind(error.textProperty().isNotEmpty());
         error.managedProperty().bind(error.visibleProperty());
         VBox body = new VBox(12, fields);
-        body.getChildren().add(error);
+        body.getChildren().addFirst(error);
         body.getStyleClass().add("dialog-content");
-        pane.setContent(body);
+        ScrollPane content = boundedBody(body);
+        pane.setContent(content);
         boolean[] pending = {false};
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });
         dialog.setOnShown(event -> {
@@ -410,7 +410,7 @@ final class Forms {
             try {
                 work = prepare.capture();
             } catch (GymException invalid) {
-                showError(error, invalid.getMessage());
+                showError(error, content, invalid.getMessage());
                 return;
             }
             error.setText("");
@@ -428,17 +428,18 @@ final class Forms {
             }, message -> {
                 pending[0] = false;
                 pane.setDisable(false);
-                showError(error, message);
+                showError(error, content, message);
                 shell.notice("Action needs attention.", true);
             });
         });
         dialog.show();
     }
 
-    private static void showError(Label error, String message) {
+    private static void showError(Label error, ScrollPane content, String message) {
         error.setText(message);
+        content.getScene().getWindow().sizeToScene();
+        content.setVvalue(0);
         error.requestFocus();
-
     }
 
     private Dialog<ButtonType> dialog(String title, String subtitle) {
@@ -448,7 +449,7 @@ final class Forms {
         DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(GymApp.STYLESHEET);
         pane.getStyleClass().add("gymstack-dialog");
-        pane.setPrefWidth(512);
+        pane.setPrefWidth(DIALOG_WIDTH);
         VBox heading = new VBox(5, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
         heading.getStyleClass().add("header-panel");
         pane.setHeader(heading);
@@ -461,12 +462,36 @@ final class Forms {
         pane.getButtonTypes().add(ButtonType.CLOSE);
         VBox body = new VBox(12, content);
         body.getStyleClass().add("dialog-content");
-        pane.setContent(body);
+        pane.setContent(boundedBody(body));
         return dialog;
     }
 
     private void detail(String title, String subtitle, Node content) {
         createDetailDialog(title, subtitle, content).show();
+    }
+
+    private ScrollPane boundedBody(VBox body) {
+        Rectangle2D bounds = Screen.getScreensForRectangle(app.stage().getX(), app.stage().getY(),
+                app.stage().getWidth(), app.stage().getHeight()).stream().findFirst().orElse(Screen.getPrimary())
+                .getVisualBounds();
+        double maxBodyHeight = Math.max(120, bounds.getHeight() - 218);
+        ScrollPane scroll = new ScrollPane(body) {
+            @Override protected double computePrefHeight(double width) {
+                return Math.min(maxBodyHeight, body.prefHeight(width > 0 ? width : DIALOG_WIDTH - 4));
+            }
+        };
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setFocusTraversable(false);
+        scroll.getStyleClass().add("dialog-scroll");
+        Ui.keepViewportLive(scroll);
+        return scroll;
+    }
+
+    private static FlowPane detailActions(Button... buttons) {
+        FlowPane actions = new FlowPane(8, 8, buttons);
+        actions.getStyleClass().add("detail-actions");
+        return actions;
     }
 
     private static Button detailAction(Dialog<ButtonType> dlg, String label, Glyph icon, String style, Runnable action) {
@@ -495,7 +520,9 @@ final class Forms {
     private static HBox fact(String title, String value) {
         Label key = Ui.label(title, "muted");
         key.setMinWidth(128);
-        Label display = Ui.wrapped(value, "emphasis");
+        Label display = Ui.wrapped(value, "detail-value");
+        display.setMinWidth(0);
+        HBox.setHgrow(display, Priority.ALWAYS);
         HBox line = Ui.row(12, key, display);
         line.getStyleClass().add("detail-line");
         return line;

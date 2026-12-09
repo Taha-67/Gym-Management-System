@@ -49,12 +49,7 @@ final class Dashboard {
         content.getStyleClass().add("dashboard-page");
         scroll.setContent(content);
         scroll.getStyleClass().add("dashboard-scroll");
-        // The standard scroll skin caches this viewport, including all of its type.
-        // Keep the dashboard live when Windows renders at a fractional display scale.
-        scroll.skinProperty().addListener((property, oldSkin, skin) -> {
-            Node viewport = scroll.lookup(".viewport");
-            if (viewport != null) viewport.setCache(false);
-        });
+        Ui.keepViewportLive(scroll);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPannable(false);
