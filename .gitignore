@@ -1,0 +1,15 @@
+/target/
+/data/
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+*.iml
+*.log
+*.ser
+*.lock
+.env
+AGENTS.local.md
+Thumbs.db
+.DS_Store

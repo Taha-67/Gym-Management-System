@@ -1,0 +1,212 @@
+package in.ironline.service;
+
+import in.ironline.model.*;
+import in.ironline.persistence.FileGymStore;
+import in.ironline.persistence.GymStore;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.*;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class GymServiceTest {
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 9);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-09T06:30:00Z"), ZoneId.of("Asia/Kolkata"));
+
+    @TempDir Path directory;
+    private GymService service;
+
+    @BeforeEach
+    void openWorkspace() throws Exception {
+        service = reopen();
+    }
+
+    private GymService reopen() throws IOException {
+        return new GymService(new FileGymStore(directory, false), CLOCK, new GymData());
+    }
+
+    private UUID member(String name, String phone) throws Exception {
+        service.saveMember(name, phone, "");
+        return service.data().members().getLast().id();
+    }
+
+    private UUID plan() throws Exception {
+        service.savePlan(null, "Foundation", Plan.Term.MONTHLY, new BigDecimal("1499.50"), true);
+        return service.data().plans().getFirst().id();
+    }
+
+    @Test
+    void memberEditsSurviveReopeningWithStableIdAndValidation() throws Exception {
+        UUID id = member("   Asha   Dey  ", "+91 00000 00001");
+        Member original = service.data().members().getFirst();
+        assertEquals("Asha Dey", original.name());
+        assertEquals("0000000001", original.phone());
+        assertThrows(GymException.class, () -> member("Duplicate", "0000000001"));
+        assertThrows(GymException.class, () -> member("Invalid", "bad phone"));
+        assertThrows(GymException.class, () -> service.saveMember(id, "Asha Dey", "0000000002", "invalid"));
+        service.saveMember(id, "Asha Roy", "0000000002", "asha@example.invalid");
+
+        Member stored = reopen().data().members().getFirst();
+        assertEquals(id, stored.id());
+        assertEquals("Asha Roy", stored.name());
+        assertEquals("asha@example.invalid", stored.email());
+        assertEquals(TODAY, stored.joinedOn());
+    }
+
+    @Test
+    void allocationEnforcesCapacityAndRemovingTrainerReleasesMembers() throws Exception {
+        UUID first = member("Asha Dey", "0000000001");
+        UUID second = member("Ira Das", "0000000002");
+        service.saveTrainer(null, "Naina Das", "0000000101", "Mobility", 1);
+        UUID trainer = service.data().trainers().getFirst().id();
+        service.allocateTrainer(first, trainer);
+        assertThrows(GymException.class, () -> service.allocateTrainer(first, trainer));
+        assertThrows(GymException.class, () -> service.allocateTrainer(second, trainer));
+        assertEquals(1, new GymOverview(service.data(), TODAY).roster(trainer).size());
+        service.removeTrainer(trainer);
+        assertTrue(reopen().data().trainers().isEmpty());
+        assertTrue(reopen().data().members().stream().allMatch(member -> member.trainerId() == null));
+    }
+
+    @Test
+    void periodBoundariesAndRenewalUseCalendarMonths() {
+        assertEquals(LocalDate.of(2027, 2, 27),
+                Membership.expiryFor(LocalDate.of(2027, 1, 31), Plan.Term.MONTHLY));
+        assertEquals(LocalDate.of(2028, 5, 28),
+                Membership.expiryFor(LocalDate.of(2028, 2, 29), Plan.Term.QUARTERLY));
+        assertEquals(LocalDate.of(2027, 12, 8), Membership.expiryFor(TODAY, Plan.Term.ANNUAL));
+
+        Membership term = new Membership(UUID.randomUUID(), UUID.randomUUID(), "Asha",
+                UUID.randomUUID(), "Base", Plan.Term.MONTHLY, BigDecimal.TEN, TODAY, TODAY.plusDays(30));
+        assertEquals(Membership.Status.UPCOMING, term.status(TODAY.minusDays(1)));
+        assertEquals(Membership.Status.ACTIVE, term.status(TODAY.plusDays(22)));
+        assertEquals(Membership.Status.EXPIRING, term.status(TODAY.plusDays(23)));
+        assertEquals(Membership.Status.EXPIRING, term.status(term.end()));
+        assertEquals(Membership.Status.EXPIRED, term.status(term.end().plusDays(1)));
+        assertEquals(term.end().plusDays(1), GymService.renewalStart(term, TODAY));
+        assertEquals(term.end().plusDays(5), GymService.renewalStart(term, term.end().plusDays(5)));
+    }
+
+    @Test
+    void overlappingTermsAndRetiredPlansAreRejectedAndRenewalsKeepHistoricalPrice() throws Exception {
+        UUID member = member("Asha Dey", "0000000001");
+        UUID plan = plan();
+        service.startMembership(member, plan, TODAY);
+        Membership first = service.data().memberships().getFirst();
+        assertThrows(GymException.class, () -> service.startMembership(member, plan, TODAY.plusDays(3)));
+        service.savePlan(plan, "Foundation", Plan.Term.MONTHLY, new BigDecimal("1750"), true);
+        service.renewMembership(first.id(), plan);
+
+        GymData saved = reopen().data();
+        assertEquals(new BigDecimal("1499.50"), saved.memberships().getFirst().fee());
+        assertEquals(new BigDecimal("1750.00"), saved.memberships().getLast().fee());
+        assertEquals(first.end().plusDays(1), saved.memberships().getLast().start());
+        assertEquals(first.id(), new GymOverview(saved, TODAY).displayMembership(member).id());
+        assertThrows(GymException.class, () -> service.renewMembership(first.id(), plan));
+        service.savePlan(plan, "Foundation", Plan.Term.MONTHLY, BigDecimal.TEN, false);
+        assertThrows(GymException.class, () -> service.renewMembership(saved.memberships().getLast().id(), plan));
+    }
+
+    @Test
+    void paymentsUseAgreedFeeAndHistorySurvivesMemberRemoval() throws Exception {
+        UUID member = member("Asha Dey", "0000000001");
+        UUID plan = plan();
+        service.startMembership(member, plan, TODAY);
+        Membership membership = service.data().memberships().getFirst();
+        assertThrows(GymException.class, () -> service.recordPayment(membership.id(), TODAY.plusDays(1), Payment.Method.UPI));
+        service.recordPayment(membership.id(), TODAY, Payment.Method.UPI);
+        assertThrows(GymException.class, () -> service.recordPayment(membership.id(), TODAY, Payment.Method.CASH));
+        service.removeMember(member);
+
+        GymData saved = reopen().data();
+        GymOverview view = new GymOverview(saved, TODAY);
+        assertTrue(saved.members().isEmpty());
+        assertEquals(0, view.count(Membership.Status.ACTIVE));
+        assertEquals(new BigDecimal("1499.50"), view.revenue());
+        assertEquals(view.revenue(), view.monthlyRevenue(6).get(YearMonth.from(TODAY)));
+        assertEquals("Asha Dey (removed)", view.memberName(membership));
+        assertTrue(Reports.receipt(saved.payments().getFirst(), membership, false).contains("₹1,499.50"));
+    }
+
+    @Test
+    void moneyValidationAndIndianGroupingAreExact() throws Exception {
+        assertThrows(GymException.class,
+                () -> service.savePlan(null, "Foundation", Plan.Term.MONTHLY, new BigDecimal("0.001"), true));
+        assertThrows(GymException.class,
+                () -> service.savePlan(null, "Foundation", Plan.Term.MONTHLY, new BigDecimal("-1"), true));
+        assertEquals("₹12,34,567.50", Formats.money(new BigDecimal("1234567.50")));
+    }
+
+    @Test
+    void demoResetIsIsolatedAndReportMatchesStoredRecords() throws Exception {
+        member("Independent workspace", "0000000001");
+        FileGymStore store = new FileGymStore(directory, true);
+        GymService demo = new GymService(store, CLOCK, DemoData.create(TODAY));
+        GymData saved = store.load();
+        assertEquals(18, saved.members().size());
+        assertEquals(4, saved.trainers().size());
+        GymOverview view = new GymOverview(saved, TODAY);
+        assertFalse(view.expiring().isEmpty());
+        assertTrue(view.revenue().signum() > 0);
+        assertTrue(Reports.records(saved, TODAY, true).contains("DEMONSTRATION WORKSPACE"));
+        demo.reset(DemoData.create(TODAY));
+        assertEquals("Independent workspace", reopen().data().members().getFirst().name());
+    }
+
+    @Test
+    void corruptAndUnexpectedSerializedDataArePreserved() throws Exception {
+        Path file = directory.resolve("gym.ser");
+        try (ObjectOutputStream output = new ObjectOutputStream(Files.newOutputStream(file))) {
+            output.writeInt(1);
+            output.writeObject(new java.util.HashSet<>());
+        }
+        byte[] original = Files.readAllBytes(file);
+        IOException rejected = assertThrows(IOException.class, this::reopen);
+        assertTrue(rejected.getMessage().contains("preserved"));
+        assertArrayEquals(original, Files.readAllBytes(file));
+    }
+
+    @Test
+    void failedWritesLeaveThePublishedSnapshotUnchanged() throws Exception {
+        GymStore failing = new GymStore() {
+            @Override public GymData load() { return new GymData(); }
+            @Override public void save(GymData data) throws IOException { throw new IOException("Disk full"); }
+        };
+        GymService local = new GymService(failing, CLOCK, new GymData());
+        assertThrows(IOException.class, () -> local.saveMember("Asha", "0000000001", ""));
+        assertTrue(local.data().members().isEmpty());
+    }
+
+    @Test
+    void concurrentDuplicateSaveCommitsOneRecordAndWorkspaceLocks() throws Exception {
+        Callable<Boolean> register = () -> {
+            try {
+                service.saveMember("Same person", "0000000001", "");
+                return true;
+            } catch (GymException invalid) {
+                return false;
+            }
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Future<Boolean> first = pool.submit(register);
+            Future<Boolean> second = pool.submit(register);
+            assertNotEquals(first.get(), second.get());
+        }
+        assertEquals(1, reopen().data().members().size());
+        try (AutoCloseable lock = FileGymStore.lockDirectory(directory)) {
+            assertThrows(IOException.class, () -> FileGymStore.lockDirectory(directory));
+        }
+    }
+}

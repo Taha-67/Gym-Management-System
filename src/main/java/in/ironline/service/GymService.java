@@ -1,0 +1,287 @@
+package in.ironline.service;
+
+import in.ironline.model.*;
+import in.ironline.persistence.GymStore;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import static in.ironline.model.Activity.Kind.*;
+
+public final class GymService {
+    private static final int ACTIVITY_LIMIT = 50;
+
+    private final GymStore store;
+    private final Clock clock;
+    private volatile GymData data;
+
+    public GymService(GymStore store, Clock clock, GymData initial) throws IOException {
+        this.store = store;
+        this.clock = clock;
+        GymData saved = store.load();
+        if (saved == null) store.save(initial);
+        data = saved == null ? initial : saved;
+    }
+
+    public GymData data() { return data; }
+    public LocalDate today() { return LocalDate.now(clock); }
+
+    public void saveMember(String name, String phone, String email) throws GymException, IOException {
+        saveMember(null, name, phone, email);
+    }
+
+    public void saveMember(UUID id, String name, String phone, String email) throws GymException, IOException {
+        String cleanName = required(name, "Name", 60);
+        String cleanPhone = phone(phone);
+        String cleanEmail = email == null ? "" : email.trim();
+        if (!cleanEmail.isEmpty() && (cleanEmail.length() > 90
+                || !cleanEmail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))) {
+            throw new GymException("Enter a valid email address or leave it blank.");
+        }
+        change(draft -> {
+            if (draft.members.stream().anyMatch(member -> member.phone().equals(cleanPhone) && !member.id().equals(id))) {
+                throw new GymException("This phone number already belongs to a member.");
+            }
+            if (id == null) draft.members.add(new Member(cleanName, cleanPhone, cleanEmail, today()));
+            else {
+                Member member = member(draft, id);
+                draft.members.set(draft.members.indexOf(member), member.withContact(cleanName, cleanPhone, cleanEmail));
+            }
+            draft.log(MEMBER, id == null ? "Member registered" : "Member updated", cleanName);
+        });
+    }
+
+    public void removeMember(UUID id) throws GymException, IOException {
+        change(draft -> {
+            Member member = member(draft, id);
+            draft.members.remove(member);
+            draft.log(MEMBER, "Member removed", member.name());
+        });
+    }
+
+    public void saveTrainer(UUID id, String name, String phone, String specialty, int capacity)
+            throws GymException, IOException {
+        String cleanName = required(name, "Name", 60);
+        String cleanPhone = phone(phone);
+        String cleanSpecialty = required(specialty, "Specialty", 45);
+        if (capacity < 1 || capacity > 100) throw new GymException("Trainer capacity must be between 1 and 100.");
+        change(draft -> {
+            if (draft.trainers.stream().anyMatch(trainer -> trainer.phone().equals(cleanPhone) && !trainer.id().equals(id))) {
+                throw new GymException("This phone number already belongs to a trainer.");
+            }
+            if (id == null) draft.trainers.add(new Trainer(cleanName, cleanPhone, cleanSpecialty, capacity));
+            else {
+                Trainer trainer = trainer(draft, id);
+                if (assigned(draft, id) > capacity) {
+                    throw new GymException("Unassign members before reducing capacity below their current count.");
+                }
+                draft.trainers.set(draft.trainers.indexOf(trainer),
+                        trainer.withDetails(cleanName, cleanPhone, cleanSpecialty, capacity));
+            }
+            draft.log(TRAINER, id == null ? "Trainer added" : "Trainer updated", cleanName);
+        });
+    }
+
+    public void removeTrainer(UUID id) throws GymException, IOException {
+        change(draft -> {
+            Trainer trainer = trainer(draft, id);
+            for (int index = 0; index < draft.members.size(); index++) {
+                Member member = draft.members.get(index);
+                if (id.equals(member.trainerId())) draft.members.set(index, member.withTrainer(null));
+            }
+            draft.trainers.remove(trainer);
+            draft.log(TRAINER, "Trainer removed", trainer.name());
+        });
+    }
+
+    public void allocateTrainer(UUID memberId, UUID trainerId) throws GymException, IOException {
+        change(draft -> {
+            Member member = member(draft, memberId);
+            if (java.util.Objects.equals(trainerId, member.trainerId())) {
+                throw new GymException("This member already has the selected allocation.");
+            }
+            Trainer trainer = trainerId == null ? null : trainer(draft, trainerId);
+            if (trainer != null && assigned(draft, trainerId) >= trainer.capacity()) {
+                throw new GymException("This trainer has no available places.");
+            }
+            draft.members.set(draft.members.indexOf(member), member.withTrainer(trainerId));
+            draft.log(TRAINER, trainer == null ? "Trainer allocation removed" : "Trainer allocated",
+                    trainer == null ? member.name() : member.name() + " · " + trainer.name());
+        });
+    }
+
+    public void savePlan(UUID id, String name, Plan.Term term, BigDecimal fee, boolean offered)
+            throws GymException, IOException {
+        String cleanName = required(name, "Plan name", 40);
+        BigDecimal cleanFee = money(fee);
+        if (term == null) throw new GymException("Select a subscription term.");
+        change(draft -> {
+            if (draft.plans.stream().anyMatch(plan -> plan.name().equalsIgnoreCase(cleanName)
+                    && plan.term() == term && !plan.id().equals(id))) {
+                throw new GymException("A plan with this name and term already exists.");
+            }
+            Plan plan = new Plan(id == null ? UUID.randomUUID() : id, cleanName, term, cleanFee, offered);
+            if (id == null) draft.plans.add(plan);
+            else {
+                Plan previous = plan(draft, id);
+                draft.plans.set(draft.plans.indexOf(previous), plan);
+            }
+            draft.log(MEMBERSHIP, id == null ? "Plan added" : "Plan updated", cleanName + " · " + term);
+        });
+    }
+
+    public void startMembership(UUID memberId, UUID planId, LocalDate start) throws GymException, IOException {
+        change(draft -> addTerm(draft, member(draft, memberId), plan(draft, planId), start, false));
+    }
+
+    public void renewMembership(UUID membershipId, UUID planId) throws GymException, IOException {
+        change(draft -> {
+            Membership previous = membership(draft, membershipId);
+            Member member = member(draft, previous.memberId());
+            Membership latest = draft.memberships.stream().filter(term -> term.memberId().equals(member.id()))
+                    .max(Comparator.comparing(Membership::end)).orElseThrow();
+            if (!latest.id().equals(previous.id())) {
+                throw new GymException("Select this member’s latest membership to renew.");
+            }
+            addTerm(draft, member, plan(draft, planId), renewalStart(latest, today()), true);
+        });
+    }
+
+    public static LocalDate renewalStart(Membership previous, LocalDate today) {
+        return previous.end().isBefore(today) ? today : previous.end().plusDays(1);
+    }
+
+    private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal) throws GymException {
+        if (!plan.offered()) throw new GymException("Choose a plan that is currently offered.");
+        if (start == null || start.isBefore(member.joinedOn()) || start.isAfter(today().plusYears(10))) {
+            throw new GymException("Choose a start date between the member’s joining date and ten years from today.");
+        }
+        LocalDate end = Membership.expiryFor(start, plan.term());
+        boolean overlaps = draft.memberships.stream().anyMatch(term -> term.memberId().equals(member.id())
+                && !term.end().isBefore(start) && !term.start().isAfter(end));
+        if (overlaps) throw new GymException("These dates overlap the member’s existing membership. Use Renew to extend it.");
+        draft.memberships.add(new Membership(UUID.randomUUID(), member.id(), member.name(),
+                plan.id(), plan.name(), plan.term(), plan.fee(), start, end));
+        draft.log(MEMBERSHIP, renewal ? "Membership renewed" : "Membership created",
+                member.name() + " · " + plan.name());
+    }
+
+    public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method)
+            throws GymException, IOException {
+        change(draft -> {
+            Membership membership = membership(draft, membershipId);
+            Member member = member(draft, membership.memberId());
+            if (date == null || date.isAfter(today()) || date.isBefore(member.joinedOn())) {
+                throw new GymException("Enter a payment date between the member’s joining date and today.");
+            }
+            if (method == null) throw new GymException("Select a payment method.");
+            if (draft.payments.stream().anyMatch(payment -> payment.membershipId().equals(membershipId))) {
+                throw new GymException("A payment is already recorded for this membership.");
+            }
+            draft.payments.add(new Payment(UUID.randomUUID(), membershipId, member.name(),
+                    membership.planName(), membership.fee(), date, method));
+            draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName());
+        });
+    }
+
+    public synchronized void reset(GymData replacement) throws IOException {
+        store.save(replacement);
+        data = replacement;
+    }
+
+    private synchronized void change(Change change) throws GymException, IOException {
+        Draft draft = new Draft(data);
+        change.apply(draft);
+        GymData next = new GymData(draft.members, draft.trainers, draft.plans,
+                draft.memberships, draft.payments, draft.activity);
+        store.save(next);
+        data = next;
+    }
+
+    private static Member member(Draft data, UUID id) throws GymException {
+        return data.members.stream().filter(member -> member.id().equals(id)).findFirst()
+                .orElseThrow(() -> new GymException("Choose an existing member."));
+    }
+
+    private static Trainer trainer(Draft data, UUID id) throws GymException {
+        return data.trainers.stream().filter(trainer -> trainer.id().equals(id)).findFirst()
+                .orElseThrow(() -> new GymException("Choose an existing trainer."));
+    }
+
+    private static Plan plan(Draft data, UUID id) throws GymException {
+        return data.plans.stream().filter(plan -> plan.id().equals(id)).findFirst()
+                .orElseThrow(() -> new GymException("Choose an existing plan."));
+    }
+
+    private static Membership membership(Draft data, UUID id) throws GymException {
+        return data.memberships.stream().filter(term -> term.id().equals(id)).findFirst()
+                .orElseThrow(() -> new GymException("Choose an existing membership."));
+    }
+
+    private static long assigned(Draft draft, UUID id) {
+        return draft.members.stream().filter(member -> id.equals(member.trainerId())).count();
+    }
+
+    private static String required(String value, String label, int limit) throws GymException {
+        String cleaned = value == null ? "" : value.strip().replaceAll("\\s+", " ");
+        if (cleaned.isEmpty() || cleaned.length() > limit || cleaned.chars().anyMatch(Character::isISOControl)) {
+            throw new GymException(label + " must be between 1 and " + limit + " characters.");
+        }
+        return cleaned;
+    }
+
+    private static String phone(String value) throws GymException {
+        String cleaned = value == null ? "" : value.replaceAll("[()\\s-]", "");
+        if (cleaned.startsWith("+91") && cleaned.length() == 13) cleaned = cleaned.substring(3);
+        if (!cleaned.matches("[0-9]{10}")) {
+            throw new GymException("Enter a 10-digit phone number, optionally prefixed with +91.");
+        }
+        return cleaned;
+    }
+
+    private static BigDecimal money(BigDecimal value) throws GymException {
+        if (value == null || value.signum() <= 0 || value.compareTo(new BigDecimal("1000000")) > 0) {
+            throw new GymException("Enter a plan fee from ₹0.01 to ₹10,00,000.");
+        }
+        try {
+            return value.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new GymException("Enter a fee with at most two decimal places.");
+        }
+    }
+
+    @FunctionalInterface
+    private interface Change {
+        void apply(Draft draft) throws GymException;
+    }
+
+    private final class Draft {
+        private final List<Member> members;
+        private final List<Trainer> trainers;
+        private final List<Plan> plans;
+        private final List<Membership> memberships;
+        private final List<Payment> payments;
+        private final List<Activity> activity;
+
+        private Draft(GymData original) {
+            members = new ArrayList<>(original.members());
+            trainers = new ArrayList<>(original.trainers());
+            plans = new ArrayList<>(original.plans());
+            memberships = new ArrayList<>(original.memberships());
+            payments = new ArrayList<>(original.payments());
+            activity = new ArrayList<>(original.activity());
+        }
+
+        private void log(Activity.Kind kind, String title, String detail) {
+            activity.addFirst(new Activity(today(), kind, title, detail));
+            if (activity.size() > ACTIVITY_LIMIT) activity.removeLast();
+        }
+    }
+}
