@@ -42,7 +42,7 @@ final class RecordPages {
 
     private List<String> memberStatuses() {
         List<String> options = new ArrayList<>(statuses(true));
-        options.add(1, "Current");
+        options.add(1, "Active + expiring");
         return options;
     }
 
@@ -64,7 +64,7 @@ final class RecordPages {
         Node toolbar = toolbar(rows, memberFilter, "Search members", memberStatuses(),
                 (member, state) -> matches(state.query, member.name(), member.shortCode(), member.phone(), member.email(),
                         overview.trainerName(member)) && (state.unfiltered() || overview.status(member).toString().equals(state.selection)
-                        || ("Current".equals(state.selection) && (overview.status(member) == Membership.Status.ACTIVE
+                        || ("Active + expiring".equals(state.selection) && (overview.status(member) == Membership.Status.ACTIVE
                         || overview.status(member) == Membership.Status.EXPIRING))),
                 rows.action("Details", null, "", member -> shell.forms().memberDetails(member, overview)),
                 rows.action("Edit", null, "", shell.forms()::member),
@@ -152,9 +152,12 @@ final class RecordPages {
                 paidCol);
         rows.defaultSort(start, TableColumn.SortType.DESCENDING);
         rows.details(term -> shell.forms().membershipDetails(term, overview));
-        Node toolbar = toolbar(rows, termFilter, "Search subscriptions", statuses(false),
+        List<String> filters = new ArrayList<>(statuses(false));
+        filters.add("Unpaid");
+        Node toolbar = toolbar(rows, termFilter, "Search subscriptions", filters,
                 (term, state) -> matches(state.query, overview.memberName(term), term.planName(), term.term().toString())
-                        && (state.unfiltered() || overview.status(term).toString().equals(state.selection)),
+                        && (state.unfiltered() || overview.status(term).toString().equals(state.selection)
+                        || ("Unpaid".equals(state.selection) && overview.payment(term.id()) == null)),
                 rows.action("Details", null, "", term -> shell.forms().membershipDetails(term, overview)),
                 rows.action("Renew", Glyph.RENEW, "", shell.forms()::renew),
                 rows.action("Record payment", Glyph.PAYMENTS, "", shell.forms()::payment));

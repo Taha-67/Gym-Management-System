@@ -31,7 +31,7 @@ final class RecordsTable<T> extends VBox {
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.setFixedCellSize(46);
+        table.setFixedCellSize(42);
         table.setMinHeight(150);
         table.setAccessibleText(noun + " records");
         table.setId("records-table");

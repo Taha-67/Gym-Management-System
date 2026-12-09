@@ -63,7 +63,7 @@ final class Dashboard {
         List<Button> metrics = List.of(
                 metric("Members", shell.data().members().size(), "Registered", () -> shell.showMembers("All statuses")),
                 metric("Active memberships", view.count(ACTIVE) + view.count(EXPIRING), "Including renewals due",
-                        () -> shell.showMembers("Current")),
+                        () -> shell.showMembers("Active + expiring")),
                 metric("Renewals due", view.count(EXPIRING), "Within seven days", shell::showExpiring),
                 metric("Trainers", shell.data().trainers().size(), assigned + " members assigned",
                         () -> shell.navigate(Shell.Section.TRAINERS)));
@@ -176,7 +176,7 @@ final class Dashboard {
         Label title = Ui.label("Renewal queue", "section-title");
         List<Membership> memberships = view.expiring();
         VBox items = new VBox(2);
-        for (Membership membership : memberships.stream().limit(3).toList()) {
+        for (Membership membership : memberships.stream().limit(4).toList()) {
             String name = view.memberName(membership);
             long days = ChronoUnit.DAYS.between(shell.today(), membership.end());
             String time = days == 0 ? "Today" : days == 1 ? "1 day" : days + " days";
@@ -212,7 +212,11 @@ final class Dashboard {
         Button viewAll = Ui.button("View all", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
-        return Ui.panel("feed-panel", 8, Ui.row(8, title, Ui.space(), viewAll), items);
+        long unpaid = shell.data().memberships().stream().filter(term -> view.payment(term.id()) == null).count();
+        Button outstanding = Ui.button("Unpaid subscriptions (" + unpaid + ")", Glyph.ARROW, "text-button",
+                () -> shell.showMemberships("Unpaid"));
+        outstanding.setId("view-unpaid");
+        return Ui.panel("feed-panel", 5, Ui.row(8, title, Ui.space(), viewAll), items, outstanding);
     }
 
     private static boolean isInsideButton(Node node) {

@@ -1,4 +1,4 @@
-.root, .gymstack-dialog {
+.root, .gymstack-dialog, .popover-card {
     -ink: #F4F3EF;
     -ink-soft: #CDD0CF;
     -muted: #A2A7A7;
@@ -688,7 +688,7 @@
     -fx-border-color: transparent -line transparent transparent;
     -fx-padding: 20 10 14 10;
 }
-.nav-active-pill {
+.nav-button:selected, .nav-button:selected:hover {
     -fx-background-color: #303636;
     -fx-border-color: transparent transparent transparent -accent;
     -fx-border-width: 0 0 0 2;
@@ -744,4 +744,12 @@
 .popover-card {
     -fx-background-color: linear-gradient(to bottom, rgba(47,52,52,0.98), rgba(34,37,39,0.98));
     -fx-border-color: #58605C #414645 #33383A #414645;
+}
+
+.popover-row:selected { -fx-background-color: #39403D; }
+.chip { -fx-background-radius: 3; -fx-border-radius: 3; -fx-padding: 2 7; }
+
+.page-title, .section-title, .brand-word, .item-title, .table-cell.primary-cell {
+    -fx-font-family: "Inter SemiBold";
+    -fx-font-weight: normal;
 }

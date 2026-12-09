@@ -20,11 +20,6 @@ import javafx.scene.control.*;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
-import javafx.scene.paint.CycleMethod;
-import javafx.scene.paint.RadialGradient;
-import javafx.scene.paint.Stop;
-import javafx.scene.shape.Circle;
 import javafx.stage.FileChooser;
 import javafx.stage.Popup;
 import javafx.util.Duration;
@@ -68,7 +63,6 @@ final class Shell {
     private final BorderPane main = new BorderPane();
     private final Map<Section, ToggleButton> navigation = new EnumMap<>(Section.class);
     private final List<Label> collapsibleLabels = new ArrayList<>();
-    private final Region activeNavPill = new Region();
     private final VBox navItemsBox = new VBox(6);
     private final Label breadcrumb = Ui.label("", "breadcrumb-last");
     private final Label notice = Ui.label("Ready", "save-notice");
@@ -89,7 +83,10 @@ final class Shell {
     private boolean showPlans;
     private boolean railCollapsed;
     private boolean suppressQuickSearch;
-    private TranslateTransition pillSlide;
+    private Timeline railMotion;
+    private List<JumpEntry> searchResults = List.of();
+    private int selectedResult;
+    private final VBox resultsPanel = new VBox(4);
 
     Shell(GymApp app) {
         this.app = app;
@@ -106,8 +103,13 @@ final class Shell {
         main.getStyleClass().add("main-stage");
         main.setBottom(statusBar());
 
+        resultsPanel.getStyleClass().add("popover-card");
+        resultsPanel.getStylesheets().add(GymApp.STYLESHEET);
+        quickJumpPopup.getContent().add(resultsPanel);
         quickJumpPopup.setAutoHide(true);
         alertsPopup.setAutoHide(true);
+        alertsPopup.setConsumeAutoHidingEvents(false);
+        quickJumpPopup.setConsumeAutoHidingEvents(false);
 
         shellRoot.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.isShortcutDown() && event.getCode() == KeyCode.K) {
@@ -158,7 +160,7 @@ final class Shell {
         crumb.setMinWidth(Region.USE_PREF_SIZE);
 
         globalSearch.setId("global-search");
-        globalSearch.setPromptText("Search members, trainers, plans, receipts…   Ctrl+K");
+        globalSearch.setPromptText("Find a record…    Ctrl+K");
         globalSearch.setAccessibleText("Global quick search");
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
         globalSearch.setMinWidth(140);
@@ -167,7 +169,16 @@ final class Shell {
         globalSearch.textProperty().addListener((obs, old, text) -> {
             if (!suppressQuickSearch) updateQuickJump(text);
         });
-        globalSearch.setOnAction(e -> openFirstQuickJump());
+        globalSearch.setOnAction(e -> {
+            if (quickJumpPopup.isShowing() && !searchResults.isEmpty()) openResult(selectedResult);
+        });
+        globalSearch.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (!quickJumpPopup.isShowing() || searchResults.isEmpty()) return;
+            if (e.getCode() == KeyCode.UP || e.getCode() == KeyCode.DOWN) {
+                selectResult(Math.floorMod(selectedResult + (e.getCode() == KeyCode.DOWN ? 1 : -1), searchResults.size()));
+                e.consume();
+            }
+        });
 
         StackPane searchBox = new StackPane(globalSearch, Glyph.SEARCH.draw(16));
         StackPane.setAlignment(searchBox.getChildren().get(1), Pos.CENTER_LEFT);
@@ -202,17 +213,13 @@ final class Shell {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
             crumb.setVisible(!compact);
             crumb.setManaged(!compact);
-            if (compact && !railCollapsed) setRailCollapsed(true, false);
-            else if (!compact && railCollapsed && width.doubleValue() >= 1200) setRailCollapsed(false, false);
+            if (compact && (o.doubleValue() >= 1100 || o.doubleValue() == 0) && !railCollapsed) setRailCollapsed(true, false);
+            else if (width.doubleValue() >= 1200 && o.doubleValue() < 1200 && railCollapsed) setRailCollapsed(false, false);
         });
         return bar;
     }
 
     private VBox sidebar() {
-
-        activeNavPill.getStyleClass().add("nav-active-pill");
-        activeNavPill.setManaged(false);
-        activeNavPill.setMouseTransparent(true);
 
         ToggleGroup group = new ToggleGroup();
         navItemsBox.getChildren().clear();
@@ -233,10 +240,6 @@ final class Shell {
             navItemsBox.getChildren().add(button);
         }
 
-        StackPane navStack = new StackPane(activeNavPill, navItemsBox);
-        navStack.setAlignment(Pos.TOP_LEFT);
-        navItemsBox.heightProperty().addListener((obs, o, n) -> positionActivePill(false));
-
         workspaceFooterNote = Ui.label("", "workspace-description");
         Label footerCaption = Ui.label("ACTIVE DATA", "navigation-caption");
         collapsibleLabels.add(footerCaption);
@@ -244,7 +247,7 @@ final class Shell {
         workspaceFooter = new VBox(3, footerCaption, workspaceFooterNote);
         workspaceFooter.getStyleClass().add("workspace-box");
 
-        sidebarDock = new VBox(12, navStack, Ui.space(), workspaceFooter);
+        sidebarDock = new VBox(12, navItemsBox, Ui.space(), workspaceFooter);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(RAIL_EXPANDED);
@@ -267,6 +270,13 @@ final class Shell {
 
     private void setRailCollapsed(boolean collapsed, boolean animate) {
         if (railCollapsed == collapsed) return;
+        if (railMotion != null) {
+            double width = sidebarDock.getWidth();
+            railMotion.stop();
+            sidebarDock.setMinWidth(width);
+            sidebarDock.setPrefWidth(width);
+            sidebarDock.setMaxWidth(width);
+        }
         railCollapsed = collapsed;
         double target = railCollapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
         for (Section s : Section.values()) {
@@ -285,59 +295,32 @@ final class Shell {
             sidebarDock.setPrefWidth(target);
             sidebarDock.setMinWidth(target);
             sidebarDock.setMaxWidth(target);
-            Platform.runLater(() -> positionActivePill(false));
             return;
         }
-        Timeline anim = new Timeline(
+        railMotion = new Timeline(
                 new KeyFrame(Duration.millis(180),
                         new KeyValue(sidebarDock.prefWidthProperty(), target, EASE_OUT),
                         new KeyValue(sidebarDock.minWidthProperty(), target, EASE_OUT),
                         new KeyValue(sidebarDock.maxWidthProperty(), target, EASE_OUT))
         );
-        anim.setOnFinished(e -> positionActivePill(false));
-        anim.play();
-    }
-
-    private void positionActivePill(boolean animate) {
-        ToggleButton selected = navigation.get(section);
-        if (selected == null) return;
-        navItemsBox.applyCss();
-        navItemsBox.layout();
-        if (selected.getWidth() <= 0 || selected.getHeight() <= 0) {
-            Platform.runLater(() -> positionActivePill(false));
-            return;
-        }
-        double x = selected.getLayoutX();
-        double y = selected.getLayoutY();
-        double w = selected.getWidth();
-        double h = selected.getHeight();
-        activeNavPill.resizeRelocate(x, 0, w, h);
-        if (pillSlide != null) pillSlide.stop();
-        if (!animate || reduceMotion()) {
-            activeNavPill.setTranslateY(y);
-        } else {
-            pillSlide = new TranslateTransition(Duration.millis(130), activeNavPill);
-            pillSlide.setToY(y);
-            pillSlide.setInterpolator(EASE_OUT);
-            pillSlide.play();
-        }
+        railMotion.play();
     }
 
     void refresh() {
-        render(false, false);
+        render(false);
     }
 
     void navigate(Section next) {
         boolean changed = section != next;
         if (changed && next == Section.MEMBERSHIPS) showPlans = false;
         section = next;
-        if (changed) render(true, false);
+        if (changed) render(false);
     }
 
     void showMembers(String statusFilter) {
         records.membersFilter(statusFilter);
         section = Section.MEMBERS;
-        render(true, false);
+        render(false);
     }
 
     void showExpiring() {
@@ -348,16 +331,16 @@ final class Shell {
         records.membershipsFilter(statusFilter);
         section = Section.MEMBERSHIPS;
         showPlans = false;
-        render(true, false);
+        render(false);
     }
 
     void switchPlanView(boolean plans) {
         if (showPlans == plans) return;
         showPlans = plans;
-        render(false, true);
+        render(true);
     }
 
-    private void render(boolean animate, boolean focusPlanTab) {
+    private void render(boolean focusPlanTab) {
         navigation.get(section).setSelected(true);
         breadcrumb.setText(section.title);
         GymOverview summary = new GymOverview(data(), today());
@@ -371,7 +354,6 @@ final class Shell {
             case PAYMENTS -> records.payments(summary);
         };
         main.setCenter(page);
-        positionActivePill(animate);
 
         if (focusPlanTab) {
             Platform.runLater(() -> {
@@ -384,6 +366,7 @@ final class Shell {
 
     private void updateAlertsBadge(GymOverview summary) {
         int count = summary.expiring().size();
+        alertsButton.setAccessibleText("Renewals due within seven days: " + count);
         alertsCount.setText(count > 0 ? Integer.toString(count) : "");
         alertsCount.setVisible(count > 0);
         alertsCount.setManaged(count > 0);
@@ -402,7 +385,7 @@ final class Shell {
 
     private void updateWorkspaceControl() {
         boolean isDemo = app.demo();
-        workspaceMenu.setText(isDemo ? "Demo workspace" : "Live workspace");
+        workspaceMenu.setText("Workspace");
         workspaceBadge.setText(isDemo ? "DEMO" : "LIVE");
         workspaceBadge.getStyleClass().removeAll("badge-demo", "badge-live");
         workspaceBadge.getStyleClass().add(isDemo ? "badge-demo" : "badge-live");
@@ -429,44 +412,46 @@ final class Shell {
             return;
         }
         GymOverview view = new GymOverview(data(), today());
-        List<JumpEntry> hits = collectHits(query.strip(), view);
-        VBox panel = new VBox(4);
-        panel.getStyleClass().add("popover-card");
+        searchResults = collectHits(query.strip(), view);
+        VBox panel = resultsPanel;
+        panel.getChildren().clear();
         panel.setPrefWidth(Math.max(320, globalSearch.getWidth()));
 
-        if (hits.isEmpty()) {
+        if (searchResults.isEmpty()) {
             panel.getChildren().add(Ui.label("No matching records for \"" + query.strip() + "\"", "muted"));
         } else {
-            for (JumpEntry hit : hits) {
+            for (JumpEntry hit : searchResults) {
                 Label title = Ui.label(hit.title(), "item-title");
                 Label sub = Ui.label(hit.subtitle(), "muted");
                 Label tag = Ui.label(hit.tag(), "jump-tag");
                 HBox row = Ui.row(10, new VBox(1, title, sub), Ui.space(), tag);
                 row.getStyleClass().add("popover-row");
-                row.setOnMouseClicked(e -> {
-                    quickJumpPopup.hide();
-                    clearGlobalSearch();
-                    hit.action().run();
-                });
+                int index = panel.getChildren().size();
+                row.setOnMouseEntered(e -> selectResult(index));
+                row.setOnMouseClicked(e -> openResult(index));
                 panel.getChildren().add(row);
             }
         }
-        quickJumpPopup.getContent().setAll(panel);
+        if (!searchResults.isEmpty()) selectResult(0);
         Bounds bounds = globalSearch.localToScreen(globalSearch.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
             quickJumpPopup.show(app.stage(), bounds.getMinX(), bounds.getMaxY() + 6);
         }
     }
 
-    private void openFirstQuickJump() {
-        String query = globalSearch.getText();
-        if (query == null || query.isBlank()) return;
-        List<JumpEntry> hits = collectHits(query.strip(), new GymOverview(data(), today()));
-        if (!hits.isEmpty()) {
-            quickJumpPopup.hide();
-            clearGlobalSearch();
-            hits.getFirst().action().run();
+    private void selectResult(int index) {
+        selectedResult = index;
+        for (int i = 0; i < resultsPanel.getChildren().size(); i++) {
+            resultsPanel.getChildren().get(i).pseudoClassStateChanged(
+                    javafx.css.PseudoClass.getPseudoClass("selected"), i == index);
         }
+    }
+
+    private void openResult(int index) {
+        JumpEntry hit = searchResults.get(index);
+        quickJumpPopup.hide();
+        clearGlobalSearch();
+        hit.action().run();
     }
 
     private void clearGlobalSearch() {
@@ -505,7 +490,7 @@ final class Shell {
                         "Plan", () -> {
                             showPlans = true;
                             section = Section.MEMBERSHIPS;
-                            render(true, false);
+                            render(false);
                         }));
                 if (hits.size() >= 7) return hits;
             }
@@ -522,7 +507,8 @@ final class Shell {
         List<Membership> expiring = view.expiring();
         VBox panel = new VBox(6);
         panel.getStyleClass().add("popover-card");
-        panel.setPrefWidth(320);
+        panel.getStylesheets().add(GymApp.STYLESHEET);
+        panel.setPrefWidth(356);
 
         HBox head = Ui.row(8, Ui.label("Upcoming renewals", "section-title"), Ui.space());
         if (!expiring.isEmpty()) {
@@ -535,7 +521,7 @@ final class Shell {
         panel.getChildren().add(head);
 
         if (expiring.isEmpty()) {
-            panel.getChildren().add(Ui.wrapped("All active memberships have more than 7 days remaining.", "muted"));
+            panel.getChildren().add(Ui.wrapped("No subscriptions expire in the next seven days.", "muted"));
         } else {
             for (Membership term : expiring.stream().limit(5).toList()) {
                 long days = ChronoUnit.DAYS.between(today(), term.end());
@@ -556,7 +542,7 @@ final class Shell {
         alertsPopup.getContent().setAll(panel);
         Bounds bounds = alertsButton.localToScreen(alertsButton.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
-            alertsPopup.show(app.stage(), Math.max(12, bounds.getMaxX() - 320), bounds.getMaxY() + 6);
+            alertsPopup.show(app.stage(), bounds.getMaxX() - panel.prefWidth(-1), bounds.getMaxY() + 6);
         }
     }
 

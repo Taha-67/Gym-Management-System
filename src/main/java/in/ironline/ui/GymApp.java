@@ -91,7 +91,7 @@ public final class GymApp extends Application {
         loading.setAlignment(Pos.CENTER);
         var screen = Screen.getPrimary().getVisualBounds();
         scene = new Scene(loading, Math.min(1366, screen.getWidth() - 32),
-                Math.min(820, screen.getHeight() - 36), Color.web("#070B08"));
+                Math.min(820, screen.getHeight() - 36), Color.web("#101213"));
         scene.getStylesheets().add(STYLESHEET);
         stage.setScene(scene);
         stage.show();

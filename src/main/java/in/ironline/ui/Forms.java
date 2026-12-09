@@ -3,14 +3,12 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
-import javafx.animation.*;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.util.Duration;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -24,8 +22,6 @@ import static in.ironline.service.Formats.date;
 import static in.ironline.service.Formats.money;
 
 final class Forms {
-    private static final Interpolator EASE_OUT = Interpolator.SPLINE(0.22, 1.0, 0.36, 1.0);
-
     private final GymApp app;
     private final Shell shell;
 
