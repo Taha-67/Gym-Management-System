@@ -365,7 +365,7 @@ class DesktopSmokeTest {
         press("#nav-memberships");
         press("#plans-tab");
         press("#page-primary");
-        fill("#plan-name", "Academic Pass");
+        fill("#plan-name", "Studio Pass");
         fill("#plan-fee", "1249.50");
         fireDialog();
         awaitNotice("Plan created.");
