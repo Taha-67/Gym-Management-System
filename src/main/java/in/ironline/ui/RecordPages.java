@@ -3,6 +3,8 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
@@ -43,14 +45,14 @@ final class RecordPages {
                 "No members yet", "Register a member to start managing subscriptions and trainer allocation.");
         TableColumn<Member, String> name = Ui.column("MEMBER", 190, Member::name, text -> text, "primary-cell");
         name.setComparator(String.CASE_INSENSITIVE_ORDER);
-        rows.columns(name, Ui.textColumn("MEMBER ID", 119, Member::shortCode),
-                Ui.textColumn("PHONE", 121, Member::phone),
-                Ui.textColumn("PLAN", 137, member -> {
+        rows.columns(name, Ui.textColumn("MEMBER ID", 122, Member::shortCode),
+                Ui.textColumn("PHONE", 122, Member::phone),
+                Ui.textColumn("PLAN", 142, member -> {
                     Membership term = overview.displayMembership(member.id());
                     return term == null ? "—" : term.planName();
                 }),
-                Ui.textColumn("TRAINER", 152, overview::trainerName),
-                Ui.chipColumn("STATUS", 126, overview::status, RecordPages::statusColor));
+                Ui.textColumn("TRAINER", 156, overview::trainerName),
+                Ui.chipColumn("STATUS", 132, overview::status, RecordPages::statusColor));
         rows.defaultSort(name, TableColumn.SortType.ASCENDING);
         rows.details(member -> shell.forms().memberDetails(member, overview));
         Node toolbar = toolbar(rows, memberFilter, "Search members", statuses(true),
@@ -60,22 +62,45 @@ final class RecordPages {
                 rows.action("Edit", null, "", shell.forms()::member),
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateMember),
                 rows.action("Remove", null, "quiet-danger", shell.forms()::removeMember));
-        rows.mount(toolbar, null);
-        return page("Members", "Manage your member directory and individual gym profiles.",
+        rows.mount(toolbar, Ui.label("Double-click or right-click a row for actions", "muted"));
+        return page("Members", "Manage your member directory, trainer allocations, and active plans.",
                 Ui.button("New member", Glyph.PLUS, "primary", () -> shell.forms().member(null)), null, rows);
     }
 
     Node trainers(GymOverview overview) {
         RecordsTable<Trainer> rows = new RecordsTable<>(shell.data().trainers(), "trainers",
                 "No trainers yet", "Add a trainer and set their member capacity before allocating them.");
-        TableColumn<Trainer, String> name = Ui.column("TRAINER", 190, Trainer::name, text -> text, "primary-cell");
+        TableColumn<Trainer, String> name = Ui.column("TRAINER", 184, Trainer::name, text -> text, "primary-cell");
         name.setComparator(String.CASE_INSENSITIVE_ORDER);
+
+        TableColumn<Trainer, Trainer> loadCol = new TableColumn<>("LOAD");
+        loadCol.setPrefWidth(160);
+        loadCol.setMinWidth(135);
+        loadCol.setReorderable(false);
+        loadCol.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(row.getValue()));
+        loadCol.setCellFactory(col -> new TableCell<>() {
+            @Override protected void updateItem(Trainer trainer, boolean empty) {
+                super.updateItem(trainer, empty);
+                if (empty || trainer == null) {
+                    setGraphic(null);
+                    return;
+                }
+                int assigned = overview.roster(trainer.id()).size();
+                int cap = Math.max(1, trainer.capacity());
+                HBox seg = DashboardCharts.segmentedBar(assigned, cap, 5);
+                seg.setPrefWidth(74);
+                seg.setMaxWidth(74);
+                Label ratio = Ui.label(assigned + " / " + trainer.capacity(), "muted");
+                HBox box = Ui.row(10, seg, ratio);
+                box.setAlignment(Pos.CENTER_LEFT);
+                setGraphic(box);
+            }
+        });
+
         rows.columns(name, Ui.textColumn("SPECIALTY", 196, Trainer::specialty),
-                Ui.textColumn("PHONE", 132, Trainer::phone),
-                Ui.column("ASSIGNED", 106, trainer -> overview.roster(trainer.id()).size(),
-                        Object::toString, "numeric-cell"),
-                Ui.column("CAPACITY", 106, Trainer::capacity, Object::toString, "numeric-cell"),
-                Ui.chipColumn("AVAILABILITY", 148, trainer -> available(overview, trainer) ? "Available" : "At capacity",
+                Ui.textColumn("PHONE", 126, Trainer::phone),
+                loadCol,
+                Ui.chipColumn("AVAILABILITY", 138, trainer -> available(overview, trainer) ? "Available" : "At capacity",
                         status -> "Available".equals(status) ? "chip-active" : "chip-expiring"));
         rows.defaultSort(name, TableColumn.SortType.ASCENDING);
         rows.details(trainer -> shell.forms().trainerDetails(trainer, overview));
@@ -86,7 +111,10 @@ final class RecordPages {
                 rows.action("Edit", null, "", shell.forms()::trainer),
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateTrainer),
                 rows.action("Remove", null, "quiet-danger", trainer -> shell.forms().removeTrainer(trainer, overview)));
-        rows.mount(toolbar, null);
+
+        int totalAssigned = shell.data().trainers().stream().mapToInt(t -> overview.roster(t.id()).size()).sum();
+        int totalCapacity = shell.data().trainers().stream().mapToInt(Trainer::capacity).sum();
+        rows.mount(toolbar, Ui.label(totalAssigned + " of " + totalCapacity + " spots allocated", "emphasis"));
         return page("Trainers", "Manage trainer capacity and see who is assigned to each coach.",
                 Ui.button("New trainer", Glyph.PLUS, "primary", () -> shell.forms().trainer(null)), null, rows);
     }
@@ -95,21 +123,21 @@ final class RecordPages {
         RecordsTable<Membership> rows = new RecordsTable<>(shell.data().memberships(), "memberships",
                 "No subscriptions yet", "Add a member and an offered plan before starting a subscription.");
         var compactDate = java.time.format.DateTimeFormatter.ofPattern("dd MMM yy", Formats.INDIA);
-        TableColumn<Membership, LocalDate> start = Ui.column("START", 110,
+        TableColumn<Membership, LocalDate> start = Ui.column("START", 104,
                 Membership::start, compactDate::format, "");
-        TableColumn<Membership, LocalDate> expiry = Ui.column("EXPIRY", 110,
+        TableColumn<Membership, LocalDate> expiry = Ui.column("EXPIRY", 104,
                 Membership::end, compactDate::format, "");
-        TableColumn<Membership, Membership.Status> status = Ui.chipColumn("STATUS", 110,
+        TableColumn<Membership, Membership.Status> status = Ui.chipColumn("STATUS", 112,
                 overview::status, RecordPages::statusColor);
-        start.setMinWidth(87);
-        expiry.setMinWidth(87);
+        start.setMinWidth(88);
+        expiry.setMinWidth(88);
         status.setMinWidth(92);
-        rows.columns(Ui.column("MEMBER", 172, overview::memberName, text -> text, "primary-cell"),
-                Ui.textColumn("PLAN", 130, Membership::planName),
-                Ui.column("TERM", 102, Membership::term, Object::toString, ""), start, expiry,
+        rows.columns(Ui.column("MEMBER", 168, overview::memberName, text -> text, "primary-cell"),
+                Ui.textColumn("PLAN", 142, Membership::planName),
+                Ui.column("TERM", 96, Membership::term, Object::toString, ""), start, expiry,
                 status,
-                Ui.column("FEE", 100, Membership::fee, Formats::money, "numeric-cell"),
-                Ui.chipColumn("PAYMENT", 100, term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
+                Ui.column("FEE", 96, Membership::fee, Formats::money, "numeric-cell"),
+                Ui.chipColumn("PAYMENT", 98, term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
                         paid -> "Paid".equals(paid) ? "chip-active" : "chip-expiring"));
         rows.defaultSort(start, TableColumn.SortType.DESCENDING);
         rows.details(term -> shell.forms().membershipDetails(term, overview));
@@ -117,9 +145,9 @@ final class RecordPages {
                 (term, state) -> matches(state.query, overview.memberName(term), term.planName(), term.term().toString())
                         && (state.unfiltered() || overview.status(term).toString().equals(state.selection)),
                 rows.action("Details", null, "", term -> shell.forms().membershipDetails(term, overview)),
-                rows.action("Renew", null, "", shell.forms()::renew),
+                rows.action("Renew", Glyph.RENEW, "", shell.forms()::renew),
                 rows.action("Record payment", Glyph.PAYMENTS, "", shell.forms()::payment));
-        rows.mount(toolbar, Ui.label("Expiry alert: 7 days", "muted"));
+        rows.mount(toolbar, Ui.label("Expiry alert window: 7 days", "muted"));
         return page("Memberships", "Start or renew a subscription and review its payment status.",
                 Ui.button("New subscription", Glyph.PLUS, "primary", () -> shell.forms().membership(null)),
                 planTabs(false), rows);
@@ -139,7 +167,7 @@ final class RecordPages {
         Node toolbar = toolbar(rows, planFilter, "Search plans", List.of("Offered", "Retired"),
                 (plan, state) -> matches(state.query, plan.name(), plan.term().toString())
                         && (state.unfiltered() || (plan.offered() == "Offered".equals(state.selection))),
-                rows.action("Edit plan", null, "", shell.forms()::plan));
+                rows.action("Edit plan", Glyph.EDIT, "", shell.forms()::plan));
         rows.mount(toolbar, null);
         return page("Memberships", "Set the fee and duration for plans available to members.",
                 Ui.button("New plan", Glyph.PLUS, "primary", () -> shell.forms().plan(null)), planTabs(true), rows);
@@ -213,7 +241,7 @@ final class RecordPages {
     }
 
     static HBox header(String title, String description, Node action) {
-        VBox words = new VBox(5, Ui.label(title, "page-title"), Ui.wrapped(description, "page-subtitle"));
+        VBox words = new VBox(4, Ui.label(title, "page-title"), Ui.wrapped(description, "page-subtitle"));
         words.setMinWidth(0);
         HBox header = Ui.row(12, words, Ui.space(), action);
         header.getStyleClass().add("page-header");
@@ -222,7 +250,7 @@ final class RecordPages {
 
     private static Node page(String title, String description, Node action, Node tabs, Region records) {
         action.setId("page-primary");
-        VBox page = new VBox(16, header(title, description, action));
+        VBox page = new VBox(14, header(title, description, action));
         page.getStyleClass().add("record-page");
         if (tabs != null) page.getChildren().add(tabs);
         page.getChildren().add(records);
@@ -231,35 +259,52 @@ final class RecordPages {
     }
 
     private static <T> FlowPane toolbar(RecordsTable<T> table, SearchState state, String prompt, List<String> options,
-                                       BiPredicate<T, SearchState> predicate, Button... actions) {
+                                        BiPredicate<T, SearchState> predicate, Button... actions) {
         TextField search = Ui.field(state.query, prompt);
         search.setId("record-search");
         search.setAccessibleText(prompt);
         search.getStyleClass().add("search-field");
-        search.setPrefWidth(202);
-        StackPane searchBox = new StackPane(search, Glyph.SEARCH.draw());
+        search.setPrefWidth(210);
+        StackPane searchBox = new StackPane(search, Glyph.SEARCH.draw(15));
         StackPane.setAlignment(searchBox.getChildren().get(1), Pos.CENTER_LEFT);
-        StackPane.setMargin(searchBox.getChildren().get(1), new javafx.geometry.Insets(0, 0, 0, 10));
+        StackPane.setMargin(searchBox.getChildren().get(1), new Insets(0, 0, 0, 12));
+
         List<String> values = new ArrayList<>();
         values.add(state.all);
         values.addAll(options);
         ComboBox<String> filter = Ui.choice(values, state.all, text -> text);
         filter.setId("record-filter");
         filter.setAccessibleText("Filter records");
-        filter.setPrefWidth(132);
+        filter.setPrefWidth(136);
         filter.setValue(state.selection);
+
+        Button clearBtn = Ui.button("Clear", Glyph.CLOSE, "clear-filter-button", () -> {
+            search.clear();
+            filter.setValue(state.all);
+        });
+        clearBtn.setId("clear-filter");
+        Runnable updateClearState = () -> {
+            boolean active = !state.unfiltered() || (state.query != null && !state.query.isBlank());
+            clearBtn.setVisible(active);
+            clearBtn.setManaged(active);
+        };
+        updateClearState.run();
+
         table.filter(record -> predicate.test(record, state));
         search.textProperty().addListener((property, old, value) -> {
             state.query = value;
+            updateClearState.run();
             table.filter(record -> predicate.test(record, state));
         });
         filter.valueProperty().addListener((property, old, value) -> {
             state.selection = value == null ? state.all : value;
+            updateClearState.run();
             table.filter(record -> predicate.test(record, state));
         });
+
         FlowPane bar = new FlowPane(8, 8);
         bar.getStyleClass().add("record-tools");
-        bar.getChildren().addAll(searchBox, filter);
+        bar.getChildren().addAll(searchBox, filter, clearBtn);
         bar.getChildren().addAll(actions);
         return bar;
     }

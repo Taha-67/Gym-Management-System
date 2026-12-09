@@ -9,6 +9,7 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseButton;
 import javafx.scene.layout.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -18,6 +19,8 @@ final class RecordsTable<T> extends VBox {
     private final FilteredList<T> filtered;
     private final Label count = Ui.label("", "muted");
     private final String noun;
+    private final List<RowCommand<T>> contextCommands = new ArrayList<>();
+    private Consumer<T> onDoubleClick;
 
     RecordsTable(List<T> rows, String noun, String emptyTitle, String emptyDescription) {
         super(0);
@@ -28,7 +31,7 @@ final class RecordsTable<T> extends VBox {
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.setFixedCellSize(44);
+        table.setFixedCellSize(46);
         table.setMinHeight(150);
         table.setAccessibleText(noun + " records");
         table.setId("records-table");
@@ -37,6 +40,7 @@ final class RecordsTable<T> extends VBox {
         VBox.setVgrow(table, Priority.ALWAYS);
         filtered.addListener((javafx.collections.ListChangeListener<T>) change -> updateCount());
         updateCount();
+        installRowFactory();
     }
 
     @SafeVarargs
@@ -52,6 +56,7 @@ final class RecordsTable<T> extends VBox {
     void filter(Predicate<T> predicate) { filtered.setPredicate(predicate); }
 
     Button action(String title, Glyph icon, String style, Consumer<T> onAction) {
+        contextCommands.add(new RowCommand<>(title, style, onAction));
         Button button = Ui.button(title, icon, style, () -> {
             T item = table.getSelectionModel().getSelectedItem();
             if (item != null) onAction.accept(item);
@@ -61,20 +66,42 @@ final class RecordsTable<T> extends VBox {
     }
 
     void details(Consumer<T> onOpen) {
-        table.setRowFactory(parent -> {
-            TableRow<T> row = new TableRow<>();
-            row.setOnMouseClicked(event -> {
-                if (!row.isEmpty() && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2) {
-                    onOpen.accept(row.getItem());
-                }
-            });
-            return row;
-        });
+        this.onDoubleClick = onOpen;
         table.setOnKeyPressed(event -> {
             if (event.getCode() == KeyCode.ENTER && table.getSelectionModel().getSelectedItem() != null) {
                 onOpen.accept(table.getSelectionModel().getSelectedItem());
                 event.consume();
             }
+        });
+    }
+
+    private void installRowFactory() {
+        table.setRowFactory(parent -> {
+            TableRow<T> row = new TableRow<>();
+            ContextMenu menu = new ContextMenu();
+            row.setOnContextMenuRequested(event -> {
+                if (row.isEmpty() || contextCommands.isEmpty()) {
+                    menu.hide();
+                    return;
+                }
+                table.getSelectionModel().select(row.getItem());
+                menu.getItems().clear();
+                for (RowCommand<T> cmd : contextCommands) {
+                    MenuItem item = new MenuItem(cmd.title);
+                    if ("quiet-danger".equals(cmd.style)) item.getStyleClass().add("menu-danger");
+                    item.setOnAction(e -> cmd.action.accept(row.getItem()));
+                    menu.getItems().add(item);
+                }
+                menu.show(row, event.getScreenX(), event.getScreenY());
+                event.consume();
+            });
+            row.setOnMouseClicked(event -> {
+                if (menu.isShowing()) menu.hide();
+                if (!row.isEmpty() && event.getButton() == MouseButton.PRIMARY && event.getClickCount() == 2 && onDoubleClick != null) {
+                    onDoubleClick.accept(row.getItem());
+                }
+            });
+            return row;
         });
     }
 
@@ -93,4 +120,5 @@ final class RecordsTable<T> extends VBox {
         count.setText(countLabel);
     }
 
+    private record RowCommand<T>(String title, String style, Consumer<T> action) {}
 }
