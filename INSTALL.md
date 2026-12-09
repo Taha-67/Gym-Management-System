@@ -19,4 +19,4 @@
 - Extract the whole ZIP before launching. Keep the files in the extracted folder together.
 - If GymStack reports that the workspace is already open, close the other GymStack window before retrying.
 - If the app reports an unreadable workspace, preserve the data folder before changing files. Use **Try again** after fixing folder access.
-- If Windows or a school policy blocks the executable, verify your copy against the published SHA-256 file and ask the computer administrator about approved execution.
+- If Windows security or an organizational policy blocks the executable, verify your copy against the published SHA-256 file and contact your system administrator about approved execution.
