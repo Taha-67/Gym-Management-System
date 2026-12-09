@@ -773,4 +773,5 @@
 .form-error:focused { -fx-border-color: -error; }
 .detail-line { -fx-padding: 9 0; -fx-border-color: transparent transparent -line transparent; }
 .detail-list { -fx-padding: 11 0 0 0; }
+.detail-actions { -fx-padding: 14 0 2 0; -fx-alignment: center-left; }
 .startup-error { -fx-padding: 48; -fx-alignment: center-left; }

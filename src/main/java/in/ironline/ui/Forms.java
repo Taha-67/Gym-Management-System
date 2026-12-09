@@ -1,14 +1,16 @@
 package in.ironline.ui;
 
 import in.ironline.model.*;
-import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
+import javafx.animation.*;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.util.Duration;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -22,6 +24,8 @@ import static in.ironline.service.Formats.date;
 import static in.ironline.service.Formats.money;
 
 final class Forms {
+    private static final Interpolator EASE_OUT = Interpolator.SPLINE(0.22, 1.0, 0.36, 1.0);
+
     private final GymApp app;
     private final Shell shell;
 
@@ -46,19 +50,47 @@ final class Forms {
 
     void memberDetails(Member member, GymOverview overview) {
         Membership membership = overview.displayMembership(member.id());
-        VBox facts = new VBox(0, fact("Member ID", member.shortCode()), fact("Phone", member.phone()),
-                fact("Email", member.email().isBlank() ? "—" : member.email()), fact("Joined", date(member.joinedOn())),
-                fact("Trainer", overview.trainerName(member)), fact("Membership status", overview.status(member).toString()));
+        Membership.Status status = overview.status(member);
+        Payment payment = membership == null ? null : overview.payment(membership.id());
+
+        VBox facts = new VBox(0,
+                fact("Member ID", member.shortCode()),
+                fact("Phone", member.phone()),
+                fact("Email", member.email().isBlank() ? "—" : member.email()),
+                fact("Joined", date(member.joinedOn())),
+                fact("Trainer", overview.trainerName(member)),
+                factChip("Membership status", status.toString(), RecordPages.statusColor(status)));
         if (membership != null) {
-            facts.getChildren().addAll(fact("Membership", membership.planName() + " · " + membership.term()),
-                    fact("Current term", date(membership.start()) + " to " + date(membership.end())));
+            facts.getChildren().addAll(
+                    fact("Membership", membership.planName() + " · " + membership.term()),
+                    fact("Current term", date(membership.start()) + " to " + date(membership.end())),
+                    factChip("Fee payment", payment == null ? "Unpaid" : "Paid · " + payment.receiptNumber(),
+                            payment == null ? "chip-expiring" : "chip-active"));
         }
         List<Membership> terms = overview.terms(member.id());
         if (terms.size() > 1) {
             facts.getChildren().add(list("Subscription history", terms.stream()
                     .map(term -> term.planName() + "  ·  " + date(term.start()) + " to " + date(term.end())).toList()));
         }
-        detail(member.name(), "Member profile", facts);
+
+        Dialog<ButtonType> dlg = createDetailDialog(member.name(), "Member profile · " + member.shortCode(), facts);
+        HBox quick = new HBox(8);
+        quick.getStyleClass().add("detail-actions");
+        quick.getChildren().addAll(
+                detailAction(dlg, "Edit profile", Glyph.EDIT, "", () -> member(member)),
+                detailAction(dlg, "Allocate trainer", Glyph.ALLOCATION, "", () -> allocateMember(member))
+        );
+        if (membership == null) {
+            quick.getChildren().add(detailAction(dlg, "Start subscription", Glyph.PLUS, "primary", () -> membership(member)));
+        } else {
+            Membership latest = terms.getFirst();
+            quick.getChildren().add(detailAction(dlg, "Renew", Glyph.RENEW, "", () -> renew(latest)));
+            if (payment == null) {
+                quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(membership)));
+            }
+        }
+        facts.getChildren().add(quick);
+        dlg.show();
     }
 
     void removeMember(Member member) {
@@ -91,11 +123,34 @@ final class Forms {
 
     void trainerDetails(Trainer trainer, GymOverview overview) {
         List<Member> members = overview.roster(trainer.id());
-        detail(trainer.name(), "Trainer roster", new VBox(0, fact("Trainer ID", trainer.shortCode()),
-                fact("Specialty", trainer.specialty()), fact("Phone", trainer.phone()),
-                fact("Availability", (trainer.capacity() - members.size()) + " places open · " + members.size()
-                        + " of " + trainer.capacity() + " assigned"),
-                list("Assigned members", members.stream().map(member -> member.name() + "  ·  " + member.shortCode()).toList())));
+        int open = trainer.capacity() - members.size();
+        HBox loadBar = DashboardCharts.segmentedBar(members.size(), Math.max(1, trainer.capacity()), 5);
+        loadBar.setPrefWidth(110);
+        loadBar.setMaxWidth(110);
+        Label loadLbl = Ui.label(open + " open · " + members.size() + " of " + trainer.capacity() + " assigned", "emphasis");
+        HBox loadValue = Ui.row(10, loadBar, loadLbl);
+        loadValue.setAlignment(Pos.CENTER_LEFT);
+        Label key = Ui.label("Availability", "muted");
+        key.setMinWidth(128);
+        HBox availabilityRow = Ui.row(12, key, loadValue);
+        availabilityRow.getStyleClass().add("detail-line");
+
+        VBox facts = new VBox(0,
+                fact("Trainer ID", trainer.shortCode()),
+                fact("Specialty", trainer.specialty()),
+                fact("Phone", trainer.phone()),
+                availabilityRow,
+                list("Assigned members", members.stream().map(member -> member.name() + "  ·  " + member.shortCode()).toList()));
+
+        Dialog<ButtonType> dlg = createDetailDialog(trainer.name(), "Trainer roster · " + trainer.shortCode(), facts);
+        Button allocBtn = detailAction(dlg, "Allocate member", Glyph.ALLOCATION, open > 0 ? "primary" : "", () -> allocateTrainer(trainer));
+        allocBtn.setDisable(open <= 0);
+        HBox quick = new HBox(8,
+                detailAction(dlg, "Edit trainer", Glyph.EDIT, "", () -> trainer(trainer)),
+                allocBtn);
+        quick.getStyleClass().add("detail-actions");
+        facts.getChildren().add(quick);
+        dlg.show();
     }
 
     void removeTrainer(Trainer trainer, GymOverview view) {
@@ -214,11 +269,30 @@ final class Forms {
 
     void membershipDetails(Membership term, GymOverview view) {
         Payment paid = view.payment(term.id());
-        detail(view.memberName(term), "Subscription", new VBox(0,
+        Membership.Status status = view.status(term);
+        VBox facts = new VBox(0,
                 fact("Plan", term.planName() + " · " + term.term()),
-                fact("Start", date(term.start())), fact("Expiry", date(term.end())),
-                fact("Status", view.status(term).toString()), fact("Fee", money(term.fee())),
-                fact("Payment", paid == null ? "Unpaid" : paid.receiptNumber() + "  ·  " + date(paid.paidOn()))));
+                fact("Start", date(term.start())),
+                fact("Expiry", date(term.end())),
+                factChip("Status", status.toString(), RecordPages.statusColor(status)),
+                fact("Fee", money(term.fee())),
+                factChip("Payment", paid == null ? "Unpaid" : paid.receiptNumber() + " · " + date(paid.paidOn()),
+                        paid == null ? "chip-expiring" : "chip-active"));
+
+        Dialog<ButtonType> dlg = createDetailDialog(view.memberName(term), "Subscription details", facts);
+        HBox quick = new HBox(8);
+        quick.getStyleClass().add("detail-actions");
+        boolean memberExists = view.member(term.memberId()) != null;
+        if (memberExists && view.terms(term.memberId()).getFirst().id().equals(term.id())) {
+            quick.getChildren().add(detailAction(dlg, "Renew subscription", Glyph.RENEW, "", () -> renew(term)));
+        }
+        if (paid == null && memberExists) {
+            quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(term)));
+        } else if (paid != null) {
+            quick.getChildren().add(detailAction(dlg, "Save receipt", Glyph.EXPORT, "", () -> shell.receipt(paid)));
+        }
+        if (!quick.getChildren().isEmpty()) facts.getChildren().add(quick);
+        dlg.show();
     }
 
     void renew(Membership term) {
@@ -282,10 +356,17 @@ final class Forms {
     }
 
     void paymentDetails(Payment payment) {
-        detail(payment.receiptNumber(), "Recorded payment", new VBox(0,
-                fact("Member", payment.memberName()), fact("Plan", payment.planName()),
-                fact("Paid on", date(payment.paidOn())), fact("Method", payment.method().toString()),
-                fact("Amount", money(payment.amount()))));
+        VBox facts = new VBox(0,
+                fact("Member", payment.memberName()),
+                fact("Plan", payment.planName()),
+                fact("Paid on", date(payment.paidOn())),
+                fact("Method", payment.method().toString()),
+                fact("Amount", money(payment.amount())));
+        Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), "Recorded payment", facts);
+        HBox quick = new HBox(8, detailAction(dlg, "Save receipt", Glyph.EXPORT, "primary", () -> shell.receipt(payment)));
+        quick.getStyleClass().add("detail-actions");
+        facts.getChildren().add(quick);
+        dlg.show();
     }
 
     void confirm(String title, String description, String action, Work work, String success) {
@@ -323,7 +404,10 @@ final class Forms {
         pane.setContent(body);
         boolean[] pending = {false};
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });
-        dialog.setOnShown(event -> Platform.runLater((initial == null ? cancel : initial)::requestFocus));
+        dialog.setOnShown(event -> {
+            animateDialogEntrance(pane);
+            Platform.runLater((initial == null ? cancel : initial)::requestFocus);
+        });
         save.addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
             if (pending[0]) return;
@@ -359,6 +443,16 @@ final class Forms {
     private static void showError(Label error, String message) {
         error.setText(message);
         error.requestFocus();
+        if (!Shell.reduceMotion()) {
+            Timeline shake = new Timeline(
+                    new KeyFrame(Duration.millis(0), new KeyValue(error.translateXProperty(), 0)),
+                    new KeyFrame(Duration.millis(45), new KeyValue(error.translateXProperty(), -5)),
+                    new KeyFrame(Duration.millis(95), new KeyValue(error.translateXProperty(), 5)),
+                    new KeyFrame(Duration.millis(145), new KeyValue(error.translateXProperty(), -3)),
+                    new KeyFrame(Duration.millis(195), new KeyValue(error.translateXProperty(), 0))
+            );
+            shake.play();
+        }
     }
 
     private Dialog<ButtonType> dialog(String title, String subtitle) {
@@ -368,21 +462,52 @@ final class Forms {
         DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(GymApp.STYLESHEET);
         pane.getStyleClass().add("gymstack-dialog");
-        pane.setPrefWidth(492);
-        VBox heading = new VBox(6, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
+        pane.setPrefWidth(512);
+        VBox heading = new VBox(5, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
         heading.getStyleClass().add("header-panel");
         pane.setHeader(heading);
         return dialog;
     }
 
-    private void detail(String title, String subtitle, Node content) {
+    private Dialog<ButtonType> createDetailDialog(String title, String subtitle, Node content) {
         Dialog<ButtonType> dialog = dialog(title, subtitle);
         DialogPane pane = dialog.getDialogPane();
         pane.getButtonTypes().add(ButtonType.CLOSE);
         VBox body = new VBox(12, content);
         body.getStyleClass().add("dialog-content");
         pane.setContent(body);
-        dialog.show();
+        dialog.setOnShown(e -> animateDialogEntrance(pane));
+        return dialog;
+    }
+
+    private void detail(String title, String subtitle, Node content) {
+        createDetailDialog(title, subtitle, content).show();
+    }
+
+    private static void animateDialogEntrance(DialogPane pane) {
+        if (Shell.reduceMotion()) return;
+        pane.setOpacity(0.0);
+        pane.setScaleX(0.97);
+        pane.setScaleY(0.97);
+        pane.setTranslateY(6);
+        FadeTransition fade = new FadeTransition(Duration.millis(165), pane);
+        fade.setToValue(1.0);
+        fade.setInterpolator(EASE_OUT);
+        ScaleTransition scale = new ScaleTransition(Duration.millis(165), pane);
+        scale.setToX(1.0);
+        scale.setToY(1.0);
+        scale.setInterpolator(EASE_OUT);
+        TranslateTransition move = new TranslateTransition(Duration.millis(165), pane);
+        move.setToY(0);
+        move.setInterpolator(EASE_OUT);
+        new ParallelTransition(fade, scale, move).play();
+    }
+
+    private static Button detailAction(Dialog<ButtonType> dlg, String label, Glyph icon, String style, Runnable action) {
+        return Ui.button(label, icon, style, () -> {
+            dlg.close();
+            Platform.runLater(action);
+        });
     }
 
     private static VBox field(String title, Control control) {
@@ -403,9 +528,19 @@ final class Forms {
 
     private static HBox fact(String title, String value) {
         Label key = Ui.label(title, "muted");
-        key.setMinWidth(124);
+        key.setMinWidth(128);
         Label display = Ui.wrapped(value, "emphasis");
         HBox line = Ui.row(12, key, display);
+        line.getStyleClass().add("detail-line");
+        return line;
+    }
+
+    private static HBox factChip(String title, String value, String chipStyle) {
+        Label key = Ui.label(title, "muted");
+        key.setMinWidth(128);
+        Label chip = Ui.label(value, "chip");
+        chip.getStyleClass().add(chipStyle);
+        HBox line = Ui.row(12, key, chip);
         line.getStyleClass().add("detail-line");
         return line;
     }
@@ -415,8 +550,8 @@ final class Forms {
         if (!values.isEmpty()) {
             ListView<String> items = new ListView<>();
             items.getItems().setAll(values);
-            items.setPrefHeight(Math.min(153, 28 * values.size() + 4));
-            items.setFixedCellSize(28);
+            items.setPrefHeight(Math.min(153, 30 * values.size() + 4));
+            items.setFixedCellSize(30);
             items.setAccessibleText(title);
             content = items;
         }
