@@ -364,10 +364,10 @@ final class Forms {
     private Dialog<ButtonType> dialog(String title, String subtitle) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
-        dialog.setTitle(title + " — Ironline");
+        dialog.setTitle(title + " — GymStack");
         DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(GymApp.STYLESHEET);
-        pane.getStyleClass().add("ironline-dialog");
+        pane.getStyleClass().add("gymstack-dialog");
         pane.setPrefWidth(492);
         VBox heading = new VBox(6, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
         heading.getStyleClass().add("header-panel");

@@ -13,6 +13,7 @@ import javafx.scene.SnapshotParameters;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 
@@ -30,10 +31,19 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class GymApp extends Application {
-    static final String STYLESHEET = Objects.requireNonNull(GymApp.class.getResource("ironline.css")).toExternalForm();
+    static final String STYLESHEET = Objects.requireNonNull(GymApp.class.getResource("gymstack.css")).toExternalForm();
+
+    static {
+        for (String fontFile : new String[]{"Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"}) {
+            try (var stream = GymApp.class.getResourceAsStream("fonts/" + fontFile)) {
+                if (stream != null) Font.loadFont(stream, 13);
+            } catch (IOException ignored) {
+            }
+        }
+    }
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor(action -> {
-        Thread thread = new Thread(action, "ironline-file-worker");
+        Thread thread = new Thread(action, "gymstack-file-worker");
         thread.setDaemon(true);
         return thread;
     });
@@ -59,9 +69,9 @@ public final class GymApp extends Application {
     void start(Stage stage, Path dataDirectory) {
         this.stage = stage;
         directory = dataDirectory.toAbsolutePath().normalize();
-        stage.setTitle("Ironline — Gym Management System");
-        var icon = Glyph.mark();
-        new Scene(icon, 33, 33).getStylesheets().add(STYLESHEET);
+        stage.setTitle("GymStack — Gym Management System");
+        var icon = Glyph.mark(64);
+        new Scene(icon, 64, 64).getStylesheets().add(STYLESHEET);
         icon.applyCss();
         icon.layout();
         SnapshotParameters transparent = new SnapshotParameters();
@@ -77,11 +87,11 @@ public final class GymApp extends Application {
         });
         ProgressIndicator progress = new ProgressIndicator();
         progress.setMaxSize(28, 28);
-        VBox loading = new VBox(13, Glyph.mark(), Ui.label("Opening Ironline", "section-title"), progress);
+        VBox loading = new VBox(14, Glyph.mark(42), Ui.label("Opening GymStack", "section-title"), progress);
         loading.setAlignment(Pos.CENTER);
         var screen = Screen.getPrimary().getVisualBounds();
-        scene = new Scene(loading, Math.min(1260, screen.getWidth() - 36),
-                Math.min(790, screen.getHeight() - 38), Color.web("#0e1011"));
+        scene = new Scene(loading, Math.min(1366, screen.getWidth() - 32),
+                Math.min(820, screen.getHeight() - 36), Color.web("#070B08"));
         scene.getStylesheets().add(STYLESHEET);
         stage.setScene(scene);
         stage.show();
@@ -104,7 +114,7 @@ public final class GymApp extends Application {
     }
 
     private void startupError(String message) {
-        VBox page = new VBox(14, Glyph.mark(), Ui.label("Couldn’t open Ironline", "page-title"),
+        VBox page = new VBox(14, Glyph.mark(42), Ui.label("Couldn’t open GymStack", "page-title"),
                 Ui.wrapped(message, "form-error"), Ui.wrapped(directory.toString(), "muted"),
                 Ui.row(10, Ui.button("Try again", null, "primary", this::load),
                         Ui.button("Close", null, "", Platform::exit)));

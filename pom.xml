@@ -6,7 +6,7 @@
     <groupId>in.ironline</groupId>
     <artifactId>gym-management-system</artifactId>
     <version>1.0.0</version>
-    <name>Ironline Gym Management System</name>
+    <name>GymStack Gym Management System</name>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>

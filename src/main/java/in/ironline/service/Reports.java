@@ -70,7 +70,7 @@ public final class Reports {
     }
 
     private static String heading(String title, boolean demo) {
-        return "IRONLINE / GYM MANAGEMENT SYSTEM\n" + title
+        return "GYMSTACK / GYM MANAGEMENT SYSTEM\n" + title
                 + (demo ? "\nDEMONSTRATION WORKSPACE · FICTITIOUS RECORDS" : "") + "\n\n";
     }
 

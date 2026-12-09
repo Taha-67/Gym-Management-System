@@ -78,7 +78,7 @@ final class Shell {
 
     private VBox sidebar() {
         HBox brand = Ui.row(11, Glyph.mark(),
-                new VBox(1, Ui.label("IRONLINE", "brand-word"), Ui.label("Gym Management System", "brand-sub")));
+                new VBox(1, Ui.label("GymStack", "brand-word"), Ui.label("Gym Management", "brand-sub")));
         brand.getStyleClass().add("brand");
         VBox nav = new VBox(4, Ui.label("WORKSPACE", "navigation-caption"));
         nav.getStyleClass().add("navigation");
@@ -168,7 +168,7 @@ final class Shell {
                 if (tab != null) tab.requestFocus();
             });
         }
-        if (animate && !"1".equals(System.getenv("IRONLINE_REDUCE_MOTION"))) {
+        if (animate && !reduceMotion()) {
             page.setOpacity(0.72);
             FadeTransition fade = new FadeTransition(Duration.millis(125), page);
             fade.setToValue(1);
@@ -218,8 +218,13 @@ final class Shell {
         GymData snapshot = data();
         LocalDate asOf = today();
         boolean demo = app.demo();
-        saveText("Export gym records", demo ? "ironline-demo-records.txt" : "ironline-gym-records.txt",
+        saveText("Export gym records", demo ? "gymstack-demo-records.txt" : "gymstack-gym-records.txt",
                 () -> Reports.records(snapshot, asOf, demo));
+    }
+
+    static boolean reduceMotion() {
+        return "1".equals(System.getenv("GYMSTACK_REDUCE_MOTION"))
+                || "1".equals(System.getenv("IRONLINE_REDUCE_MOTION"));
     }
 
     void receipt(Payment payment) {

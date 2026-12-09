@@ -86,15 +86,15 @@ public final class FileGymStore implements GymStore {
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
         try {
             FileLock lock = channel.tryLock();
-            if (lock == null) throw new IOException("Ironline is already using this data folder.");
+            if (lock == null) throw new IOException("GymStack is already using this data folder.");
             return () -> {
                 try (channel; lock) {
-                    // Releasing the OS lock allows another Ironline window to open the data.
+                    // Releasing the OS lock allows another GymStack window to open the data.
                 }
             };
         } catch (IOException | OverlappingFileLockException failure) {
             channel.close();
-            throw new IOException("Close any other Ironline window using this data folder and try again.", failure);
+            throw new IOException("Close any other GymStack window using this data folder and try again.", failure);
         }
     }
 }
