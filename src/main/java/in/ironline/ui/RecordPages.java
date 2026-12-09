@@ -27,6 +27,8 @@ final class RecordPages {
 
     RecordPages(Shell shell) { this.shell = shell; }
 
+    void membersFilter(String label) { memberFilter.selection = label; memberFilter.query = ""; }
+
     void membershipsFilter(String label) { termFilter.selection = label; termFilter.query = ""; }
 
     void clearFilters() {

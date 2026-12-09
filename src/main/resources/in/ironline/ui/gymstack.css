@@ -51,43 +51,60 @@
     -fx-stroke-line-join: round;
 }
 
+.app-shell {
+    -fx-background-color: linear-gradient(to bottom right, #050806, #080E0A 55%, #060907);
+}
+.shell-frame { -fx-background-color: transparent; }
+.main-stage { -fx-background-color: transparent; }
+
 .sidebar {
     -fx-background-color: -rail;
     -fx-border-color: -line-bright -line -line -line;
     -fx-border-width: 1;
-    -fx-background-radius: 18;
-    -fx-border-radius: 18;
-    -fx-pref-width: 214;
-    -fx-min-width: 214;
-    -fx-max-width: 214;
-    -fx-padding: 18 12 14 12;
+    -fx-background-radius: 20;
+    -fx-border-radius: 20;
+    -fx-padding: 16 10 14 10;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.44), 26, 0.10, 0, 10);
 }
-.brand { -fx-padding: 2 6 8 6; }
+.brand { -fx-padding: 0 2 0 2; }
 .brand-mark { -fx-background-color: transparent; }
 .brand-word {
     -fx-font-family: "Inter SemiBold", "Inter", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 18.5;
+    -fx-font-size: 18;
     -fx-text-fill: -ink;
 }
 .brand-dot {
     -fx-font-family: "Inter SemiBold", "Inter", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
-    -fx-font-size: 18.5;
+    -fx-font-size: 18;
     -fx-text-fill: -accent;
 }
-.brand-sub { -fx-font-size: 10.5; -fx-text-fill: -muted; }
+.brand-sub {
+    -fx-font-size: 9.5;
+    -fx-font-family: "Inter Medium", "Inter", "Segoe UI", sans-serif;
+    -fx-text-fill: -muted;
+}
 .navigation-caption {
-    -fx-padding: 0 0 6 10;
+    -fx-padding: 0 0 2 10;
     -fx-font-size: 10;
     -fx-font-family: "Inter SemiBold", "Inter", "Segoe UI", sans-serif;
     -fx-font-weight: bold;
     -fx-text-fill: -subtle;
 }
 
+.nav-active-pill {
+    -fx-background-color: linear-gradient(to bottom right, -accent-bright, -accent);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(238, 255, 168, 0.45);
+    -fx-border-radius: 999;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, rgba(196, 236, 74, 0.25), 16, 0.14, 0, 2);
+}
+
 .nav-button {
-    -fx-padding: 0 12;
-    -fx-min-height: 40;
+    -fx-padding: 0 13;
+    -fx-min-height: 41;
     -fx-background-radius: 999;
     -fx-border-radius: 999;
     -fx-border-color: transparent;
@@ -105,37 +122,140 @@
 .nav-button:hover .glyph-path { -fx-stroke: -ink; }
 .nav-button:pressed { -fx-background-color: rgba(255, 255, 255, 0.10); }
 .nav-button:selected {
-    -fx-background-color: linear-gradient(to bottom right, -accent-bright, -accent);
-    -fx-border-color: rgba(238, 255, 168, 0.45);
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
     -fx-text-fill: -accent-ink;
-    -fx-effect: dropshadow(gaussian, rgba(196, 236, 74, 0.22), 14, 0.12, 0, 2);
 }
+.nav-button:selected:hover { -fx-background-color: transparent; -fx-text-fill: -accent-ink; }
 .nav-button:selected .glyph-path { -fx-stroke: -accent-ink; }
-.nav-button:focused { -fx-border-color: -accent; }
+.nav-button:focused { -fx-border-color: -accent-border; }
+
+.icon-pill-button {
+    -fx-min-width: 34; -fx-pref-width: 34;
+    -fx-min-height: 34; -fx-pref-height: 34;
+    -fx-padding: 0;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-background-color: -control;
+    -fx-border-color: -line;
+}
+.icon-pill-button:hover { -fx-background-color: -raised; -fx-border-color: -line-bright; }
+.icon-pill-button:hover .glyph-path { -fx-stroke: -ink; }
+
+.crumb-pill {
+    -fx-padding: 6 12;
+    -fx-background-color: rgba(255, 255, 255, 0.025);
+    -fx-background-radius: 999;
+    -fx-border-color: rgba(255, 255, 255, 0.06);
+    -fx-border-radius: 999;
+    -fx-min-height: 34;
+}
+.global-search-field {
+    -fx-min-height: 36;
+    -fx-background-color: rgba(16, 23, 18, 0.85);
+    -fx-border-color: -line;
+}
+.global-search-field:focused {
+    -fx-background-color: rgba(20, 29, 22, 0.95);
+    -fx-border-color: -accent;
+}
+
+.alerts-pill-button {
+    -fx-background-color: -control;
+    -fx-border-color: -line;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-min-height: 35;
+    -fx-padding: 4 11;
+}
+.alerts-pill-button.has-alerts {
+    -fx-background-color: rgba(235, 181, 75, 0.12);
+    -fx-border-color: rgba(235, 181, 75, 0.28);
+}
+.alerts-pill-button.has-alerts .glyph-path { -fx-stroke: -warning; }
+.alerts-count {
+    -fx-font-size: 11;
+    -fx-font-weight: bold;
+    -fx-text-fill: -warning;
+}
+
+.workspace-badge {
+    -fx-padding: 2 7;
+    -fx-background-radius: 999;
+    -fx-font-size: 9.5;
+    -fx-font-family: "Inter SemiBold", "Inter", "Segoe UI", sans-serif;
+    -fx-font-weight: bold;
+}
+.workspace-badge.badge-demo {
+    -fx-background-color: rgba(235, 181, 75, 0.18);
+    -fx-text-fill: -warning;
+}
+.workspace-badge.badge-live {
+    -fx-background-color: rgba(196, 236, 74, 0.18);
+    -fx-text-fill: -accent;
+}
+
+.popover-card {
+    -fx-background-color: rgba(14, 21, 16, 0.96);
+    -fx-border-color: -line-bright;
+    -fx-border-width: 1;
+    -fx-background-radius: 16;
+    -fx-border-radius: 16;
+    -fx-padding: 12;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.65), 28, 0.16, 0, 10);
+}
+.popover-row {
+    -fx-padding: 8 10;
+    -fx-background-radius: 11;
+    -fx-cursor: hand;
+}
+.popover-row:hover { -fx-background-color: rgba(255, 255, 255, 0.065); }
+.jump-tag {
+    -fx-padding: 2 8;
+    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-background-radius: 999;
+    -fx-font-size: 10.5;
+    -fx-text-fill: -muted;
+}
+.button.mini-accent {
+    -fx-min-height: 26;
+    -fx-padding: 2 10;
+    -fx-font-size: 11;
+    -fx-background-color: -accent-tint;
+    -fx-border-color: -accent-border;
+    -fx-text-fill: -accent;
+}
+.button.mini-accent:hover {
+    -fx-background-color: -accent;
+    -fx-text-fill: -accent-ink;
+}
 
 .workspace-box {
     -fx-padding: 12 4 2 4;
     -fx-border-color: -line transparent transparent transparent;
 }
-.workspace-box .navigation-caption { -fx-padding: 0 0 5 4; }
+.workspace-box .navigation-caption { -fx-padding: 0 0 3 4; }
 .workspace-description { -fx-font-size: 11; -fx-padding: 2 0 0 4; }
 .menu-button.workspace-menu {
     -fx-background-color: -control;
     -fx-border-color: -line;
-    -fx-background-radius: 12;
-    -fx-border-radius: 12;
-    -fx-padding: 2 6;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-padding: 1 6;
+    -fx-min-height: 35;
     -fx-cursor: hand;
 }
 .workspace-menu .label { -fx-font-size: 12; -fx-font-weight: bold; }
-.workspace-menu.demo-menu .label { -fx-text-fill: -warning; }
-.workspace-menu.live-menu .label { -fx-text-fill: -accent; }
+.workspace-menu.demo-menu .label { -fx-text-fill: -ink; }
+.workspace-menu.live-menu .label { -fx-text-fill: -ink; }
+.workspace-menu.demo-menu .workspace-badge { -fx-text-fill: -warning; }
+.workspace-menu.live-menu .workspace-badge { -fx-text-fill: -accent; }
 .menu-button.workspace-menu:hover { -fx-background-color: -raised; -fx-border-color: -line-bright; }
 .menu-button.workspace-menu:focused, .menu-button.workspace-menu:showing { -fx-border-color: -accent; }
 .menu-button .arrow, .combo-box .arrow { -fx-background-color: -muted; }
 
 .top-bar {
-    -fx-padding: 12 24 10 24;
+    -fx-padding: 12 22 8 20;
     -fx-min-height: 58;
     -fx-background-color: transparent;
 }
