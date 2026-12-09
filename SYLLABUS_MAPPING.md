@@ -1,0 +1,26 @@
+# MAKAUT Java syllabus mapping
+
+**Semester V · BCAC502 Object Oriented Programming with Java · BCAC592 Object Oriented Programming with Java Lab**
+
+The syllabus effective from 2023–24 lists nine theory modules on PDF page 6. On page 7, BCAC592 asks students to apply the theory in a small-scale practical project. The professor’s brief sets the scope for Ironline’s membership, trainer allocation and subscription management workflows. [Official MAKAUT Semester V BCA syllabus](https://www.makautexam.net/aicte_details/Syllabus4/BCA/sem523.pdf#page=5)
+
+| BCAC502 module | Where to look | What to explain |
+| --- | --- | --- |
+| 1. Introduction to Java | [GymApp.java](src/main/java/in/ironline/ui/GymApp.java), [pom.xml](pom.xml) | `main()` launches the JavaFX application. The wrapper runs Maven under JDK 21, and Maven resolves JavaFX and compiles the project. |
+| 2. Basics of Java Programming | [Membership.java](src/main/java/in/ironline/model/Membership.java), [GymOverview.java](src/main/java/in/ironline/service/GymOverview.java) | `status()` uses conditionals and date arithmetic. `monthlyRevenue()` uses iteration. `EXPIRY_WINDOW_DAYS` is a `static final` constant, and fees use `BigDecimal` for exact decimal arithmetic. |
+| 3. Object-Oriented Programming Concepts | [Person.java](src/main/java/in/ironline/model/Person.java), [Member.java](src/main/java/in/ironline/model/Member.java), [Trainer.java](src/main/java/in/ironline/model/Trainer.java) | The models encapsulate fields. A public constructor delegates to a private constructor via `this(...)`, which delegates to `Person` via `super(...)`. Editing returns a new object with the original ID. |
+| 4. Inheritance and Polymorphism | [Person.java](src/main/java/in/ironline/model/Person.java), [Member.java](src/main/java/in/ironline/model/Member.java), [Trainer.java](src/main/java/in/ironline/model/Trainer.java), [GymService.java](src/main/java/in/ironline/service/GymService.java) | `Member` and `Trainer` share `Person` fields and override `shortCode()` with different prefixes. Java dispatches to the matching implementation for a `Person` reference. The two `saveMember()` signatures demonstrate overloading. |
+| 5. Arrays and Strings | [DemoData.java](src/main/java/in/ironline/service/DemoData.java), [Formats.java](src/main/java/in/ironline/service/Formats.java), [Reports.java](src/main/java/in/ironline/service/Reports.java) | The sample-name array is iterated by index. `matches()` trims and normalises searchable strings, `money()` splits and groups the amount, and `records()` assembles a report with `StringBuilder`. |
+| 6. Interfaces and Abstract Classes | [GymStore.java](src/main/java/in/ironline/persistence/GymStore.java), [FileGymStore.java](src/main/java/in/ironline/persistence/FileGymStore.java), [Person.java](src/main/java/in/ironline/model/Person.java) | `GymStore` defines the storage operations used by `GymService`. `FileGymStore` implements them, and the tests can substitute another implementation. `Person` shares common state and requires its subclasses to supply `shortCode()`. |
+| 7. Exception Handling | [GymException.java](src/main/java/in/ironline/model/GymException.java), [GymService.java](src/main/java/in/ironline/service/GymService.java), [Forms.java](src/main/java/in/ironline/ui/Forms.java) | `GymException` is checked. The service throws it for broken business rules. The UI catches input conversion issues and displays business or disk errors in the form. |
+| 8. File I/O and Serialization | [FileGymStore.java](src/main/java/in/ironline/persistence/FileGymStore.java), [GymData.java](src/main/java/in/ironline/model/GymData.java), [Reports.java](src/main/java/in/ironline/service/Reports.java) | `save()` uses an `ObjectOutputStream`, flushes and syncs a temporary file, then replaces the store. `load()` uses an `ObjectInputStream` and a class allowlist. `Reports.write()` writes a human-readable UTF-8 export. |
+| 9. Multithreading | [GymApp.java](src/main/java/in/ironline/ui/GymApp.java), [GymService.java](src/main/java/in/ironline/service/GymService.java) | `run()` sends a JavaFX `Task` to a single background worker. JavaFX handles task completion on the UI thread. Synchronized `change()` and `reset()` protect the update and publish a new snapshot after a successful file write. |
+
+## Viva topics to explain separately
+
+- **Module 1** — JVM internals and the distinction between `PATH`, classpath and module path are environment and runtime topics.
+- **Modules 2 and 5** — Explain standalone `BigInteger` operations, two-dimensional arrays, `Arrays` sorting and searching, and `StringBuffer` separately. The application needs decimal fees, resizable record lists, and a report builder used by one worker.
+- **Modules 4 and 6** — Explain the limits on overriding and multiple inheritance through interfaces with a small example. The member and trainer hierarchy needs one shared base class.
+- **Module 9** — Explain raw thread states and a `wait()` / `notifyAll()` example separately. The application uses a task executor and JavaFX completion callbacks for thread coordination.
+
+For a walkthrough, start with `GymService.startMembership()`, follow the date and overlap rules, then trace `recordPayment()` through the store to `GymOverview.revenue()`.
