@@ -478,6 +478,7 @@
     -fx-padding: 0 0 0 9;
     -fx-border-color: transparent transparent transparent -line;
 }
+.record-actions.wrapped-actions { -fx-border-color: transparent; }
 .button.record-action {
     -fx-background-color: transparent;
     -fx-padding: 3 9;
@@ -571,7 +572,7 @@
 .table-view .column-header-background { -fx-background-color: rgba(255, 255, 255, 0.025); }
 .table-view .column-header, .table-view .filler {
     -fx-background-color: transparent;
-    -fx-padding: 0 11;
+    -fx-padding: 0 9;
     -fx-pref-height: 36;
     -fx-border-color: -line transparent -line transparent;
 }
@@ -608,7 +609,7 @@
 .table-cell {
     -fx-cell-size: 42px;
     -fx-alignment: center-left;
-    -fx-padding: 0 11;
+    -fx-padding: 0 9;
     -fx-text-fill: -ink-soft;
     -fx-border-color: transparent;
 }

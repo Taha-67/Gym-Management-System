@@ -189,6 +189,16 @@ class DesktopSmokeTest {
         selectRow(0);
         clickAction("Details");
         captureOpenDetail(evidence, "subscription-details.png");
+        press("#rail-toggle");
+        await(() -> root(".sidebar", Pane.class).getWidth() > 202);
+        fx(() -> {
+            Node actions = root(".record-actions", Node.class);
+            assertTrue(actions.localToScene(actions.getBoundsInLocal()).getMaxX() <= stage.getScene().getWidth() - 16,
+                    "Membership actions must remain visible with the rail expanded on a compact window");
+            return null;
+        });
+        capture(stage, evidence.resolve("subscriptions-compact-expanded.png"));
+        press("#rail-toggle");
 
         resize(1366, 768);
         press("#nav-trainers");

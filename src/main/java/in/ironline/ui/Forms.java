@@ -397,6 +397,10 @@ final class Forms {
         body.getChildren().addFirst(error);
         body.getStyleClass().add("dialog-content");
         ScrollPane content = boundedBody(body);
+        if (fields.length == 0) {
+            content.visibleProperty().bind(error.visibleProperty());
+            content.managedProperty().bind(content.visibleProperty());
+        }
         pane.setContent(content);
         boolean[] pending = {false};
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });

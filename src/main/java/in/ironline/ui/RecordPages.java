@@ -145,10 +145,12 @@ final class RecordPages {
         TableColumn<Membership, String> paidCol = Ui.chipColumn("PAYMENT", 104,
                 term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
                 paid -> "Paid".equals(paid) ? "chip-active" : "chip-expiring");
-        paidCol.setMinWidth(90);
-        rows.columns(Ui.column("MEMBER", 142, overview::memberName, text -> text, "primary-cell"),
-                Ui.textColumn("PLAN", 122, Membership::planName),
-                Ui.column("TERM", 88, Membership::term, Object::toString, ""), start, expiry,
+        paidCol.setMinWidth(80);
+        TableColumn<Membership, String> member = Ui.column("MEMBER", 142, overview::memberName, text -> text, "primary-cell");
+        member.setMinWidth(90);
+        TableColumn<Membership, String> plan = Ui.textColumn("PLAN", 122, Membership::planName);
+        plan.setMinWidth(94);
+        rows.columns(member, plan, Ui.column("TERM", 88, Membership::term, Object::toString, ""), start, expiry,
                 status,
                 Ui.column("FEE", 88, Membership::fee, Formats::money, "numeric-cell"),
                 paidCol);
@@ -275,7 +277,7 @@ final class RecordPages {
         return page;
     }
 
-    private static <T> HBox toolbar(RecordsTable<T> table, SearchState state, String prompt, List<String> options,
+    private static <T> VBox toolbar(RecordsTable<T> table, SearchState state, String prompt, List<String> options,
                                         BiPredicate<T, SearchState> predicate, Button... actions) {
         TextField search = Ui.field(state.query, prompt);
         search.setId("record-search");
@@ -323,9 +325,28 @@ final class RecordPages {
         HBox rowActions = new HBox(5, actions);
         rowActions.setAlignment(Pos.CENTER_RIGHT);
         rowActions.getStyleClass().add("record-actions");
-        HBox bar = Ui.row(8, searchBox, filter, clearBtn, Ui.space(), rowActions);
-        bar.getStyleClass().add("record-tools");
-        return bar;
+        Region gap = Ui.space();
+        HBox filters = Ui.row(8, searchBox, filter, clearBtn, gap, rowActions);
+        VBox toolbar = new VBox(6, filters);
+        toolbar.getStyleClass().add("record-tools");
+
+        Runnable placeActions = () -> {
+            double available = toolbar.getWidth() - toolbar.getInsets().getLeft() - toolbar.getInsets().getRight();
+            double required = searchBox.prefWidth(-1) + filter.prefWidth(-1) + clearBtn.prefWidth(-1)
+                    + rowActions.prefWidth(-1) + filters.getSpacing() * 4;
+            boolean wrap = available > 0 && available < required;
+            if (wrap && rowActions.getParent() == filters) {
+                filters.getChildren().remove(rowActions);
+                toolbar.getChildren().add(rowActions);
+                rowActions.getStyleClass().add("wrapped-actions");
+            } else if (!wrap && rowActions.getParent() == toolbar) {
+                toolbar.getChildren().remove(rowActions);
+                filters.getChildren().add(rowActions);
+                rowActions.getStyleClass().remove("wrapped-actions");
+            }
+        };
+        toolbar.widthProperty().addListener((property, before, after) -> placeActions.run());
+        return toolbar;
     }
 
     private static final class SearchState {
