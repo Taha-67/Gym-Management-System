@@ -2,7 +2,7 @@
 
 **Semester V · BCAC502 Object Oriented Programming with Java · BCAC592 Object Oriented Programming with Java Lab**
 
-The syllabus effective from 2023–24 lists nine theory modules on PDF page 6. On page 7, BCAC592 asks students to apply the theory in a small-scale practical project. The professor’s brief sets the scope for Ironline’s membership, trainer allocation and subscription management workflows. [Official MAKAUT Semester V BCA syllabus](https://www.makautexam.net/aicte_details/Syllabus4/BCA/sem523.pdf#page=5)
+The syllabus effective from 2023–24 lists nine theory modules on PDF page 6. On page 7, BCAC592 asks students to apply the theory in a small-scale practical project. The professor’s brief sets the scope for GymStack’s membership, trainer allocation and subscription management workflows. [Official MAKAUT Semester V BCA syllabus](https://www.makautexam.net/aicte_details/Syllabus4/BCA/sem523.pdf#page=5)
 
 | BCAC502 module | Where to look | What to explain |
 | --- | --- | --- |

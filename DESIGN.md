@@ -1,22 +1,28 @@
-# Ironline design
+# GymStack Design System
 
-Ironline is for the person at a gym’s front desk. The dashboard prioritises renewals and collections, and each work screen keeps search, filters and row actions together. The original Ironline mark uses three angled bars, and the italic wordmark gives the shell an athletic identity.
+GymStack is built for a gym’s front desk — owner, manager, and receptionist — prioritizing immediate operational clarity, low click counts, and composed obsidian-glass craftsmanship.
 
-## References reviewed
+## Brand Identity
 
-- Linear’s dark issue-list example and display options informed the quiet navigation rail, compact rows and visible sort and filter controls. [Linear interface](https://linear.app/docs/conceptual-model) · [Linear display options](https://linear.app/docs/display-options)
-- The Stripe Dashboard design and search documentation informed the separation of collection totals from transaction detail and the use of receipt identifiers and payment methods in search. [Stripe Dashboard design portfolio](https://mattstromawn.com/) · [Stripe Dashboard search](https://docs.stripe.com/dashboard/search)
+- **Product name**: **GymStack** (`GymStack.` wordmark with chartreuse accent period).
+- **Logo mark** ([gymstack-logo.svg](docs/gymstack-logo.svg)): Three modular stacked pill bars with a precision dot inside a luminous chartreuse-lime rounded square (`#D6F866` → `#9AD02B`) and deep obsidian ink (`#0A0F0B`). Designed to read cleanly at `16×16`, `34×34`, `64×64`, and README scale without generic dumbbell or shield clichés.
 
-## Visual system
+## Visual System & Glass Surfaces
 
-| Element | Choice |
-| --- | --- |
-| Surfaces | OLED charcoal canvas `#0D0F10`, navigation `#101313`, panels `#141818`, controls `#1A1F1E` |
-| Text and borders | Primary `#F0F2EE`, secondary `#A1A8A5`, divider `#29302E` |
-| Accent and status | Electric lime `#C7F74C` for primary actions, focus and the current month. Amber `#F2C16D` for expiry, with text for every status. |
-| Typography | Segoe UI from Windows. 31 px page titles, 17 px section titles, 13 px body and table text, and compact data labels. |
-| Spacing | About 24 px outer gutters, 12–16 px between sections, 6–8 px corners and 44 px table rows. |
+- **Atmospheric Canvas**: Deep obsidian backdrop (`#050806` → `#080E0A`) layered with soft mouse-transparent emerald/moss radial glow pools so translucent surfaces carry depth without heavy per-frame blur overhead.
+- **Glass Hierarchy**:
+  - Floating navigation dock (`rgba(14, 21, 16, 0.86)`, `20px` radius, hairline top specular edge `rgba(214, 240, 198, 0.16)`).
+  - Primary bento cards & table panels (`rgba(16, 23, 18, 0.78)`, `18–20px` radius, subtle drop shadow).
+  - Frosted pill controls, search bar, segmented tabs, and status chips (`999px` pill geometry).
+- **Accent & Semantic Palette**:
+  - Primary accent: Chartreuse-lime (`#C4EC4A` / `#D6F866`) with deep obsidian text (`#0B100C`) on active navigation pills, primary CTAs, and the current collection month.
+  - Status chips (always paired with explicit text): Active (`#C4EC4A`), Expiring (`#EBB54B`), Expired (`#EB7B73`), Upcoming (`#7EB3DF`), Neutral (`#C6D0C8`).
+  - Workspace distinction: **DEMO** (`#EBB54B` amber badge) vs. **LIVE** (`#C4EC4A` lime badge) clearly marked in the top bar and sidebar footer.
+- **Typography**: Bundled **Inter** (`Regular`, `Medium`, `SemiBold`, SIL Open Font License 1.1) with fallback to `"Segoe UI Variable Text"`, `"Segoe UI"`. Clean regular-weight tabular KPI figures (`25px`), `16.5px` section headers, and `13px` table/body text.
 
-The dashboard shows separate counts for expiring memberships and active memberships overall. The chart totals six calendar months by payment date, and the status scale counts each registered member once. Charts, controls and dialogs are JavaFX components styled with a shared CSS file. Layouts are composed in Java, which keeps the dynamic table and form code beside its event handlers.
+## Charts, Motion & Accessibility
 
-The app uses locally drawn vector icons and system typography. `Ctrl+F` focuses the current record search. Buttons and fields have visible focus, and destructive dialogs initially focus **Cancel**. Set the environment variable `IRONLINE_REDUCE_MOTION=1` to disable the short navigation fade.
+- **Fee Collections (`DashboardCharts.collectionsChart`)**: Custom JavaFX capsule bar chart with full-height background tracks, luminous vertical gradients (silver-white for past months, chartreuse-lime with subtle glow for the current month), staggered grow-up animation, and interactive hover callout pills.
+- **Member Status (`DashboardCharts.concentricStatusGauge`)**: Custom concentric rounded-cap arc gauge with sweeping entrance animation and clickable status legend filters.
+- **Navigation & Rail Motion**: Smooth `130ms` cubic-ease-out sliding active pill indicator (`Shell.positionActivePill`), collapsible icon dock (`204px` ↔ `66px`, auto-compacting below `1100px` window width), staggered dashboard card entrances, KPI count-up animations, `165ms` fade+scale dialog entrances, and subtle error micro-shake on invalid form submissions.
+- **Keyboard & Reduced Motion**: `Ctrl+K` focuses global quick search; `Ctrl+F` focuses the current record search; `Enter` or double-click opens row details; right-click opens contextual row actions; destructive confirmations default focus to **Cancel**. Set `GYMSTACK_REDUCE_MOTION=1` (or `IRONLINE_REDUCE_MOTION=1`) to disable motion transitions.
