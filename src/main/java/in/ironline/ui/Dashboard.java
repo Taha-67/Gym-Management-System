@@ -39,7 +39,7 @@ final class Dashboard {
         ScrollPane scroll = new ScrollPane();
         Node kpiBand = metrics(shell, view);
         Node middleRow = split(57, collections(view, shell, scroll), expiring(shell, view, scroll));
-        Node bottomRow = split(57, activity(shell, view), breakdown(shell, view));
+        Node bottomRow = split(57, activity(shell), breakdown(shell, view));
 
         VBox content = new VBox(10,
                 RecordPages.header("Gym overview", date, quickActions),
@@ -49,6 +49,12 @@ final class Dashboard {
         content.getStyleClass().add("dashboard-page");
         scroll.setContent(content);
         scroll.getStyleClass().add("dashboard-scroll");
+        // The standard scroll skin caches this viewport, including all of its type.
+        // Keep the dashboard live when Windows renders at a fractional display scale.
+        scroll.skinProperty().addListener((property, oldSkin, skin) -> {
+            Node viewport = scroll.lookup(".viewport");
+            if (viewport != null) viewport.setCache(false);
+        });
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setPannable(false);
@@ -139,7 +145,7 @@ final class Dashboard {
         return Ui.panel("breakdown-panel", 4, Ui.label("Membership status", "section-title"), rows);
     }
 
-    private static VBox activity(Shell shell, GymOverview view) {
+    private static VBox activity(Shell shell) {
         VBox items = new VBox(2);
         for (Activity event : shell.data().activity().stream().limit(3).toList()) {
             Glyph icon = switch (event.kind()) {
@@ -155,8 +161,7 @@ final class Dashboard {
             VBox words = new VBox(2, Ui.label(event.title(), "item-title"), detail);
             words.setMinWidth(0);
             HBox row = Ui.row(10, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
-            row.getStyleClass().addAll("dashboard-list-row", "clickable-list-row");
-            row.setOnMouseClicked(e -> {
+            Button open = Ui.button("", null, "feed-action", () -> {
                 switch (event.kind()) {
                     case MEMBER -> shell.navigate(Shell.Section.MEMBERS);
                     case TRAINER -> shell.navigate(Shell.Section.TRAINERS);
@@ -164,7 +169,11 @@ final class Dashboard {
                     case PAYMENT -> shell.navigate(Shell.Section.PAYMENTS);
                 }
             });
-            items.getChildren().add(row);
+            row.prefWidthProperty().bind(open.widthProperty().subtract(12));
+            open.setGraphic(row);
+            open.setMaxWidth(Double.MAX_VALUE);
+            open.setAccessibleText(event.title() + ". " + event.detail());
+            items.getChildren().add(open);
         }
         if (items.getChildren().isEmpty()) {
             items.getChildren().add(Ui.wrapped("Registrations, allocations and payments will appear here.", "empty-line"));
@@ -198,12 +207,11 @@ final class Dashboard {
             Button renewBtn = Ui.button("Renew", null, "mini-accent", () -> shell.forms().renew(membership));
             actions.getChildren().add(renewBtn);
 
-            HBox row = Ui.row(8, words, Ui.space(), remaining, actions);
-            row.getStyleClass().addAll("dashboard-list-row", "clickable-list-row");
-            row.setOnMouseClicked(e -> {
-                if (e.getTarget() instanceof Node n && isInsideButton(n)) return;
-                shell.forms().membershipDetails(membership, view);
-            });
+            Button details = Ui.button("", null, "renewal-name", () -> shell.forms().membershipDetails(membership, view));
+            details.setGraphic(words);
+            details.setAccessibleText("Subscription details for " + name);
+            HBox row = Ui.row(8, details, Ui.space(), remaining, actions);
+            row.getStyleClass().add("dashboard-list-row");
             if (items.getChildren().size() == 3) {
                 row.visibleProperty().bind(viewport.heightProperty().greaterThanOrEqualTo(760));
                 row.managedProperty().bind(row.visibleProperty());
@@ -221,15 +229,6 @@ final class Dashboard {
                 () -> shell.showMemberships("Unpaid"));
         outstanding.setId("view-unpaid");
         return Ui.panel("feed-panel", 5, Ui.row(8, title, Ui.space(), viewAll), items, outstanding);
-    }
-
-    private static boolean isInsideButton(Node node) {
-        Node cur = node;
-        while (cur != null) {
-            if (cur instanceof Button) return true;
-            cur = cur.getParent();
-        }
-        return false;
     }
 
     private static String stamp(Shell shell, java.time.LocalDate date) {

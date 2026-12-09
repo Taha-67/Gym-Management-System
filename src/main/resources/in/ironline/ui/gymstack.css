@@ -52,7 +52,7 @@
 }
 
 .app-shell {
-    -fx-background-color: #101213;
+    -fx-background-color: radial-gradient(center 32% -12%, radius 90%, #292E30 0%, #181C1E 41%, #101213 80%);
 }
 .shell-frame { -fx-background-color: transparent; }
 .main-stage { -fx-background-color: transparent; }
@@ -226,10 +226,11 @@
 .menu-button .arrow, .combo-box .arrow { -fx-background-color: -muted; }
 
 .top-bar {
+    -fx-border-width: 0 0 1 0;
     -fx-border-color: transparent transparent -line transparent;
     -fx-padding: 12 22 8 20;
     -fx-min-height: 58;
-    -fx-background-color: transparent;
+    -fx-background-color: rgba(18,21,23,0.67);
 }
 .status-bar {
     -fx-padding: 0 24;
@@ -684,7 +685,8 @@
 
 /* The rail transmits a little light. Reading surfaces remain opaque. */
 .sidebar {
-    -fx-background-color: linear-gradient(to bottom, #1C2021, #17191A 38%, #151719);
+    -fx-background-color: linear-gradient(to bottom, rgba(36,40,42,0.72), rgba(20,23,25,0.88));
+    -fx-border-width: 0 1 0 0;
     -fx-border-color: transparent -line transparent transparent;
     -fx-padding: 20 10 14 10;
 }
@@ -708,13 +710,13 @@
 .button.kpi-card:focused, .button.distribution-row:focused { -fx-border-color: -accent; }
 .metric-label, .metric-note { -fx-font-weight: normal; }
 .panel.chart-panel {
-    -fx-background-color: linear-gradient(to bottom right, #2B3230, #212626 46%, #1B1E20);
-    -fx-border-color: #49504D #343A39 #2C3030 #3C4340;
+    -fx-background-color: linear-gradient(to bottom right, rgba(65,73,72,0.80), rgba(43,49,50,0.82) 42%, rgba(29,33,35,0.93));
+    -fx-border-color: #5A6360 #3B4141 #2D3132 #464C4B;
     -fx-padding: 12 18;
 }
 .headline-amount { -fx-font-size: 33; -fx-font-weight: normal; -fx-text-fill: -ink; }
 .chart-caption { -fx-font-size: 11; -fx-text-fill: -muted; }
-.collection-bar { -fx-fill: #82908C; }
+.collection-bar { -fx-fill: linear-gradient(to bottom, #9BA7A2, #74817E); }
 .collection-bar.current-bar { -fx-fill: -accent; }
 .collection-bar:hover { -fx-fill: #D5DFD9; }
 .chart-rule { -fx-stroke: rgba(215, 224, 221, 0.14); }
@@ -742,7 +744,7 @@
 .distribution.chip-expired .bar { -fx-background-color: -error; }
 .distribution.chip-upcoming .bar { -fx-background-color: -upcoming; }
 .popover-card {
-    -fx-background-color: linear-gradient(to bottom, rgba(47,52,52,0.98), rgba(34,37,39,0.98));
+    -fx-background-color: linear-gradient(to bottom right, rgba(54,59,60,0.97), rgba(34,38,40,0.97) 70%);
     -fx-border-color: #58605C #414645 #33383A #414645;
 }
 
@@ -752,4 +754,28 @@
 .page-title, .section-title, .brand-word, .item-title, .table-cell.primary-cell {
     -fx-font-family: "Inter SemiBold";
     -fx-font-weight: normal;
+}
+
+.button.feed-action, .button.renewal-name {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-font-weight: normal;
+    -fx-alignment: center-left;
+}
+.button.feed-action {
+    -fx-padding: 5 4;
+    -fx-border-color: -line transparent transparent transparent;
+    -fx-border-radius: 0;
+}
+.button.renewal-name { -fx-padding: 0; -fx-min-height: 0; }
+.button.feed-action:hover, .button.renewal-name:hover { -fx-background-color: -control; }
+.button.feed-action:focused, .button.renewal-name:focused { -fx-border-color: -accent; }
+
+.metric-label, .chart-amount, .legend-value, .nav-button {
+    -fx-font-family: "Inter Medium";
+    -fx-font-weight: normal;
+}
+.button.kpi-card:focused, .nav-button:selected:focused {
+    -fx-border-color: -accent;
+    -fx-border-width: 1;
 }

@@ -62,9 +62,7 @@ final class Shell {
     private final BorderPane frame = new BorderPane();
     private final BorderPane main = new BorderPane();
     private final Map<Section, ToggleButton> navigation = new EnumMap<>(Section.class);
-    private final List<Label> collapsibleLabels = new ArrayList<>();
     private final VBox navItemsBox = new VBox(6);
-    private final Label breadcrumb = Ui.label("", "breadcrumb-last");
     private final Label notice = Ui.label("Ready", "save-notice");
     private final Label workspaceBadge = Ui.label("DEMO", "workspace-badge");
     private final Label alertsCount = Ui.label("", "alerts-count");
@@ -75,8 +73,6 @@ final class Shell {
     private final RecordPages records;
 
     private VBox sidebarDock;
-    private VBox workspaceFooter;
-    private Label workspaceFooterNote;
     private MenuButton workspaceMenu;
     private Button alertsButton;
     private Section section = Section.DASHBOARD;
@@ -155,10 +151,6 @@ final class Shell {
         railToggle.setAccessibleText("Toggle navigation sidebar");
         railToggle.setOnAction(e -> toggleRail());
 
-        HBox crumb = Ui.row(6, Ui.label("Workspace", "muted"), Ui.label("/", "slash"), breadcrumb);
-        crumb.getStyleClass().add("crumb-pill");
-        crumb.setMinWidth(Region.USE_PREF_SIZE);
-
         globalSearch.setId("global-search");
         globalSearch.setPromptText("Find a record…    Ctrl+K");
         globalSearch.setAccessibleText("Global quick search");
@@ -207,12 +199,14 @@ final class Shell {
         export.setMinWidth(Region.USE_PREF_SIZE);
         export.setTooltip(new Tooltip("Export workspace records to text"));
 
-        HBox bar = Ui.row(10, brand, railToggle, crumb, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
+        HBox identity = Ui.row(8, brand, Ui.space(), railToggle);
+        identity.setPrefWidth(RAIL_EXPANDED - 20);
+        identity.setMinWidth(Region.USE_PREF_SIZE);
+        searchBox.setMaxWidth(380);
+        HBox bar = Ui.row(16, identity, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
         shellRoot.widthProperty().addListener((obs, o, width) -> {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
-            crumb.setVisible(!compact);
-            crumb.setManaged(!compact);
             if (compact && (o.doubleValue() >= 1100 || o.doubleValue() == 0) && !railCollapsed) setRailCollapsed(true, false);
             else if (width.doubleValue() >= 1200 && o.doubleValue() < 1200 && railCollapsed) setRailCollapsed(false, false);
         });
@@ -240,14 +234,7 @@ final class Shell {
             navItemsBox.getChildren().add(button);
         }
 
-        workspaceFooterNote = Ui.label("", "workspace-description");
-        Label footerCaption = Ui.label("ACTIVE DATA", "navigation-caption");
-        collapsibleLabels.add(footerCaption);
-        collapsibleLabels.add(workspaceFooterNote);
-        workspaceFooter = new VBox(3, footerCaption, workspaceFooterNote);
-        workspaceFooter.getStyleClass().add("workspace-box");
-
-        sidebarDock = new VBox(12, navItemsBox, Ui.space(), workspaceFooter);
+        sidebarDock = new VBox(navItemsBox);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(RAIL_EXPANDED);
@@ -284,13 +271,6 @@ final class Shell {
             btn.setContentDisplay(railCollapsed ? ContentDisplay.GRAPHIC_ONLY : ContentDisplay.LEFT);
             btn.setAlignment(railCollapsed ? Pos.CENTER : Pos.CENTER_LEFT);
         }
-        for (Label lbl : collapsibleLabels) {
-            lbl.setVisible(!railCollapsed);
-            lbl.setManaged(!railCollapsed);
-        }
-        workspaceFooter.setVisible(!railCollapsed);
-        workspaceFooter.setManaged(!railCollapsed);
-
         if (!animate || reduceMotion()) {
             sidebarDock.setPrefWidth(target);
             sidebarDock.setMinWidth(target);
@@ -342,7 +322,6 @@ final class Shell {
 
     private void render(boolean focusPlanTab) {
         navigation.get(section).setSelected(true);
-        breadcrumb.setText(section.title);
         GymOverview summary = new GymOverview(data(), today());
         updateAlertsBadge(summary);
 
@@ -389,9 +368,7 @@ final class Shell {
         workspaceBadge.setText(isDemo ? "DEMO" : "LIVE");
         workspaceBadge.getStyleClass().removeAll("badge-demo", "badge-live");
         workspaceBadge.getStyleClass().add(isDemo ? "badge-demo" : "badge-live");
-        if (workspaceFooterNote != null) {
-            workspaceFooterNote.setText(isDemo ? "Sample data · safe to test" : "Live data · data/gym.ser");
-        }
+        workspaceMenu.setTooltip(new Tooltip(isDemo ? "Demonstration records" : "Live gym records"));
         workspaceMenu.getStyleClass().removeAll("demo-menu", "live-menu");
         workspaceMenu.getStyleClass().add(isDemo ? "demo-menu" : "live-menu");
         MenuItem switchMode = new MenuItem(isDemo ? "Switch to live workspace" : "Switch to demo workspace");
