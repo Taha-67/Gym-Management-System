@@ -185,6 +185,10 @@ class DesktopSmokeTest {
         fx(() -> {
             Label heading = root(".page-title", Label.class);
             assertEquals("Inter SemiBold", heading.getFont().getName());
+            ScrollPane dashboard = root(".dashboard-scroll", ScrollPane.class);
+            assertTrue(dashboard.getContent().getBoundsInLocal().getHeight() <= dashboard.getViewportBounds().getHeight() + 2,
+                    () -> "Laptop dashboard content " + dashboard.getContent().getBoundsInLocal().getHeight()
+                            + " exceeds viewport " + dashboard.getViewportBounds().getHeight());
             System.out.printf("Native rendering: output %.2fx%.2f, render %.2fx%.2f, heading %s, body %s%n",
                     stage.getOutputScaleX(), stage.getOutputScaleY(), stage.getRenderScaleX(), stage.getRenderScaleY(),
                     heading.getFont().getName(), root(".page-subtitle", Label.class).getFont().getName());

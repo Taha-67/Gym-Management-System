@@ -38,10 +38,10 @@ final class Dashboard {
 
         ScrollPane scroll = new ScrollPane();
         Node kpiBand = metrics(shell, view);
-        Node middleRow = split(57, collections(view, shell, scroll), expiring(shell, view));
+        Node middleRow = split(57, collections(view, shell, scroll), expiring(shell, view, scroll));
         Node bottomRow = split(57, activity(shell, view), breakdown(shell, view));
 
-        VBox content = new VBox(16,
+        VBox content = new VBox(10,
                 RecordPages.header("Gym overview", date, quickActions),
                 kpiBand,
                 middleRow,
@@ -110,10 +110,10 @@ final class Dashboard {
                 : DashboardCharts.collectionsChart(months, YearMonth.from(shell.today()));
         StackPane frame = new StackPane(chart);
         frame.prefHeightProperty().bind(Bindings.max(112, Bindings.min(274, viewport.heightProperty().subtract(540))));
-        VBox panel = Ui.panel("chart-panel", 4,
+        VBox.setVgrow(frame, Priority.ALWAYS);
+        return Ui.panel("chart-panel", 4,
                 Ui.row(6, Ui.label("Recorded revenue", "section-title"), Ui.space(), ledger),
                 revenue, frame, Ui.label("Last six months   ·   " + money(total) + " collected", "chart-caption"));
-        return panel;
     }
 
     private static VBox breakdown(Shell shell, GymOverview view) {
@@ -172,7 +172,7 @@ final class Dashboard {
         return Ui.panel("feed-panel", 8, Ui.label("Recent activity", "section-title"), items);
     }
 
-    private static VBox expiring(Shell shell, GymOverview view) {
+    private static VBox expiring(Shell shell, GymOverview view, ScrollPane viewport) {
         Label title = Ui.label("Renewal queue", "section-title");
         List<Membership> memberships = view.expiring();
         VBox items = new VBox(2);
@@ -204,12 +204,16 @@ final class Dashboard {
                 if (e.getTarget() instanceof Node n && isInsideButton(n)) return;
                 shell.forms().membershipDetails(membership, view);
             });
+            if (items.getChildren().size() == 3) {
+                row.visibleProperty().bind(viewport.heightProperty().greaterThanOrEqualTo(760));
+                row.managedProperty().bind(row.visibleProperty());
+            }
             items.getChildren().add(row);
         }
         if (items.getChildren().isEmpty()) {
             items.getChildren().add(Ui.wrapped("No active subscriptions expire within seven days.", "empty-line"));
         }
-        Button viewAll = Ui.button("View all", Glyph.ARROW, "text-button", shell::showExpiring);
+        Button viewAll = Ui.button("View all (" + memberships.size() + ")", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
         long unpaid = shell.data().memberships().stream().filter(term -> view.payment(term.id()) == null).count();
