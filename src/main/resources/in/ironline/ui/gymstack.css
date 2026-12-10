@@ -803,3 +803,80 @@
     -fx-font-weight: normal;
 }
 .button.kpi-card:focused, .nav-button:selected:focused { -fx-border-color: -accent; }
+
+/* Shared desktop materials. The workspace photograph belongs to the two reviewed pages. */
+.app-shell {
+    -smoke: rgba(20,25,24,.94);
+    -edge: rgba(193,204,194,.18);
+    -edge-light: rgba(210,222,203,.32);
+    -accent: #b5cd90;
+    -accent-bright: #caddae;
+    -fx-background-color: #090b0b;
+}
+.app-shell:overview, .app-shell:directory {
+    -fx-background-image: url("gym-interior.jpg");
+    -fx-background-repeat: no-repeat; -fx-background-position: center -142px; -fx-background-size: 100% auto;
+}
+.app-shell:overview .shell-frame, .app-shell:directory .shell-frame {
+    -fx-background-color: linear-gradient(to bottom, rgba(6,9,10,.2) 0%, rgba(6,9,10,.24) 17%, rgba(6,9,10,.85) 36%, #080b0c 58%);
+}
+.app-shell .top-bar { -fx-padding: 9 18; -fx-background-color: rgba(9,12,13,.96); -fx-border-color: transparent transparent -edge transparent; }
+.app-shell .sidebar { -fx-padding: 18 12; -fx-background-color: rgba(13,18,19,.97); -fx-border-color: transparent -edge transparent transparent; }
+.app-shell .nav-button { -fx-font-size: 14; -fx-min-height: 39; -fx-border-radius: 8; -fx-background-radius: 8; -fx-border-width: 1; }
+.app-shell .nav-button:selected { -fx-background-color: #afc58c; -fx-text-fill: #131812; -fx-border-color: transparent; }
+.app-shell .nav-button:selected .glyph-path { -fx-stroke: #172016; }
+.app-shell .nav-button:focused { -fx-border-color: #dbeabf; }
+.history-button { -fx-font-size: 18; -fx-background-radius: 20; -fx-border-radius: 20; -fx-min-width: 34; -fx-pref-width: 34; -fx-min-height: 34; -fx-padding: 0; }
+.app-shell .top-bar .text-field, .app-shell .workspace-menu, .app-shell .top-bar .secondary { -fx-background-radius: 9; -fx-border-radius: 9; }
+.dashboard-page { -fx-padding: 8 18 5 18; }
+.dashboard-page .page-title, .app-shell:directory .page-title { -fx-font-size: 32; }
+.dashboard-page .page-header, .app-shell:directory .page-header { -fx-padding: 3 8; -fx-background-color: linear-gradient(to right,rgba(5,8,9,.82), transparent 56%); }
+.dashboard-page .page-subtitle, .app-shell:directory .page-subtitle { -fx-text-fill: #d9dcd7; }
+.dashboard-page .panel, .dashboard-page .summary-button, .app-shell:directory .table-panel {
+    -fx-background-color: linear-gradient(to bottom right,rgba(38,43,39,.94),rgba(19,24,24,.95) 66%,rgba(18,23,23,.96));
+    -fx-border-color: -edge-light -edge -edge -edge; -fx-border-width: 1;
+    -fx-background-radius: 12; -fx-border-radius: 12; -fx-padding: 9 14;
+}
+.dashboard-page .summary-button:hover, .dashboard-page .summary-button:focused { -fx-border-color: -accent; }
+.dashboard-page .metric-label, .dashboard-page .section-title { -fx-font-size: 16; -fx-text-fill: #f0f2ec; }
+.dashboard-page .headline-amount, .dashboard-page .metric-value { -fx-font-size: 31; -fx-font-family: "Inter SemiBold"; }
+.dashboard-page .summary-note, .dashboard-page .muted { -fx-font-size: 12; -fx-text-fill: #c8ceca; }
+.dashboard-page .glyph-path { -fx-stroke: -accent; }
+.dashboard-page .primary .glyph-path { -fx-stroke: #1c2518; }
+.dashboard-page .collection-bar { -fx-fill: linear-gradient(to bottom,#afbf92,#536645); }
+.dashboard-page .current-bar, .dashboard-page .collection-bar:inspected { -fx-fill: #bdd499; }
+.collection-track { -fx-fill: transparent; }
+.button.chart-hit, .button.chart-hit:hover, .button.chart-hit:focused, .button.chart-hit:pressed { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.chart-callout { -fx-padding: 2 7; -fx-background-color: #ccdcbf; -fx-text-fill: #192019; -fx-background-radius: 8; }
+.dashboard-page .dashboard-list-row { -fx-padding: 3 0; -fx-min-height: 32; }
+.queue-avatar, .member-avatar { -fx-background-color: #34403b; -fx-background-radius: 18; -fx-text-fill: #e4e9df; -fx-min-width: 30; -fx-min-height: 30; -fx-alignment: center; -fx-font-family: "Inter Medium"; }
+.dashboard-page .feed-action { -fx-padding: 1 3; }
+.dashboard-page .text-button { -fx-min-height: 24; -fx-padding: 1 5; }
+.dashboard-page .button.dial-button, .dashboard-page .button.health-link { -fx-background-color: transparent; -fx-padding: 0 3; -fx-min-height: 16; -fx-border-color: transparent; }
+.dashboard-page .button.health-link:focused, .dashboard-page .button.dial-button:focused { -fx-border-color: -accent; }
+.dial-number { -fx-font-family: "Inter SemiBold"; -fx-font-size: 20; }
+.dial-label { -fx-font-size: 11; }
+.app-shell:directory .table-panel { -fx-padding: 0; }
+.app-shell:directory .record-tools { -fx-padding: 12; }
+.app-shell:directory .table-view, .app-shell:directory .table-row-cell { -fx-background-color: transparent; }
+.app-shell:directory .table-row-cell:filled:selected { -fx-background-color: #37403a; }
+.app-shell:directory .table-row-cell:filled:hover { -fx-background-color: #2d3431; }
+.app-shell:directory .table-cell { -fx-font-size: 13; -fx-border-color: transparent transparent rgba(180,195,183,.10) transparent; }
+.app-shell:directory .column-header-background, .app-shell:directory .column-header { -fx-background-color: #1c2222; }
+.app-shell .status-bar { -fx-background-color: #0d1111; }
+
+.overview-date { -fx-font-family: "Inter Medium"; -fx-font-size: 13; }
+.dashboard-page .page-title, .app-shell:directory .page-title { -fx-font-size: 35; }
+.dashboard-page .chart-axis-label, .dashboard-page .chart-amount { -fx-font-size: 12; -fx-text-fill: #cbd1ca; }
+.dashboard-page .section-title { -fx-font-size: 17; }
+.dashboard-page .item-title, .app-shell:directory .table-cell { -fx-font-size: 14; }
+.dashboard-page .chart-rule { -fx-stroke: rgba(210,219,207,.13); -fx-stroke-dash-array: 2 3; }
+.dashboard-page .workspace-menu { -fx-background-color: #1a2020; -fx-border-color: -edge; -fx-background-radius: 7; -fx-border-radius: 7; }
+
+.dashboard-page .headline-amount { -fx-font-size: 36; }
+.dashboard-page .item-title { -fx-font-size: 15; }
+.dashboard-page .dashboard-list-row .muted { -fx-font-size: 12; }
+.dashboard-page .mini-warning, .dashboard-page .mini-accent { -fx-padding: 2 7; }
+.dashboard-page .health-menu { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.dashboard-page .health-menu > .label { -fx-padding: 0 3; -fx-text-fill: #d2d6d0; }
+.dashboard-page .health-menu:focused { -fx-border-color: -accent; }

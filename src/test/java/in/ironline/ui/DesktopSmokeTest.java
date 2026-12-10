@@ -98,6 +98,7 @@ class DesktopSmokeTest {
         });
         capture(stage, evidence.resolve("dashboard.png"));
 
+        verifyNavigationHistory();
         verifyOverviewInteractions(evidence);
 
         resize(1920, 1080);
@@ -225,6 +226,51 @@ class DesktopSmokeTest {
             assertTrue(scroll.getViewportBounds().getHeight() >= scroll.getContent().getLayoutBounds().getHeight() - 2,
                     () -> "Ordinary detail body clips at " + scroll.getViewportBounds());
             ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire();
+            return null;
+        });
+    }
+
+    private void verifyNavigationHistory() throws Exception {
+        resize(1280, 800);
+        fx(() -> {
+            for (Node node : stage.getScene().getRoot().lookupAll(".dashboard-list-row .button")) {
+                Button button = (Button) node;
+                if (!button.getText().isEmpty()) assertTrue(button.getWidth() >= button.prefWidth(-1) - 1,
+                        "Renewal actions must show their complete labels");
+            }
+            return null;
+        });
+        resize(1366, 768);
+        assertTrue(fx(() -> root("#history-back", Button.class).isDisabled()));
+        fx(() -> {
+            MenuButton actions = root("#dashboard-actions", MenuButton.class);
+            assertEquals(3, actions.getItems().size());
+            actions.getItems().getFirst().fire();
+            return null;
+        });
+        await(() -> dialog().isVisible());
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
+        press("#nav-members");
+        fx(() -> {
+            root("#record-search", TextField.class).setText("Maya");
+            root("#records-table", TableView.class).getSelectionModel().selectFirst();
+            return null;
+        });
+        press("#nav-plans");
+        historyShortcut(KeyCode.LEFT);
+        assertEquals("Maya", fx(() -> root("#record-search", TextField.class).getText()));
+        assertNotNull(fx(() -> root("#records-table", TableView.class).getSelectionModel().getSelectedItem()));
+        historyShortcut(KeyCode.RIGHT);
+        assertTrue(fx(() -> root("#plans-tab", ToggleButton.class).isSelected()));
+        press("#history-back");
+        fx(() -> { root("#record-search", TextField.class).clear(); return null; });
+        press("#nav-dashboard");
+        assertTrue(fx(() -> root("#history-forward", Button.class).isDisabled()));
+    }
+
+    private void historyShortcut(KeyCode direction) throws Exception {
+        fx(() -> {
+            stage.getScene().getRoot().fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", direction, false, false, true, false));
             return null;
         });
     }

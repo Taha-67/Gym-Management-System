@@ -60,7 +60,7 @@ final class Shell {
     private final BorderPane frame = new BorderPane();
     private final BorderPane main = new BorderPane();
     private record Sort(int column, TableColumn.SortType direction) {}
-    private record Visit(Section section, boolean plans, String query, String filter, Object selected, List<Sort> sort, double scroll) {}
+    private record Visit(Section section, boolean plans, String query, String filter, java.util.UUID selected, List<Sort> sort, double scroll) {}
     private final java.util.Deque<Visit> back = new java.util.ArrayDeque<>();
     private final java.util.Deque<Visit> forward = new java.util.ArrayDeque<>();
     private final Button previous = new Button("←");
@@ -356,7 +356,7 @@ final class Shell {
         ScrollPane scroll = (ScrollPane) main.lookup(".dashboard-scroll");
         return new Visit(section, showPlans, query == null ? "" : query.getText(),
                 filter == null ? "" : String.valueOf(filter.getValue()),
-                table == null ? null : table.getSelectionModel().getSelectedItem(), order,
+                table == null ? null : recordId(table.getSelectionModel().getSelectedItem()), order,
                 scroll == null ? 0 : scroll.getVvalue());
     }
 
@@ -393,11 +393,24 @@ final class Shell {
             column.setSortType(sort.direction());
             table.getSortOrder().add(column);
         }
-        int index = table.getItems().indexOf(visit.selected());
-        if (index >= 0) {
-            table.getSelectionModel().select(index);
-            table.scrollTo(index);
+        if (visit.selected() == null) return;
+        for (int index = 0; index < table.getItems().size(); index++) {
+            if (visit.selected().equals(recordId(table.getItems().get(index)))) {
+                table.getSelectionModel().select(index);
+                table.scrollTo(index);
+                break;
+            }
         }
+    }
+
+    private static java.util.UUID recordId(Object item) {
+        return switch (item) {
+            case in.ironline.model.Person person -> person.id();
+            case Membership term -> term.id();
+            case Plan plan -> plan.id();
+            case Payment payment -> payment.id();
+            case null, default -> null;
+        };
     }
 
     private void render(boolean focusPlanTab) {

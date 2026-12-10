@@ -50,6 +50,20 @@ final class RecordPages {
         RecordsTable<Member> rows = new RecordsTable<>(shell.data().members(), "members",
                 "No members yet", "Register a member to start managing subscriptions and trainer allocation.");
         TableColumn<Member, String> name = Ui.column("MEMBER", 190, Member::name, text -> text, "primary-cell");
+        name.setCellFactory(column -> new TableCell<>() {
+            private final Label initials = Ui.label("", "member-avatar");
+            private final Label fullName = Ui.label("", "item-title");
+            private final HBox identity = Ui.row(9, initials, fullName);
+            @Override protected void updateItem(String value, boolean empty) {
+                super.updateItem(value, empty);
+                setGraphic(empty || value == null ? null : identity);
+                if (empty || value == null) return;
+                String[] words = value.strip().split("\\s+");
+                initials.setText(words[0].substring(0, 1) + (words.length > 1 ? words[words.length - 1].substring(0, 1) : ""));
+                fullName.setText(value);
+                setAccessibleText(value);
+            }
+        });
         name.setComparator(String.CASE_INSENSITIVE_ORDER);
         rows.columns(name, Ui.textColumn("MEMBER ID", 122, Member::shortCode),
                 Ui.textColumn("PHONE", 122, Member::phone),
@@ -71,7 +85,7 @@ final class RecordPages {
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateMember),
                 rows.action("Remove", null, "quiet-danger", shell.forms()::removeMember));
         rows.mount(toolbar, Ui.label("Enter to open · Shift+F10 for actions", "muted"));
-        return page("Members", "Manage your member directory, trainer allocations, and active plans.",
+        return page("Members", shell.data().members().size() + " registered members  ·  " + (overview.count(Membership.Status.ACTIVE) + overview.count(Membership.Status.EXPIRING)) + " current memberships",
                 Ui.button("New member", Glyph.PLUS, "primary", () -> shell.forms().member(null)), null, rows);
     }
 
