@@ -95,6 +95,7 @@ public final class GymApp extends Application {
         scene.getStylesheets().add(STYLESHEET);
         stage.setScene(scene);
         stage.show();
+        WindowsCaption.style(stage.getTitle());
         load();
     }
 

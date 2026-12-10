@@ -14,3 +14,5 @@ AGENTS.local.md
 Thumbs.db
 .DS_Store
 /dist/
+/GymStack/
+/GymStack-Local-Setup.zip

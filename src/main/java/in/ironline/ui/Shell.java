@@ -59,6 +59,13 @@ final class Shell {
     private final StackPane shellRoot = new StackPane();
     private final BorderPane frame = new BorderPane();
     private final BorderPane main = new BorderPane();
+    private record Sort(int column, TableColumn.SortType direction) {}
+    private record Visit(Section section, boolean plans, String query, String filter, Object selected, List<Sort> sort, double scroll) {}
+    private final java.util.Deque<Visit> back = new java.util.ArrayDeque<>();
+    private final java.util.Deque<Visit> forward = new java.util.ArrayDeque<>();
+    private final Button previous = new Button("←");
+    private final Button nextPage = new Button("→");
+    private final ToggleButton plansLink = new ToggleButton("Plans", Glyph.PLANS.draw(18));
     private final Map<Section, ToggleButton> navigation = new EnumMap<>(Section.class);
     private final VBox navItemsBox = new VBox(6);
     private final Label notice = Ui.label("Ready", "save-notice");
@@ -108,7 +115,11 @@ final class Shell {
         quickJumpPopup.setConsumeAutoHidingEvents(false);
 
         shellRoot.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
-            if (event.isShortcutDown() && event.getCode() == KeyCode.K) {
+            if (event.isAltDown() && (event.getCode() == KeyCode.LEFT || event.getCode() == KeyCode.RIGHT)) {
+                if (event.getCode() == KeyCode.LEFT) travel(back, forward);
+                else travel(forward, back);
+                event.consume();
+            } else if (event.isShortcutDown() && event.getCode() == KeyCode.K) {
                 globalSearch.requestFocus();
                 globalSearch.selectAll();
                 updateQuickJump(globalSearch.getText());
@@ -157,8 +168,8 @@ final class Shell {
         globalSearch.setAccessibleText("Global quick search");
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
         globalSearch.setMinWidth(140);
-        globalSearch.setPrefWidth(300);
-        globalSearch.setMaxWidth(380);
+        globalSearch.setPrefWidth(430);
+        globalSearch.setMaxWidth(540);
         globalSearch.textProperty().addListener((obs, old, text) -> {
             if (!suppressQuickSearch) updateQuickJump(text);
         });
@@ -203,8 +214,10 @@ final class Shell {
         HBox identity = Ui.row(8, brand, Ui.space(), railToggle);
         identity.setPrefWidth(RAIL_EXPANDED - 20);
         identity.setMinWidth(Region.USE_PREF_SIZE);
-        searchBox.setMaxWidth(380);
-        HBox bar = Ui.row(16, identity, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
+        searchBox.setMaxWidth(540);
+        historyButton(previous, "back", "Back (Alt+Left)", () -> travel(back, forward));
+        historyButton(nextPage, "forward", "Forward (Alt+Right)", () -> travel(forward, back));
+        HBox bar = Ui.row(10, identity, previous, nextPage, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
         shellRoot.widthProperty().addListener((obs, o, width) -> {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
@@ -238,6 +251,16 @@ final class Shell {
             navItemsBox.getChildren().add(button);
         }
 
+        plansLink.setId("nav-plans");
+        plansLink.getStyleClass().add("nav-button");
+        plansLink.setMaxWidth(Double.MAX_VALUE);
+        plansLink.setMinWidth(0);
+        plansLink.setTextOverrun(OverrunStyle.CLIP);
+        plansLink.setAlignment(Pos.CENTER_LEFT);
+        plansLink.setToggleGroup(group);
+        plansLink.setTooltip(new Tooltip("Plans"));
+        plansLink.setOnAction(e -> openPlans());
+        navItemsBox.getChildren().add(plansLink);
         sidebarDock = new VBox(navItemsBox);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
@@ -274,13 +297,15 @@ final class Shell {
     }
 
     void navigate(Section next) {
-        boolean changed = section != next;
+        boolean changed = section != next || (next == Section.MEMBERSHIPS && showPlans);
+        if (changed) remember();
         if (changed && next == Section.MEMBERSHIPS) showPlans = false;
         section = next;
         if (changed) render(false);
     }
 
     void showMembers(String statusFilter) {
+        remember();
         records.membersFilter(statusFilter);
         section = Section.MEMBERS;
         render(false);
@@ -291,6 +316,7 @@ final class Shell {
     }
 
     void showMemberships(String statusFilter) {
+        remember();
         records.membershipsFilter(statusFilter);
         section = Section.MEMBERSHIPS;
         showPlans = false;
@@ -299,12 +325,88 @@ final class Shell {
 
     void switchPlanView(boolean plans) {
         if (showPlans == plans) return;
+        remember();
         showPlans = plans;
         render(true);
     }
 
+    private void openPlans() {
+        if (section == Section.MEMBERSHIPS && showPlans) { plansLink.setSelected(true); return; }
+        remember();
+        section = Section.MEMBERSHIPS;
+        showPlans = true;
+        render(false);
+    }
+
+    private void historyButton(Button button, String id, String label, Runnable action) {
+        button.setId("history-" + id);
+        button.setAccessibleText(label);
+        button.setTooltip(new Tooltip(label));
+        button.getStyleClass().add("history-button");
+        button.setOnAction(e -> action.run());
+    }
+
+    private Visit visit() {
+        TextField query = (TextField) main.lookup("#record-search");
+        ComboBox<?> filter = (ComboBox<?>) main.lookup("#record-filter");
+        TableView<?> table = (TableView<?>) main.lookup("#records-table");
+        List<Sort> order = new ArrayList<>();
+        if (table != null) table.getSortOrder().forEach(column ->
+                order.add(new Sort(table.getColumns().indexOf(column), column.getSortType())));
+        ScrollPane scroll = (ScrollPane) main.lookup(".dashboard-scroll");
+        return new Visit(section, showPlans, query == null ? "" : query.getText(),
+                filter == null ? "" : String.valueOf(filter.getValue()),
+                table == null ? null : table.getSelectionModel().getSelectedItem(), order,
+                scroll == null ? 0 : scroll.getVvalue());
+    }
+
+    private void remember() {
+        back.push(visit());
+        if (back.size() > 64) back.removeLast();
+        forward.clear();
+    }
+
+    private void travel(java.util.Deque<Visit> source, java.util.Deque<Visit> destination) {
+        if (source.isEmpty()) return;
+        quickJumpPopup.hide();
+        alertsPopup.hide();
+        destination.push(visit());
+        Visit target = source.pop();
+        section = target.section();
+        showPlans = target.plans();
+        render(false);
+        TextField query = (TextField) main.lookup("#record-search");
+        if (query != null) {
+            ComboBox<?> filter = (ComboBox<?>) main.lookup("#record-filter");
+            filter.getSelectionModel().select(filter.getItems().indexOf(target.filter()));
+            query.setText(target.query());
+            restoreTable((TableView<?>) main.lookup("#records-table"), target);
+        }
+        ScrollPane scroll = (ScrollPane) main.lookup(".dashboard-scroll");
+        if (scroll != null) scroll.setVvalue(target.scroll());
+    }
+
+    private static <T> void restoreTable(TableView<T> table, Visit visit) {
+        table.getSortOrder().clear();
+        for (Sort sort : visit.sort()) {
+            TableColumn<T, ?> column = table.getColumns().get(sort.column());
+            column.setSortType(sort.direction());
+            table.getSortOrder().add(column);
+        }
+        int index = table.getItems().indexOf(visit.selected());
+        if (index >= 0) {
+            table.getSelectionModel().select(index);
+            table.scrollTo(index);
+        }
+    }
+
     private void render(boolean focusPlanTab) {
-        navigation.get(section).setSelected(true);
+        boolean dashboard = section == Section.DASHBOARD;
+        shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("overview"), dashboard);
+        shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("directory"), section == Section.MEMBERS);
+        (section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section)).setSelected(true);
+        previous.setDisable(back.isEmpty());
+        nextPage.setDisable(forward.isEmpty());
         GymOverview summary = new GymOverview(data(), today());
         updateAlertsBadge(summary);
 
@@ -338,6 +440,8 @@ final class Shell {
 
     void workspaceChanged() {
         updateWorkspaceControl();
+        back.clear();
+        forward.clear();
         records.clearFilters();
         section = Section.DASHBOARD;
         showPlans = false;
@@ -450,11 +554,7 @@ final class Shell {
         for (Plan plan : data().plans()) {
             if (matches(query, plan.name(), plan.term().toString())) {
                 hits.add(new JumpEntry(plan.name(), plan.term() + " · " + money(plan.fee()),
-                        "Plan", () -> {
-                            showPlans = true;
-                            section = Section.MEMBERSHIPS;
-                            render(false);
-                        }));
+                        "Plan", this::openPlans));
                 if (hits.size() >= 7) return hits;
             }
         }
