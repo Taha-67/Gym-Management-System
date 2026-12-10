@@ -38,7 +38,7 @@ final class WindowsCaption {
                 if (!title.equals(Native.toString(name))) return true;
                 // Immersive dark mode, then Windows 11 caption colour (COLORREF, 0x00BBGGRR).
                 compositor.DwmSetWindowAttribute(window, 20, new IntByReference(1), Integer.BYTES);
-                compositor.DwmSetWindowAttribute(window, 35, new IntByReference(0x00131915), Integer.BYTES);
+                compositor.DwmSetWindowAttribute(window, 35, new IntByReference(0x00282725), Integer.BYTES);
                 return false;
             }, null);
         } catch (LinkageError | SecurityException unavailable) {

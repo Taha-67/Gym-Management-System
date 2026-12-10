@@ -13,6 +13,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.shape.Arc;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.Circle;
+import javafx.scene.control.MenuButton;
 import javafx.scene.paint.Color;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
@@ -40,26 +41,39 @@ final class Dashboard {
                 action("Add subscription", () -> shell.forms().membership(null)),
                 action("Record fee", () -> shell.forms().payment(null)));
         ScrollPane scroll = new ScrollPane();
-        HBox header = RecordPages.header("Gym overview", "Your gym at a glance.",
-                Ui.row(14, actions, Glyph.PLANS.draw(16), Ui.label(date, "overview-date")));
+        HBox dateLine = Ui.row(8, Glyph.PLANS.draw(16), Ui.label(date, "overview-date"));
+        VBox headerActions = new VBox(5, dateLine, actions);
+        headerActions.setAlignment(Pos.TOP_RIGHT);
+        HBox header = RecordPages.header("Gym overview", "Your gym at a glance.", headerActions);
+        header.setFillHeight(false);
+        header.getChildren().getFirst().setTranslateY(3);
+        header.setMinHeight(Region.USE_PREF_SIZE);
+        header.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.clamp(scroll.getHeight() - 585, 64, 92), scroll.heightProperty()));
+        header.setMaxHeight(Region.USE_PREF_SIZE);
         GridPane primary = split(60, collections(view, shell, scroll), expiring(shell, view));
         long assigned = shell.data().trainers().stream().filter(t -> !view.roster(t.id()).isEmpty()).count();
         Node members = summary("Members", shell.data().members().size(), view.count(ACTIVE) + " active  ·  "
-                + view.count(EXPIRING) + " expiring", Glyph.MEMBERS, () -> shell.showMembers("All statuses"));
-        Node trainers = summary("Trainers", shell.data().trainers().size(), assigned + " with assigned members",
-                Glyph.TRAINERS, () -> shell.navigate(Shell.Section.TRAINERS));
+                + view.count(EXPIRING) + " expiring  ·  " + view.count(UPCOMING) + " upcoming", Glyph.MEMBERS, () -> shell.showMembers("All statuses"));
+        long trainersCount = shell.data().trainers().size();
+        Node trainers = summary("Trainers", trainersCount, assigned + " with assignments  ·  "
+                + (trainersCount - assigned) + " unassigned", Glyph.TRAINERS, () -> shell.navigate(Shell.Section.TRAINERS));
         GridPane metrics = new GridPane();
-        metrics.setHgap(12);
-        for (double share : new double[]{31, 31, 38}) {
+        metrics.setHgap(15);
+        metrics.setId("dashboard-metrics");
+        for (double share : new double[]{32.3, 31.7, 36}) {
             ColumnConstraints column = new ColumnConstraints();
             column.setPercentWidth(share);
             metrics.getColumnConstraints().add(column);
         }
         metrics.addRow(0, members, trainers, breakdown(shell, view));
-        VBox content = new VBox(10, header, primary, metrics, activity(shell));
-        VBox.setVgrow(primary, Priority.ALWAYS);
+        VBox content = new VBox(13, header, primary, metrics, activity(shell));
         content.getStyleClass().add("dashboard-page");
-        scroll.setFitToHeight(true);
+        final var compact = javafx.css.PseudoClass.getPseudoClass("compact");
+        content.pseudoClassStateChanged(compact, true);
+        scroll.heightProperty().addListener((observable, previous, height) ->
+                content.pseudoClassStateChanged(compact, height.doubleValue() < 673));
+        scroll.setFitToHeight(false);
         scroll.setContent(content);
         scroll.getStyleClass().add("dashboard-scroll");
         Ui.keepViewportLive(scroll);
@@ -79,8 +93,14 @@ final class Dashboard {
     private static Button summary(String title, long value, String note, Glyph icon, Runnable action) {
         VBox body = new VBox(4, Ui.row(8, icon.draw(18), Ui.label(title, "metric-label")),
                 Ui.label(Long.toString(value), "metric-value"), Ui.label(note, "summary-note"));
+        Pane illustration = icon.draw(74);
+        illustration.getStyleClass().add("summary-illustration");
+        StackPane graphic = new StackPane(illustration, body);
+        StackPane.setAlignment(illustration, Pos.CENTER_RIGHT);
+        StackPane.setAlignment(body, Pos.CENTER_LEFT);
         Button button = Ui.button("", null, "summary-button", action);
-        button.setGraphic(body);
+        graphic.prefWidthProperty().bind(button.widthProperty().subtract(46));
+        button.setGraphic(graphic);
         button.setAlignment(Pos.CENTER_LEFT);
         button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         button.setAccessibleText(title + ", " + value + ", " + note);
@@ -89,13 +109,15 @@ final class Dashboard {
 
     private static GridPane split(double primary, Node left, Node right) {
         GridPane row = new GridPane();
-        row.setHgap(12);
+        row.setHgap(15);
+        row.setId("dashboard-primary");
         for (double percent : new double[]{primary, 100 - primary}) {
             ColumnConstraints column = new ColumnConstraints();
             column.setPercentWidth(percent);
             row.getColumnConstraints().add(column);
         }
         row.addRow(0, left, right);
+        row.setMaxHeight(Region.USE_PREF_SIZE);
         return row;
     }
 
@@ -110,11 +132,12 @@ final class Dashboard {
                 ? Ui.empty("No collections in six months", "Payments appear here by receipt date.")
                 : DashboardCharts.collectionsChart(months, YearMonth.from(shell.today()));
         StackPane frame = new StackPane(chart);
-        frame.prefHeightProperty().bind(Bindings.max(106, Bindings.min(156, viewport.heightProperty().subtract(600))));
+        frame.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.clamp(viewport.getHeight() - 550, 103, 132), viewport.heightProperty()));
         VBox.setVgrow(frame, Priority.ALWAYS);
-        return Ui.panel("chart-panel", 4,
-                Ui.row(6, Glyph.PAYMENTS.draw(18), Ui.label("All-time revenue", "section-title"), Ui.space(), ledger),
-                revenue, frame, Ui.label("Last six months   ·   " + money(total) + " collected", "chart-caption"));
+        return Ui.panel("chart-panel", 1,
+                Ui.row(10, Glyph.CHART.draw(18), Ui.label("Total revenue", "section-title"), Ui.space(), ledger),
+                Ui.row(16, revenue, Ui.label("Last 6 months", "chart-period")), frame);
     }
 
     private static VBox breakdown(Shell shell, GymOverview view) {
@@ -124,18 +147,16 @@ final class Dashboard {
         ring.setMinSize(76, 76);
         ring.setPrefSize(76, 76);
         ring.setMaxSize(76, 76);
-        Circle track = new Circle(32, Color.TRANSPARENT);
-        track.setStroke(Color.web("#43493c"));
-        track.setStrokeWidth(5);
-        Arc arc = new Arc(0, 0, 32, 32, 90, members == 0 ? 0 : -360.0 * active / members);
-        arc.setType(ArcType.OPEN);
-        arc.setFill(Color.TRANSPARENT);
-        arc.setStroke(Color.web("#adc98b"));
-        arc.setStrokeWidth(5);
-        arc.setStrokeLineCap(javafx.scene.shape.StrokeLineCap.ROUND);
-        Pane dial = new Pane(track, arc);
-        track.setCenterX(38); track.setCenterY(38);
-        arc.setCenterX(38); arc.setCenterY(38);
+        Circle track = new Circle(38, 38, 34, Color.TRANSPARENT);
+        track.setStroke(Color.web("#68716a"));
+        track.setStrokeWidth(8);
+        Pane dial = new Pane(track);
+        if (members > 0) {
+            double activeAngle = 360.0 * view.count(ACTIVE) / members;
+            double expiringAngle = 360.0 * view.count(EXPIRING) / members;
+            dial.getChildren().addAll(segment(90, activeAngle, "#b7e680"),
+                    segment(90 - activeAngle, expiringAngle, "#efcf65"));
+        }
         VBox number = new VBox(0, Ui.label((members == 0 ? 0 : Math.round(100.0 * active / members)) + "%", "dial-number"), Ui.label("current", "dial-label"));
         number.setAlignment(Pos.CENTER);
         ring.getChildren().addAll(dial, number);
@@ -144,23 +165,51 @@ final class Dashboard {
         activeMembers.setAccessibleText(active + " active memberships, including renewals due. Open directory");
 
         VBox rows = new VBox(3);
+        HBox.setHgrow(rows, Priority.ALWAYS);
         for (Membership.Status status : List.of(ACTIVE, EXPIRING)) {
-            Button row = Ui.button(status + "    " + view.count(status), null, "health-link",
-                    () -> shell.showMembers(status.toString()));
+            long count = view.count(status);
+            Button row = Ui.button("", null, "health-link", () -> shell.showMembers(status.toString()));
+            HBox entry = healthEntry(status.toString(), count, members, status == ACTIVE ? "active-dot" : "expiring-dot");
+            entry.prefWidthProperty().bind(row.widthProperty().subtract(23));
+            row.setGraphic(entry);
+            row.setAccessibleText(status + ", " + count);
+            row.setMaxWidth(Double.MAX_VALUE);
             rows.getChildren().add(row);
         }
-        var other = new javafx.scene.control.MenuButton("Other    " + (members - active));
+        MenuButton other = new MenuButton();
+        other.setGraphic(healthEntry("Other", members - active, members, "other-dot"));
+        ((HBox) other.getGraphic()).prefWidthProperty().bind(other.widthProperty().subtract(23));
+        other.setAccessibleText("Other membership statuses");
+        other.setMaxWidth(Double.MAX_VALUE);
         other.getStyleClass().add("health-menu");
         for (Membership.Status status : List.of(EXPIRED, UPCOMING, NONE)) {
             other.getItems().add(action(status + "    " + view.count(status), () -> shell.showMembers(status.toString())));
         }
         rows.getChildren().add(other);
-        return Ui.panel("breakdown-panel", 2, Ui.label("Membership health", "section-title"),
-                Ui.row(12, activeMembers, rows));
+        return Ui.panel("breakdown-panel", 8,
+                Ui.row(9, Glyph.HEALTH.draw(19), Ui.label("Membership health", "section-title")),
+                Ui.row(14, activeMembers, rows));
+    }
+
+    private static Arc segment(double start, double sweep, String color) {
+        Arc arc = new Arc(38, 38, 34, 34, start, -sweep);
+        arc.setType(ArcType.OPEN);
+        arc.setFill(Color.TRANSPARENT);
+        arc.setStroke(Color.web(color));
+        arc.setStrokeWidth(8);
+        return arc;
+    }
+
+    private static HBox healthEntry(String label, long count, long total, String color) {
+        Circle dot = new Circle(5);
+        dot.getStyleClass().add(color);
+        long percent = total == 0 ? 0 : Math.round(100.0 * count / total);
+        return Ui.row(9, dot, Ui.label(label, "health-label"), Ui.space(),
+                Ui.label(count + " (" + percent + "%)", "health-count"));
     }
 
     private static VBox activity(Shell shell) {
-        VBox items = new VBox(2);
+        VBox items = new VBox();
         for (Activity event : shell.data().activity().stream().limit(3).toList()) {
             Glyph icon = switch (event.kind()) {
                 case MEMBER -> Glyph.MEMBERS;
@@ -168,13 +217,13 @@ final class Dashboard {
                 case MEMBERSHIP -> Glyph.PLANS;
                 case PAYMENT -> Glyph.PAYMENTS;
             };
-            StackPane tile = new StackPane(icon.draw(15));
+            StackPane tile = new StackPane(icon.draw(19));
             tile.getStyleClass().addAll("event-icon", event.kind() == Activity.Kind.PAYMENT ? "event-accent" : "event-neutral");
             Label detail = Ui.label(event.detail(), "muted");
             detail.setTooltip(new Tooltip(event.detail()));
             VBox words = new VBox(2, Ui.label(event.title(), "item-title"), detail);
             words.setMinWidth(0);
-            HBox row = Ui.row(10, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
+            HBox row = Ui.row(18, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
             Button open = Ui.button("", null, "feed-action", () -> {
                 switch (event.kind()) {
                     case MEMBER -> shell.navigate(Shell.Section.MEMBERS);
@@ -183,7 +232,7 @@ final class Dashboard {
                     case PAYMENT -> shell.navigate(Shell.Section.PAYMENTS);
                 }
             });
-            row.prefWidthProperty().bind(open.widthProperty().subtract(12));
+            row.prefWidthProperty().bind(open.widthProperty().subtract(54));
             open.setGraphic(row);
             open.setMaxWidth(Double.MAX_VALUE);
             open.setAccessibleText(event.title() + ". " + event.detail());
@@ -192,13 +241,17 @@ final class Dashboard {
         if (items.getChildren().isEmpty()) {
             items.getChildren().add(Ui.wrapped("Registrations, allocations and payments will appear here.", "empty-line"));
         }
-        return Ui.panel("feed-panel", 8, Ui.row(8, Glyph.ACTIVITY.draw(18), Ui.label("Recent activity", "section-title")), items);
+        HBox heading = Ui.row(12, Glyph.ACTIVITY.draw(20), Ui.label("Recent activity", "section-title"));
+        heading.getStyleClass().add("activity-heading");
+        VBox panel = Ui.panel("activity-panel", 0, heading, items);
+        panel.setId("dashboard-activity");
+        return panel;
     }
 
     private static VBox expiring(Shell shell, GymOverview view) {
         Label title = Ui.label("Renewal queue", "section-title");
         List<Membership> memberships = view.expiring();
-        VBox items = new VBox(2);
+        VBox items = new VBox();
         for (Membership membership : memberships.stream().limit(4).toList()) {
             String name = view.memberName(membership);
             long days = ChronoUnit.DAYS.between(shell.today(), membership.end());
@@ -211,6 +264,7 @@ final class Dashboard {
                             + (unpaid ? " · Unpaid" : ""), "muted"));
             words.setMinWidth(0);
             Label remaining = Ui.label(time, "renewal-days");
+            if (days == 0) remaining.getStyleClass().add("renewal-today");
             remaining.setTooltip(new Tooltip("Expires " + Formats.date(membership.end())));
 
             HBox actions = Ui.row(5);
@@ -235,7 +289,7 @@ final class Dashboard {
             String initials = parts[0].isEmpty() ? "•" : parts[0].substring(0, 1);
             if (parts.length > 1) initials += parts[parts.length - 1].substring(0, 1);
             Label avatar = Ui.label(initials, "queue-avatar");
-            avatar.visibleProperty().bind(row.widthProperty().greaterThan(320));
+            avatar.visibleProperty().bind(row.widthProperty().greaterThan(300));
             avatar.managedProperty().bind(avatar.visibleProperty());
             row.getChildren().add(0, avatar);
             row.getStyleClass().add("dashboard-list-row");
@@ -248,10 +302,13 @@ final class Dashboard {
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
         long unpaid = shell.data().memberships().stream().filter(term -> view.payment(term.id()) == null).count();
-        Button outstanding = Ui.button("Unpaid subscriptions (" + unpaid + ")", Glyph.ARROW, "text-button",
+        Button outstanding = Ui.button("Unpaid (" + unpaid + ")", null, "text-button",
                 () -> shell.showMemberships("Unpaid"));
         outstanding.setId("view-unpaid");
-        return Ui.panel("feed-panel", 5, Ui.row(8, Glyph.PLANS.draw(18), title, Ui.space(), viewAll), items, outstanding);
+        outstanding.setAccessibleText("View " + unpaid + " unpaid subscriptions");
+        HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
+        queueHeading.getStyleClass().add("renewal-heading");
+        return Ui.panel("renewal-panel", 3, queueHeading, items);
     }
 
     private static String stamp(Shell shell, java.time.LocalDate date) {

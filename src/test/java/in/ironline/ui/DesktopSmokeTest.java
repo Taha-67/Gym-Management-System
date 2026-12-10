@@ -191,7 +191,7 @@ class DesktopSmokeTest {
         clickAction("Details");
         captureOpenDetail(evidence, "subscription-details.png");
         press("#rail-toggle");
-        await(() -> root(".sidebar", Pane.class).getWidth() > 202);
+        await(() -> root(".sidebar", Pane.class).getWidth() >= 193);
         fx(() -> {
             Node actions = root(".record-actions", Node.class);
             assertTrue(actions.localToScene(actions.getBoundsInLocal()).getMaxX() <= stage.getScene().getWidth() - 16,
@@ -233,6 +233,13 @@ class DesktopSmokeTest {
     private void verifyNavigationHistory() throws Exception {
         resize(1280, 800);
         fx(() -> {
+            var primary = root("#dashboard-primary", Pane.class).getBoundsInParent();
+            var metrics = root("#dashboard-metrics", Pane.class).getBoundsInParent();
+            var activity = root("#dashboard-activity", Pane.class).getBoundsInParent();
+            assertEquals(13, metrics.getMinY() - primary.getMaxY(), 1);
+            assertEquals(13, activity.getMinY() - metrics.getMaxY(), 1);
+            assertEquals(primary.getMinX(), activity.getMinX(), 1);
+            assertEquals(primary.getWidth(), activity.getWidth(), 1);
             for (Node node : stage.getScene().getRoot().lookupAll(".dashboard-list-row .button")) {
                 Button button = (Button) node;
                 if (!button.getText().isEmpty()) assertTrue(button.getWidth() >= button.prefWidth(-1) - 1,
@@ -276,10 +283,14 @@ class DesktopSmokeTest {
     }
 
     private void verifyOverviewInteractions(Path evidence) throws Exception {
+        // Returning to Overview mounts a new scroll pane. Wait for its first styled layout.
+        await(() -> root(".dashboard-page", Pane.class).getBoundsInLocal().getHeight() > 0
+                && root(".dashboard-scroll", ScrollPane.class).getViewportBounds().getHeight() > 0
+                && !root(".dashboard-scroll", ScrollPane.class).isNeedsLayout());
         fx(() -> {
             Label heading = root(".page-title", Label.class);
             assertEquals("Inter SemiBold", heading.getFont().getName());
-            assertEquals("Inter Medium", root(".metric-label", Label.class).getFont().getName());
+            assertEquals("Inter SemiBold", root(".metric-label", Label.class).getFont().getName());
             assertEquals("Inter Regular", root(".page-subtitle", Label.class).getFont().getName());
             for (Node parent = heading; parent != null; parent = parent.getParent()) {
                 assertFalse(parent.isCache(), "Dashboard text should render at the active output scale");
@@ -342,7 +353,7 @@ class DesktopSmokeTest {
         for (String section : java.util.List.of("members", "trainers", "memberships", "payments", "dashboard")) {
             press("#nav-" + section);
         }
-        await(() -> Math.abs(root(".sidebar", Pane.class).getWidth() - 204) < 1
+        await(() -> Math.abs(root(".sidebar", Pane.class).getWidth() - 194) < 1
                 && root("#revenue-chart", Pane.class) != null);
     }
 

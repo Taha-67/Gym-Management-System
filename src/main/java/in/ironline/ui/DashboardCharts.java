@@ -22,8 +22,8 @@ final class DashboardCharts {
 
     static Pane collectionsChart(Map<YearMonth, BigDecimal> months, YearMonth current) {
         double peak = months.values().stream().mapToDouble(BigDecimal::doubleValue).max().orElse(1);
-        double step = niceTick(peak);
-        double ceiling = Math.max(step, Math.ceil(peak / step) * step);
+        double ceiling = chartCeiling(peak);
+        int intervals = 5;
         List<Column> columns = new ArrayList<>();
         List<Label> ticks = new ArrayList<>();
         List<Line> rules = new ArrayList<>();
@@ -33,8 +33,8 @@ final class DashboardCharts {
         Pane chart = new Pane() {
             @Override protected void layoutChildren() {
                 double bottom = snapPositionY(getHeight() - 22);
-                double height = Math.max(1, bottom - 24);
-                double gutter = 37;
+                double height = Math.max(1, bottom - 13);
+                double gutter = 31;
                 double slot = (getWidth() - gutter) / columns.size();
                 Column inspected = columns.stream().filter(c -> c.inspect.isHover()).findFirst()
                         .orElseGet(() -> columns.stream().filter(c -> c.inspect.isFocused()).findFirst().orElse(null));
@@ -53,7 +53,7 @@ final class DashboardCharts {
                 for (int i = 0; i < columns.size(); i++) {
                     Column col = columns.get(i);
                     double center = gutter + slot * (i + 0.5);
-                    double width = snapSizeX(Math.min(60, slot * 0.60));
+                    double width = snapSizeX(Math.min(46, slot * 0.55));
                     double barHeight = snapSizeY(height * col.value.doubleValue() / ceiling);
                     col.ink.setX(snapPositionX(center - width / 2));
                     col.ink.setY(bottom - barHeight);
@@ -83,11 +83,11 @@ final class DashboardCharts {
         };
         chart.setMinSize(0, 106);
         chart.setId("revenue-chart");
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i <= intervals; i++) {
             Line line = new Line();
             line.getStyleClass().add("chart-rule");
             rules.add(line);
-            Label tick = Ui.label(compactRupees(ceiling * i / 3), "chart-axis-label");
+            Label tick = Ui.label(compactRupees(ceiling * i / intervals), "chart-axis-label");
             ticks.add(tick);
             chart.getChildren().addAll(line, tick);
         }
@@ -147,15 +147,9 @@ final class DashboardCharts {
         return bar;
     }
 
-    private static double niceTick(double maxVal) {
-        double safe = Math.max(1, maxVal);
-        double base = Math.pow(10, Math.floor(Math.log10(safe / 3.0)));
-        double tick = base;
-        for (double factor : new double[]{1, 2, 2.5, 5, 10}) {
-            tick = factor * base;
-            if (tick >= safe / 3.0) break;
-        }
-        return tick;
+    private static double chartCeiling(double peak) {
+        double base = Math.pow(10, Math.floor(Math.log10(Math.max(1, peak))));
+        return Math.ceil(peak / base) * base;
     }
 
     private static String compactRupees(double number) {

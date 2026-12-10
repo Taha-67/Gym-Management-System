@@ -52,7 +52,7 @@ final class Shell {
         }
     }
 
-    private static final double RAIL_EXPANDED = 204;
+    private static final double RAIL_EXPANDED = 194;
     private static final double RAIL_COLLAPSED = 66;
 
     private final GymApp app;
@@ -63,6 +63,9 @@ final class Shell {
     private record Visit(Section section, boolean plans, String query, String filter, java.util.UUID selected, List<Sort> sort, double scroll) {}
     private final java.util.Deque<Visit> back = new java.util.ArrayDeque<>();
     private final java.util.Deque<Visit> forward = new java.util.ArrayDeque<>();
+    private final Button railToggle = new Button();
+    private final Button workspaceShortcut = new Button();
+    private final Button demoReset = new Button();
     private final Button previous = new Button("←");
     private final Button nextPage = new Button("→");
     private final ToggleButton plansLink = new ToggleButton("Plans", Glyph.PLANS.draw(18));
@@ -151,11 +154,10 @@ final class Shell {
 
     private HBox topBar() {
         Label word = Ui.label("GymStack", "brand-word");
-        HBox brand = Ui.row(9, Glyph.mark(28), word);
+        HBox brand = Ui.row(9, Glyph.mark(29), word);
         brand.getStyleClass().add("brand");
         brand.setMinWidth(Region.USE_PREF_SIZE);
 
-        Button railToggle = new Button();
         railToggle.setId("rail-toggle");
         railToggle.setGraphic(Glyph.SIDEBAR.draw(16));
         railToggle.getStyleClass().add("icon-pill-button");
@@ -164,7 +166,7 @@ final class Shell {
         railToggle.setOnAction(e -> toggleRail());
 
         globalSearch.setId("global-search");
-        globalSearch.setPromptText("Find a record…    Ctrl+K");
+        globalSearch.setPromptText("Find a member, trainer, plan or payment…");
         globalSearch.setAccessibleText("Global quick search");
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
         globalSearch.setMinWidth(140);
@@ -184,17 +186,27 @@ final class Shell {
             }
         });
 
-        StackPane searchBox = new StackPane(globalSearch, Glyph.SEARCH.draw(16));
-        StackPane.setAlignment(searchBox.getChildren().get(1), Pos.CENTER_LEFT);
-        StackPane.setMargin(searchBox.getChildren().get(1), new Insets(0, 0, 0, 13));
-        HBox.setHgrow(searchBox, Priority.SOMETIMES);
+        Pane searchIcon = Glyph.SEARCH.draw(16);
+        Label shortcut = Ui.label("Ctrl + K", "search-shortcut");
+        shortcut.setMouseTransparent(true);
+        StackPane searchBox = new StackPane(globalSearch, searchIcon, shortcut);
+        StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT);
+        StackPane.setMargin(searchIcon, new Insets(0, 0, 0, 13));
+        StackPane.setAlignment(shortcut, Pos.CENTER_RIGHT);
+        StackPane.setMargin(shortcut, new Insets(0, 8, 0, 0));
+        shortcut.visibleProperty().bind(searchBox.widthProperty().greaterThan(340));
+        HBox.setHgrow(searchBox, Priority.ALWAYS);
 
         alertsButton = new Button();
         alertsButton.setId("alerts-button");
         alertsButton.getStyleClass().add("alerts-pill-button");
         alertsButton.setMinWidth(Region.USE_PREF_SIZE);
         alertsCount.setMouseTransparent(true);
-        HBox alertContent = Ui.row(6, Glyph.BELL.draw(20), alertsCount);
+        StackPane alertContent = new StackPane(Glyph.BELL.draw(21), alertsCount);
+        alertContent.setPrefSize(36, 22);
+        StackPane.setAlignment(alertsCount, Pos.TOP_RIGHT);
+        alertsCount.setTranslateX(8);
+        alertsCount.setTranslateY(-8);
         alertsButton.setGraphic(alertContent);
         alertsButton.setTooltip(new Tooltip("Upcoming renewals & alerts"));
         alertsButton.setAccessibleText("Upcoming renewals and alerts");
@@ -211,13 +223,16 @@ final class Shell {
         export.setMinWidth(Region.USE_PREF_SIZE);
         export.setTooltip(new Tooltip("Export workspace records to text"));
 
-        HBox identity = Ui.row(8, brand, Ui.space(), railToggle);
-        identity.setPrefWidth(RAIL_EXPANDED - 20);
+        HBox identity = Ui.row(8, brand);
+        identity.setPrefWidth(RAIL_EXPANDED - 33);
         identity.setMinWidth(Region.USE_PREF_SIZE);
         searchBox.setMaxWidth(540);
         historyButton(previous, "back", "Back (Alt+Left)", () -> travel(back, forward));
         historyButton(nextPage, "forward", "Forward (Alt+Right)", () -> travel(forward, back));
-        HBox bar = Ui.row(10, identity, previous, nextPage, searchBox, Ui.space(), alertsButton, workspaceMenu, export);
+        HBox history = Ui.row(8, previous, nextPage);
+        Region actionGap = new Region();
+        actionGap.setPrefWidth(14);
+        HBox bar = Ui.row(22, identity, history, searchBox, actionGap, alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
         shellRoot.widthProperty().addListener((obs, o, width) -> {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
@@ -261,13 +276,32 @@ final class Shell {
         plansLink.setTooltip(new Tooltip("Plans"));
         plansLink.setOnAction(e -> openPlans());
         navItemsBox.getChildren().add(plansLink);
-        sidebarDock = new VBox(navItemsBox);
+        plansLink.setGraphic(Glyph.LAYERS.draw(18));
+        railShortcut(workspaceShortcut, Glyph.BOX, () -> workspaceMenu.show());
+        workspaceShortcut.getStyleClass().add("workspace-shortcut");
+        railShortcut(demoReset, Glyph.RENEW, () -> workspaceMenu.getItems().getLast().fire());
+        railToggle.setText("Toggle sidebar");
+        railToggle.getStyleClass().remove("icon-pill-button");
+        railShortcut(railToggle, Glyph.SIDEBAR, this::toggleRail);
+        VBox tools = new VBox(4, workspaceShortcut, demoReset, railToggle);
+        tools.getStyleClass().add("sidebar-tools");
+        sidebarDock = new VBox(navItemsBox, Ui.space(), tools);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(Region.USE_PREF_SIZE);
         sidebarDock.setMaxWidth(Region.USE_PREF_SIZE);
         BorderPane.setMargin(sidebarDock, new Insets(0, 0, 0, 0));
         return sidebarDock;
+    }
+
+    private void railShortcut(Button button, Glyph icon, Runnable action) {
+        button.setGraphic(icon.draw(18));
+        button.getStyleClass().add("rail-shortcut");
+        button.setAlignment(Pos.CENTER_LEFT);
+        button.setMinWidth(0);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setTextOverrun(OverrunStyle.CLIP);
+        button.setOnAction(e -> action.run());
     }
 
     private HBox statusBar() {
@@ -464,6 +498,10 @@ final class Shell {
 
     private void updateWorkspaceControl() {
         boolean isDemo = app.demo();
+        workspaceShortcut.setText(isDemo ? "Demo Workspace" : "Live Workspace");
+        demoReset.setText("Reset Demo");
+        demoReset.setVisible(isDemo);
+        demoReset.setManaged(isDemo);
         workspaceMenu.setText("Workspace");
         workspaceBadge.setText(isDemo ? "DEMO" : "LIVE");
         workspaceBadge.getStyleClass().removeAll("badge-demo", "badge-live");
