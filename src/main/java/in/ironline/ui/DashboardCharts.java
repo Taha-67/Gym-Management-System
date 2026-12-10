@@ -32,8 +32,8 @@ final class DashboardCharts {
         callout.setVisible(false);
         Pane chart = new Pane() {
             @Override protected void layoutChildren() {
-                double bottom = snapPositionY(getHeight() - 22);
-                double height = Math.max(1, bottom - 13);
+                double bottom = snapPositionY(getHeight() - 18);
+                double height = Math.max(1, bottom - 7);
                 double gutter = 31;
                 double slot = (getWidth() - gutter) / columns.size();
                 Column inspected = columns.stream().filter(c -> c.inspect.isHover()).findFirst()
@@ -53,7 +53,7 @@ final class DashboardCharts {
                 for (int i = 0; i < columns.size(); i++) {
                     Column col = columns.get(i);
                     double center = gutter + slot * (i + 0.5);
-                    double width = snapSizeX(Math.min(46, slot * 0.55));
+                    double width = snapSizeX(Math.min(47, slot * 0.58));
                     double barHeight = snapSizeY(height * col.value.doubleValue() / ceiling);
                     col.ink.setX(snapPositionX(center - width / 2));
                     col.ink.setY(bottom - barHeight);
@@ -99,8 +99,8 @@ final class DashboardCharts {
             track.getStyleClass().add("collection-track");
             track.setArcWidth(8);
             track.setArcHeight(8);
-            ink.setArcWidth(8);
-            ink.setArcHeight(8);
+            ink.setArcWidth(10);
+            ink.setArcHeight(10);
             ink.getStyleClass().addAll("collection-bar", latest ? "current-bar" : "previous-bar");
             String caption = month.format(DateTimeFormatter.ofPattern("MMM", Formats.INDIA));
             String fullAmount = Formats.money(amount);

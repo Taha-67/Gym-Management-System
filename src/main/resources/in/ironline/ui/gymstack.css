@@ -1,4 +1,7 @@
 .root, .gymstack-dialog, .popover-card {
+    -glass-face: linear-gradient(to bottom right, rgba(31,42,38,.94),rgba(20,27,28,.98) 65%);
+    -glass-reflection: linear-gradient(to bottom,rgba(178,198,173,.065),transparent 43%);
+    -glass-edge: rgba(187,207,180,.31) rgba(174,189,179,.15) rgba(174,189,179,.11) rgba(174,189,179,.22);
     -ink: #F4F3EF;
     -ink-soft: #CDD0CF;
     -muted: #A2A7A7;
@@ -888,8 +891,9 @@
     -fx-background-position: 88% -31px;
 }
 .app-shell:overview .shell-frame {
-    -fx-background-color: linear-gradient(to right,#0b1011 15%,rgba(7,11,12,.40) 34%,transparent 50%,transparent 84%,#0b1011 100%),
-                          linear-gradient(to bottom,transparent 18%,rgba(8,12,13,.59) 29%,#0b1011 44%);
+    -fx-background-color: radial-gradient(center 77% 13%, radius 27%,rgba(221,164,108,.12),transparent),
+                          linear-gradient(to right,#0b1011 15%,rgba(7,11,12,.40) 34%,transparent 50%,transparent 84%,#0b1011 100%),
+                          linear-gradient(to bottom,transparent 18%,rgba(8,12,13,.54) 29%,#0b1011 44%);
 }
 .app-shell .top-bar { -fx-padding: 8 20 8 24; -fx-min-height: 58; -fx-pref-height: 58; -fx-max-height: 58; -fx-background-color: #0c1112; }
 .app-shell .brand-word { -fx-font-size: 21; }
@@ -923,18 +927,18 @@
 .dashboard-page .workspace-menu { -fx-min-height: 24; -fx-padding: 0 6; -fx-font-size: 11; }
 .dashboard-page .overview-date { -fx-font-size: 13; }
 .dashboard-page .panel, .dashboard-page .summary-button {
-    -fx-background-color: linear-gradient(to bottom right,rgba(40,52,46,.93),rgba(20,28,28,.96) 48%,rgba(19,27,27,.98));
-    -fx-border-color: rgba(190,207,181,.29) rgba(183,195,180,.14) rgba(183,195,180,.13) rgba(183,195,180,.20);
+    -fx-background-color: -glass-face, -glass-reflection;
+    -fx-border-color: -glass-edge;
     -fx-border-width: 1; -fx-border-radius: 15; -fx-background-radius: 15;
 }
 .dashboard-page .chart-panel { -fx-padding: 9 18 6 24; }
 .dashboard-page .chart-panel .text-button { -fx-min-height: 25; -fx-background-color: #171e1e; -fx-border-color: #454f48; -fx-border-radius: 9; -fx-background-radius: 9; -fx-padding: 3 10; }
 .dashboard-page .chart-period { -fx-font-size: 13; -fx-text-fill: #c7d1c8; }
-.dashboard-page .headline-amount, .dashboard-page .summary-button .metric-value { -fx-font-size: 35; }
+.dashboard-page .headline-amount, .dashboard-page .summary-button .metric-value { -fx-font-size: 37; -fx-min-height: 44; -fx-pref-height: 44; -fx-max-height: 44; }
 .dashboard-page .section-title, .dashboard-page .metric-label { -fx-font-family: "Inter SemiBold"; -fx-font-size: 16; }
 .dashboard-page .summary-button { -fx-padding: 9 22; }
 .dashboard-page .summary-illustration { -fx-opacity: .22; }
-.dashboard-page .summary-note, .dashboard-page .health-label, .dashboard-page .health-count { -fx-font-size: 13; -fx-text-fill: #e8ede7; }
+.dashboard-page .summary-note, .dashboard-page .health-label, .dashboard-page .health-count { -fx-font-size: 13; -fx-text-fill: #eef0ec; }
 .dashboard-page .breakdown-panel { -fx-padding: 10 22; -fx-min-height: 125; }
 .active-dot { -fx-fill: #b7e680; }
 .expiring-dot { -fx-fill: #efcf65; }
@@ -944,7 +948,7 @@
 .dashboard-page .chart-amount { -fx-font-family: "Inter SemiBold"; -fx-text-fill: #f2f4ed; }
 .dashboard-page .renewal-panel { -fx-padding: 9 17 5 21; }
 .dashboard-page .renewal-panel .dashboard-list-row { -fx-padding: 2 0; -fx-min-height: 39; }
-.dashboard-page .renewal-panel .item-title { -fx-font-size: 13; }
+.dashboard-page .renewal-panel .item-title { -fx-font-family: "Inter SemiBold"; -fx-font-size: 13; }
 .dashboard-page .queue-avatar { -fx-min-width: 32; -fx-min-height: 32; -fx-background-color: #374737; -fx-text-fill: #f1f5ec; }
 .dashboard-page .renewal-days { -fx-font-size: 12; -fx-text-fill: #e2e7de; }
 .dashboard-page .renewal-today { -fx-text-fill: #ebce74; }
@@ -971,3 +975,13 @@
 .dashboard-page .activity-panel .feed-action:hover { -fx-background-color: rgba(182,200,177,.07); }
 
 .dashboard-page:compact { -fx-spacing: 12; -fx-padding: 0 20 4 21; }
+
+/* Fixed number line boxes preserve the approved dashboard grid as glyph sizes change. */
+.dashboard-page .chart-axis-label, .dashboard-page .chart-axis-current { -fx-font-size: 12; -fx-text-fill: #e0e7df; }
+.dashboard-page .chart-axis-current { -fx-text-fill: #c4dfa1; }
+.dashboard-page .chart-amount { -fx-font-size: 13; }
+.dashboard-page .health-link { -fx-pref-height: 21; }
+.dashboard-page .health-menu { -fx-min-height: 21; -fx-pref-height: 21; }
+.dashboard-page .health-count { -fx-font-family: "Inter SemiBold"; }
+.dashboard-page .dashboard-list-row .muted, .dashboard-page .activity-panel .muted { -fx-text-fill: #d5ded6; }
+.dashboard-page .chart-period, .dashboard-page .activity-panel .time-label { -fx-text-fill: #ccd8d0; }

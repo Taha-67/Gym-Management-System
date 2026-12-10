@@ -164,7 +164,7 @@ final class Dashboard {
         activeMembers.setGraphic(ring);
         activeMembers.setAccessibleText(active + " active memberships, including renewals due. Open directory");
 
-        VBox rows = new VBox(3);
+        VBox rows = new VBox(4);
         HBox.setHgrow(rows, Priority.ALWAYS);
         for (Membership.Status status : List.of(ACTIVE, EXPIRING)) {
             long count = view.count(status);
@@ -188,7 +188,7 @@ final class Dashboard {
         rows.getChildren().add(other);
         return Ui.panel("breakdown-panel", 8,
                 Ui.row(9, Glyph.HEALTH.draw(19), Ui.label("Membership health", "section-title")),
-                Ui.row(14, activeMembers, rows));
+                Ui.row(16, activeMembers, rows));
     }
 
     private static Arc segment(double start, double sweep, String color) {
