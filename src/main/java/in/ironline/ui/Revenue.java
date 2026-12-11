@@ -60,7 +60,7 @@ final class Revenue {
         expand.setTooltip(new javafx.scene.control.Tooltip("Expand revenue analysis"));
         StackPane plot = new StackPane();
         plot.prefHeightProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
-                () -> Math.clamp(viewport.getHeight() - 559, 106, 131), viewport.heightProperty()));
+                () -> Math.clamp(viewport.getHeight() - 559, 106, 159), viewport.heightProperty()));
         VBox.setVgrow(plot, Priority.ALWAYS);
         Consumer<Period> update = value -> {
             shell.revenuePeriod(value);

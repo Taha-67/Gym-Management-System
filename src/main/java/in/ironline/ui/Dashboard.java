@@ -17,10 +17,13 @@ import javafx.scene.shape.Circle;
 import javafx.scene.paint.Color;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextBoundsType;
 
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Locale;
 
 import static in.ironline.model.Membership.Status.*;
 
@@ -40,7 +43,7 @@ final class Dashboard {
         HBox dateLine = Ui.row(8, Glyph.PLANS.draw(16), Ui.label(date, "overview-date"));
         VBox headerActions = new VBox(5, dateLine, actions);
         headerActions.setAlignment(Pos.CENTER_RIGHT);
-        HBox header = RecordPages.header("Gym overview", "", headerActions);
+        HBox header = RecordPages.header("Gym overview", "Your gym at a glance.", headerActions);
         header.setFillHeight(false);
         header.setAlignment(Pos.CENTER_LEFT);
         header.setId("dashboard-heading");
@@ -131,15 +134,21 @@ final class Dashboard {
         ring.setPrefSize(76, 76);
         ring.setMaxSize(76, 76);
         Circle track = new Circle(38, 38, 34, Color.TRANSPARENT);
+        track.getStyleClass().add("dial-track");
         track.setStroke(Color.web("#68716a"));
         track.setStrokeWidth(8);
         Pane dial = new Pane(track);
-        VBox number = new VBox(0, Ui.label((members == 0 ? 0 : Math.round(100.0 * active / members)) + "%", "dial-number"), Ui.label("Active +\nexpiring", "dial-label"));
-        number.setAlignment(Pos.CENTER);
+        long share = percent(active, members);
+        Text number = new Text(share + "%");
+        number.getStyleClass().add("dial-number");
+        number.setBoundsType(TextBoundsType.VISUAL);
         ring.getChildren().addAll(dial, number);
         Button activeMembers = Ui.button("", null, "dial-button", () -> shell.showMembers("Active + expiring"));
         activeMembers.setGraphic(ring);
-        activeMembers.setAccessibleText(active + " active memberships, including renewals due. Open directory");
+        activeMembers.setId("health-share");
+        String shareDescription = share + "% of members are active or due to renew (" + active + " of " + members + ").";
+        activeMembers.setTooltip(new Tooltip(shareDescription));
+        activeMembers.setAccessibleText(shareDescription + " Open member directory.");
 
         VBox rows = new VBox(1);
         rows.getStyleClass().add("health-legend");
@@ -147,6 +156,7 @@ final class Dashboard {
         HBox.setHgrow(rows, Priority.ALWAYS);
         List<Membership.Status> statuses = List.of(ACTIVE, EXPIRING, EXPIRED, UPCOMING, NONE);
         List<String> colors = List.of("#b7e680", "#efcf65", "#d58e83", "#91b7cb", "#83918a");
+        int countDigits = Math.max(2, Long.toString(members).length());
         double begin = 90;
         for (int i = 0; i < statuses.size(); i++) {
             Membership.Status status = statuses.get(i);
@@ -155,10 +165,11 @@ final class Dashboard {
             if (sweep > 0) dial.getChildren().add(segment(begin, sweep, colors.get(i)));
             begin -= sweep;
             Button row = Ui.button("", null, "health-link", () -> shell.showMembers(status.toString()));
-            HBox entry = healthEntry(status.toString(), count, members, colors.get(i));
+            long percentage = percent(count, members);
+            HBox entry = healthEntry(status.toString(), count, countDigits, percentage, colors.get(i));
             fitGraphic(row, entry);
             row.setGraphic(entry);
-            row.setAccessibleText(status + ", " + count);
+            row.setAccessibleText(status + ", " + count + " members, " + percentage + "%");
             row.setMaxWidth(Double.MAX_VALUE);
             rows.getChildren().add(row);
         }
@@ -177,15 +188,23 @@ final class Dashboard {
         return arc;
     }
 
-    private static HBox healthEntry(String label, long count, long total, String color) {
-        Circle dot = new Circle(5);
+    private static long percent(long count, long total) {
+        return total == 0 ? 0 : Math.round(100.0 * count / total);
+    }
+
+    private static HBox healthEntry(String label, long count, int countDigits, long percentage, String color) {
+        Circle dot = new Circle(4);
         dot.setFill(Color.web(color));
-        long percent = total == 0 ? 0 : Math.round(100.0 * count / total);
-        Label value = Ui.label(count + " (" + percent + "%)", "health-count");
+        String valueText = String.format(Locale.ROOT, "%02d", count);
+        Label value = Ui.label(" ".repeat(countDigits - valueText.length()) + valueText, "health-count");
+        Label share = Ui.label(String.format(Locale.ROOT, "%4s", percentage + "%"), "health-percent");
         value.setMinWidth(Region.USE_PREF_SIZE);
+        share.setMinWidth(Region.USE_PREF_SIZE);
         Label title = Ui.label(label, "health-label");
         title.setMinWidth(0);
-        return Ui.row(8, dot, title, Ui.space(), value);
+        HBox.setHgrow(title, Priority.ALWAYS);
+        title.setMaxWidth(Double.MAX_VALUE);
+        return Ui.row(8, dot, title, value, share);
     }
 
     private static VBox activity(Shell shell) {
@@ -199,19 +218,20 @@ final class Dashboard {
             };
             StackPane tile = new StackPane(icon.draw(19));
             tile.getStyleClass().addAll("event-icon", event.kind() == Activity.Kind.PAYMENT ? "event-accent" : "event-neutral");
-            Label detail = Ui.label(event.detail(), "muted");
-            detail.setTooltip(new Tooltip(event.detail()));
-            VBox words = new VBox(1, Ui.label(event.title(), "item-title"), detail);
-            words.setMinWidth(0);
-            HBox.setHgrow(words, Priority.ALWAYS);
+            String description = event.detail().isBlank() ? event.title() : event.title() + " — " + event.detail();
+            Label descriptionLine = Ui.label(description, "activity-description");
+            descriptionLine.setMinWidth(0);
+            descriptionLine.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(descriptionLine, Priority.ALWAYS);
             Label eventDate = Ui.label(stamp(shell, event.date()), "time-label");
             eventDate.setMinWidth(Region.USE_PREF_SIZE);
-            HBox row = Ui.row(13, tile, words, eventDate);
+            HBox row = Ui.row(12, tile, descriptionLine, eventDate);
             Button open = Ui.button("", null, "feed-action", () -> shell.forms().openActivity(event));
             fitGraphic(open, row);
             open.setGraphic(row);
             open.setMaxWidth(Double.MAX_VALUE);
-            open.setAccessibleText(event.title() + ". " + event.detail());
+            open.setAccessibleText(description + ", " + eventDate.getText());
+            open.setTooltip(new Tooltip(description));
             open.setId("activity-entry-" + items.getChildren().size());
             items.getChildren().add(open);
         }
@@ -270,6 +290,7 @@ final class Dashboard {
             avatar.managedProperty().bind(avatar.visibleProperty());
             row.getChildren().add(0, avatar);
             row.getStyleClass().add("dashboard-list-row");
+            VBox.setVgrow(row, Priority.ALWAYS);
             items.getChildren().add(row);
         }
         if (items.getChildren().isEmpty()) {
@@ -285,6 +306,7 @@ final class Dashboard {
         outstanding.setAccessibleText("View " + unpaid + " unpaid subscriptions");
         HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
         queueHeading.getStyleClass().add("renewal-heading");
+        VBox.setVgrow(items, Priority.ALWAYS);
         return Ui.panel("renewal-panel", 3, queueHeading, items);
     }
 

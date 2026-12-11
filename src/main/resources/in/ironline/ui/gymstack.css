@@ -821,14 +821,15 @@
     -fx-background-color: #090b0b;
 }
 .app-shell:overview, .app-shell:directory {
-    -fx-background-image: url("architecture.jpg");
+    -fx-background-color: #070a0a;
+    -fx-background-image: url("gym-interior.jpg");
     -fx-background-repeat: no-repeat;
-    -fx-background-position: 88% -38px;
-    -fx-background-size: 78% auto;
+    -fx-background-position: right 0 top 2px;
+    -fx-background-size: 83% auto;
 }
-.app-shell:overview .shell-frame, .app-shell:directory .shell-frame {
-    -fx-background-color: linear-gradient(to right, #0b1011 14%, rgba(10,15,17,.80) 29%, rgba(10,15,17,.38) 70%, #0b1011 100%),
-                          linear-gradient(to bottom, rgba(8,12,13,.22), rgba(8,12,13,.56) 18%, #0b1011 45%);
+.app-shell:directory .shell-frame {
+    -fx-background-color: linear-gradient(to right,#0b1011 16%,rgba(10,15,17,.82) 32%,rgba(10,15,17,.51) 66%,#0b1011),
+                          linear-gradient(to bottom,rgba(8,12,13,.26),rgba(8,12,13,.62) 17%,#0b1011 43%);
 }
 .app-shell .top-bar { -fx-padding: 9 18; -fx-background-color: rgba(9,12,13,.96); -fx-border-color: transparent transparent -edge transparent; }
 .app-shell .sidebar { -fx-padding: 18 12; -fx-background-color: rgba(13,18,19,.97); -fx-border-color: transparent -edge transparent transparent; }
@@ -864,7 +865,7 @@
 .dashboard-page .text-button { -fx-min-height: 24; -fx-padding: 1 5; }
 .dashboard-page .button.dial-button, .dashboard-page .button.health-link { -fx-background-color: transparent; -fx-padding: 0 3; -fx-min-height: 16; -fx-border-color: transparent; }
 .dashboard-page .button.health-link:focused, .dashboard-page .button.dial-button:focused { -fx-border-color: -accent; }
-.dial-number { -fx-font-family: "Inter SemiBold"; -fx-font-size: 20; }
+.dial-number { -fx-font-family: "Inter SemiBold"; -fx-font-size: 20; -fx-fill: -ink; }
 .dial-label { -fx-font-size: 11; }
 .app-shell .status-bar { -fx-background-color: #0d1111; }
 
@@ -885,14 +886,9 @@
 .dashboard-page .health-menu:focused { -fx-border-color: -accent; }
 
 /* Dashboard geometry is in logical pixels. At 125% the 13–15 px gutters render as 16–19 px. */
-.app-shell:overview {
-    -fx-background-image: url("architecture.jpg");
-    -fx-background-size: 78% auto;
-    -fx-background-position: 88% -22px;
-}
 .app-shell:overview .shell-frame {
-    -fx-background-color: linear-gradient(to right,#0b1011 15%,rgba(7,11,12,.54) 34%,rgba(7,11,12,.24) 51%,transparent 78%,#0b1011 100%),
-                          linear-gradient(to bottom,transparent 18%,rgba(8,12,13,.65) 34%,#0b1011 47%);
+    -fx-background-color: linear-gradient(to right,#070a0a 16%,rgba(7,10,10,.80) 27%,rgba(7,10,10,.48) 44%,transparent 67%,rgba(7,10,10,.58)),
+                          linear-gradient(to bottom,rgba(7,10,10,.04),rgba(7,10,10,.23) 16%,rgba(7,10,10,.79) 43%,#070a0a 65%);
 }
 .app-shell .top-bar { -fx-padding: 8 20 8 24; -fx-min-height: 58; -fx-pref-height: 58; -fx-max-height: 58; -fx-background-color: #0c1112; }
 .app-shell .brand-word { -fx-font-size: 21; }
@@ -906,13 +902,16 @@
 .app-shell .top-bar .alerts-pill-button.has-alerts { -fx-background-color: #18201d; -fx-border-color: #4b5549; }
 .app-shell .alerts-count { -fx-background-color: #b8dc81; -fx-text-fill: #1c281a; -fx-background-radius: 12; -fx-min-width: 18; -fx-alignment: center; }
 .app-shell .top-bar .badge-demo { -fx-background-color: #293e25; -fx-text-fill: #c4e99a; -fx-background-radius: 12; }
-.app-shell .sidebar { -fx-padding: 22 13 35 14; -fx-background-color: linear-gradient(to bottom,#101617,#121b1c); }
+.app-shell .sidebar { -fx-padding: 22 12 16; -fx-background-color: linear-gradient(to bottom,#101617,#121b1c); }
 .app-shell .nav-button, .app-shell .rail-shortcut {
-    -fx-padding: 0 10; -fx-min-height: 40; -fx-graphic-text-gap: 14; -fx-font-size: 13; -fx-font-family: "Inter SemiBold";
+    -fx-padding: 0 14; -fx-min-height: 40; -fx-graphic-text-gap: 12; -fx-font-size: 13; -fx-font-family: "Inter SemiBold";
     -fx-border-radius: 10; -fx-background-radius: 10; -fx-text-fill: #f0f2ef;
 }
+.app-shell .nav-button { -fx-alignment: center-left; -fx-content-display: left; -fx-font-weight: normal; }
 .app-shell .nav-button .glyph-path, .app-shell .rail-shortcut .glyph-path { -fx-stroke: #edf0e9; }
-.app-shell .nav-button:selected { -fx-background-color: linear-gradient(to right,#b7d58f,#859b6d); -fx-text-fill: #152117; }
+.app-shell .nav-button:selected, .app-shell .nav-button:selected:hover {
+    -fx-background-color: linear-gradient(to right,#b7d58f,#859b6d); -fx-text-fill: #152117;
+}
 .app-shell .nav-button:selected .glyph-path { -fx-stroke: #17251b; }
 .app-shell .rail-shortcut { -fx-padding: 0 0 0 15; -fx-graphic-text-gap: 12; -fx-background-color: transparent; }
 .app-shell .rail-shortcut:hover, .app-shell .workspace-shortcut { -fx-background-color: #232e28; }
@@ -922,7 +921,7 @@
 .dashboard-page { -fx-padding: 0 20 7 21; }
 .dashboard-page .page-header { -fx-padding: 4 4 0; -fx-background-color: transparent; -fx-alignment: center-left; }
 .dashboard-page .page-title { -fx-font-size: 33; }
-.dashboard-page .page-subtitle { -fx-font-size: 16; }
+.dashboard-page .page-subtitle { -fx-font-size: 15; }
 .dashboard-page .workspace-menu { -fx-min-height: 30; -fx-padding: 2 9; -fx-font-size: 13; }
 .dashboard-page .overview-date { -fx-font-size: 14; }
 .dashboard-page .panel, .dashboard-page .summary-button {
@@ -938,7 +937,8 @@
 .dashboard-page .section-title, .dashboard-page .metric-label { -fx-font-family: "Inter SemiBold"; -fx-font-size: 16; }
 .dashboard-page .summary-button { -fx-padding: 9 22; }
 .dashboard-page .summary-illustration { -fx-opacity: .22; }
-.dashboard-page .summary-note, .dashboard-page .health-label, .dashboard-page .health-count { -fx-font-size: 13; -fx-text-fill: #eef0ec; }
+.dashboard-page .summary-note, .dashboard-page .health-label,
+.dashboard-page .health-count, .dashboard-page .health-percent { -fx-font-size: 13; -fx-text-fill: #eef0ec; }
 .dashboard-page .breakdown-panel { -fx-padding: 9 17 9 19; -fx-min-height: 120; }
 .active-dot { -fx-fill: #b7e680; }
 .expiring-dot { -fx-fill: #efcf65; }
@@ -956,15 +956,15 @@
 .dashboard-page .button.mini-accent:hover, .dashboard-page .button.mini-accent:focused { -fx-border-color: #b9db93; -fx-background-color: #2d3d2b; }
 .dashboard-page .activity-panel { -fx-padding: 0; }
 .dashboard-page .activity-panel .activity-heading { -fx-min-height: 40; -fx-padding: 0 23; }
-.dashboard-page .activity-panel .feed-action { -fx-padding: 0 23; -fx-min-height: 47; }
-.dashboard-page .activity-panel .event-icon { -fx-min-width: 36; -fx-min-height: 36; -fx-max-width: 36; -fx-max-height: 36; -fx-background-radius: 20; -fx-background-color: #314136; }
-.dashboard-page .activity-panel .time-label { -fx-font-size: 13; }
-.dashboard-page .activity-panel .muted { -fx-font-size: 13; }
+.dashboard-page .activity-panel .feed-action { -fx-padding: 0 23; -fx-min-height: 44; }
+.dashboard-page .activity-panel .event-icon { -fx-min-width: 30; -fx-min-height: 30; -fx-max-width: 30; -fx-max-height: 30; -fx-background-radius: 16; -fx-background-color: #314136; }
+.dashboard-page .activity-panel .time-label { -fx-font-size: 12; }
+.dashboard-page .activity-description { -fx-font-size: 13; -fx-font-family: "Inter Medium"; -fx-text-overrun: ellipsis; }
 
 .dashboard-page:laptop .health-legend { -fx-spacing: 0; }
 .dashboard-page:laptop .health-link { -fx-pref-height: 18; }
 .dashboard-page:laptop .activity-panel .activity-heading { -fx-min-height: 37; }
-.dashboard-page:laptop .activity-panel .feed-action { -fx-min-height: 44; }
+.dashboard-page:laptop .activity-panel .feed-action { -fx-min-height: 41; }
 .dashboard-page:compact .activity-panel .feed-action { -fx-min-height: 39; }
 .dashboard-page:compact .activity-panel .activity-heading { -fx-min-height: 34; }
 .dashboard-page:compact .breakdown-panel { -fx-min-height: 108; -fx-padding: 6 20; }
@@ -987,8 +987,10 @@
 .dashboard-page .health-link { -fx-pref-height: 19; -fx-min-height: 18; -fx-padding: 0 1; }
 .dashboard-page .health-link:hover { -fx-background-color: -row-hover; }
 .dashboard-page .health-menu { -fx-min-height: 21; -fx-pref-height: 21; }
-.dashboard-page .health-count { -fx-font-family: "Inter SemiBold"; }
-.dashboard-page .dashboard-list-row .muted, .dashboard-page .activity-panel .muted { -fx-text-fill: #d5ded6; }
+.dashboard-page .health-count, .dashboard-page .health-percent { -fx-font-family: "Monospaced"; -fx-alignment: center-right; }
+.dashboard-page .health-percent { -fx-text-fill: #c2cec5; }
+.dashboard-page .button.dial-button { -fx-content-display: graphic-only; -fx-padding: 0; }
+.dashboard-page .dashboard-list-row .muted { -fx-text-fill: #d5ded6; }
 .dashboard-page .chart-period, .dashboard-page .activity-panel .time-label { -fx-text-fill: #ccd8d0; }
 
 /* Record pages share one table, toolbar, and keyboard focus treatment. */
@@ -1133,7 +1135,6 @@
 .gymstack-dialog .table-panel .record-action { -fx-background-color: #26342e; }
 .dashboard-page .activity-heading .text-button { -fx-font-size: 12; -fx-text-fill: #c3dfa2; }
 
-.dashboard-page .dial-label { -fx-text-alignment: center; -fx-font-size: 10; -fx-text-fill: #dbe4dd; }
 .analysis-chart .collection-bar { -fx-fill: linear-gradient(to bottom,#a4be86,#45564c); }
 .analysis-chart .collection-bar.current-bar, .analysis-chart .collection-bar:inspected { -fx-fill: #b7d990; }
 .analysis-chart .chart-axis-label { -fx-text-fill: #c8d3cb; }

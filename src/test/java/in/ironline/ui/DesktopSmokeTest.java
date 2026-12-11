@@ -4,6 +4,7 @@ import in.ironline.model.*;
 import in.ironline.service.GymOverview;
 import javafx.application.Platform;
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
@@ -12,6 +13,8 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Pane;
+import javafx.scene.shape.Circle;
+import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Test;
@@ -60,14 +63,18 @@ class DesktopSmokeTest {
         });
         try {
             open(fixture);
+            assertTrue(fx(stage::isMaximized), "A workspace without window preferences starts maximized");
             demoDashboardAndSearch(evidence);
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
             registerAndEdit(evidence);
             addAndAllocateTrainer(evidence);
             createPlanAndRenew(evidence);
             recordAndFilterPayment(evidence);
+            double restoredWidth = fx(stage::getWidth);
             close();
             open(fixture);
+            assertFalse(fx(stage::isMaximized));
+            assertEquals(restoredWidth, fx(stage::getWidth), 1);
             removeWithConfirmation(evidence);
             switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
@@ -97,6 +104,7 @@ class DesktopSmokeTest {
             assertNotNull(chart.lookup(".current-bar"));
             return null;
         });
+        verifyDashboardAlignment();
         capture(stage, evidence.resolve("dashboard.png"));
         if (screenshotsEnabled()) {
             capturePopup("#workspace-menu", MenuButton.class, MenuButton::show, MenuButton::hide,
@@ -116,6 +124,12 @@ class DesktopSmokeTest {
         resize(1366, 768);
         press("#rail-toggle");
         Thread.sleep(280);
+        fx(() -> {
+            for (Node nav : stage.getScene().getRoot().lookupAll(".nav-button")) {
+                assertEquals(bounds(nav).getCenterX(), bounds(nav.lookup(".glyph")).getCenterX(), 1);
+            }
+            return null;
+        });
         capture(stage, evidence.resolve("dashboard-rail-collapsed.png"));
         press("#rail-toggle");
         Thread.sleep(280);
@@ -223,6 +237,45 @@ class DesktopSmokeTest {
         selectRow(0);
         clickAction("Details");
         captureOpenDetail(evidence, "receipt-details.png");
+    }
+
+    private void verifyDashboardAlignment() throws Exception {
+        fx(() -> {
+            assertEquals("Your gym at a glance.", root(".page-subtitle", Label.class).getText());
+            var activity = root("#dashboard-activity", Pane.class);
+            assertEquals(3, activity.lookupAll(".activity-description").size());
+            for (Node line : activity.lookupAll(".activity-description")) {
+                Label description = (Label) line;
+                assertTrue(description.getText().contains(" — "));
+                assertFalse(description.isWrapText());
+            }
+            var times = activity.lookupAll(".time-label").stream().map(DesktopSmokeTest::bounds).toList();
+            for (Bounds time : times) assertEquals(times.getFirst().getMaxX(), time.getMaxX(), 1);
+
+            Button share = root("#health-share", Button.class);
+            Text number = (Text) share.lookup(".dial-number");
+            Circle track = (Circle) share.lookup(".dial-track");
+            assertEquals("72%", number.getText());
+            assertTrue(share.getTooltip().getText().contains("active or due to renew"));
+            assertEquals(bounds(track).getCenterX(), bounds(number).getCenterX(), 1);
+            assertEquals(bounds(track).getCenterY(), bounds(number).getCenterY(), 1);
+            for (String selector : new String[]{".health-count", ".health-percent"}) {
+                var numbers = stage.getScene().getRoot().lookupAll(selector).stream().map(DesktopSmokeTest::bounds).toList();
+                assertEquals(5, numbers.size());
+                for (Bounds numeric : numbers) assertEquals(numbers.getFirst().getMaxX(), numeric.getMaxX(), 1);
+            }
+            assertTrue(stage.getScene().getRoot().lookupAll(".health-count").stream()
+                    .map(node -> ((Label) node).getText().strip()).toList().containsAll(java.util.List.of("09", "04", "02")));
+            double iconX = bounds(root("#nav-dashboard", ToggleButton.class).getGraphic()).getCenterX();
+            for (Node nav : stage.getScene().getRoot().lookupAll(".nav-button")) {
+                assertEquals(iconX, bounds(((ToggleButton) nav).getGraphic()).getCenterX(), 1);
+            }
+            return null;
+        });
+    }
+
+    private static Bounds bounds(Node node) {
+        return node.localToScene(node.getLayoutBounds());
     }
 
     private <T> void capturePopup(String id, Class<T> type, java.util.function.Consumer<T> show,
@@ -682,6 +735,8 @@ class DesktopSmokeTest {
     }
 
     private void resize(int width, int height) throws Exception {
+        fx(() -> { stage.setMaximized(false); return null; });
+        await(() -> !stage.isMaximized());
         fx(() -> {
             stage.setWidth(width);
             stage.setHeight(height);
