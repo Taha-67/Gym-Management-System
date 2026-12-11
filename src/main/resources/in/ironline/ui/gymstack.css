@@ -961,6 +961,10 @@
 .dashboard-page .activity-panel .time-label { -fx-font-size: 13; }
 .dashboard-page .activity-panel .muted { -fx-font-size: 13; }
 
+.dashboard-page:laptop .health-legend { -fx-spacing: 0; }
+.dashboard-page:laptop .health-link { -fx-pref-height: 18; }
+.dashboard-page:laptop .activity-panel .activity-heading { -fx-min-height: 37; }
+.dashboard-page:laptop .activity-panel .feed-action { -fx-min-height: 44; }
 .dashboard-page:compact .activity-panel .feed-action { -fx-min-height: 39; }
 .dashboard-page:compact .activity-panel .activity-heading { -fx-min-height: 34; }
 .dashboard-page:compact .breakdown-panel { -fx-min-height: 108; -fx-padding: 6 20; }

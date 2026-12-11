@@ -60,7 +60,7 @@ final class Revenue {
         expand.setTooltip(new javafx.scene.control.Tooltip("Expand revenue analysis"));
         StackPane plot = new StackPane();
         plot.prefHeightProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
-                () -> Math.clamp(viewport.getHeight() - 550, 106, 131), viewport.heightProperty()));
+                () -> Math.clamp(viewport.getHeight() - 559, 106, 131), viewport.heightProperty()));
         VBox.setVgrow(plot, Priority.ALWAYS);
         Consumer<Period> update = value -> {
             shell.revenuePeriod(value);
@@ -75,10 +75,9 @@ final class Revenue {
             if (value != null) update.accept(value);
         });
         update.accept(shell.revenuePeriod());
-        HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("Revenue", "section-title"),
+        HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("All-time revenue", "section-title"),
                 Ui.space(), period, expand);
-        VBox allTime = new VBox(0, Ui.label("All-time collected", "chart-period"), total);
-        HBox amounts = Ui.row(18, allTime, selected);
+        HBox amounts = Ui.row(18, total, selected);
         amounts.setAlignment(Pos.CENTER_LEFT);
         return Ui.panel("chart-panel", 2, heading, amounts, plot);
     }

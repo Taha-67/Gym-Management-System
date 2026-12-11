@@ -255,6 +255,8 @@ class DesktopSmokeTest {
 
     private void verifyNavigationHistory() throws Exception {
         resize(1280, 800);
+        await(() -> root("#dashboard-activity", Pane.class).getBoundsInParent().getHeight() > 0
+                && !root(".dashboard-scroll", ScrollPane.class).isNeedsLayout());
         fx(() -> {
             var primary = root("#dashboard-primary", Pane.class).getBoundsInParent();
             var metrics = root("#dashboard-metrics", Pane.class).getBoundsInParent();
@@ -262,6 +264,9 @@ class DesktopSmokeTest {
             assertEquals(13, metrics.getMinY() - primary.getMaxY(), 1);
             assertEquals(13, activity.getMinY() - metrics.getMaxY(), 1);
             assertEquals(primary.getMinX(), activity.getMinX(), 1);
+            ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
+            assertTrue(overview.getContent().getBoundsInLocal().getHeight() <= overview.getViewportBounds().getHeight() + 2,
+                    "All dashboard rows should fit at the reference laptop size");
             assertEquals(primary.getWidth(), activity.getWidth(), 1);
             for (Node node : stage.getScene().getRoot().lookupAll(".dashboard-list-row .button")) {
                 Button button = (Button) node;
@@ -630,6 +635,7 @@ class DesktopSmokeTest {
         fireDialog();
         awaitNotice("Trainer removed.");
         press("#nav-dashboard");
+        await(() -> root("#activity-entry-0", Button.class) != null);
         press("#activity-entry-0");
         await(() -> dialog().lookupAll(".dialog-title").stream().filter(Label.class::isInstance)
                 .map(Label.class::cast).anyMatch(label -> label.getText().equals("Record unavailable")));

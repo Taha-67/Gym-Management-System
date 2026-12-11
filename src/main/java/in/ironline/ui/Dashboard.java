@@ -67,9 +67,13 @@ final class Dashboard {
         VBox content = new VBox(13, header, primary, metrics, activity(shell));
         content.getStyleClass().add("dashboard-page");
         final var compact = javafx.css.PseudoClass.getPseudoClass("compact");
+        final var laptop = javafx.css.PseudoClass.getPseudoClass("laptop");
         content.pseudoClassStateChanged(compact, true);
-        scroll.heightProperty().addListener((observable, previous, height) ->
-                content.pseudoClassStateChanged(compact, height.doubleValue() < 673));
+        content.pseudoClassStateChanged(laptop, true);
+        scroll.heightProperty().addListener((observable, previous, height) -> {
+            content.pseudoClassStateChanged(compact, height.doubleValue() < 673);
+            content.pseudoClassStateChanged(laptop, height.doubleValue() < 706);
+        });
         scroll.setFitToHeight(false);
         scroll.setContent(content);
         scroll.setId("page-overview");
