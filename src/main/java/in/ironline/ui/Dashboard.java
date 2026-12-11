@@ -5,6 +5,7 @@ import in.ironline.model.Membership;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import javafx.beans.binding.Bindings;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -43,13 +44,14 @@ final class Dashboard {
         ScrollPane scroll = new ScrollPane();
         HBox dateLine = Ui.row(8, Glyph.PLANS.draw(16), Ui.label(date, "overview-date"));
         VBox headerActions = new VBox(5, dateLine, actions);
-        headerActions.setAlignment(Pos.TOP_RIGHT);
+        headerActions.setAlignment(Pos.CENTER_RIGHT);
         HBox header = RecordPages.header("Gym overview", "Your gym at a glance.", headerActions);
         header.setFillHeight(false);
-        header.getChildren().getFirst().setTranslateY(3);
+        header.setAlignment(Pos.CENTER_LEFT);
+        header.setId("dashboard-heading");
         header.setMinHeight(Region.USE_PREF_SIZE);
         header.prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> Math.clamp(scroll.getHeight() - 585, 64, 92), scroll.heightProperty()));
+                () -> Math.clamp(scroll.getHeight() - 561, 82, 106), scroll.heightProperty()));
         header.setMaxHeight(Region.USE_PREF_SIZE);
         GridPane primary = split(60, collections(view, shell, scroll), expiring(shell, view));
         long assigned = shell.data().trainers().stream().filter(t -> !view.roster(t.id()).isEmpty()).count();
@@ -91,7 +93,7 @@ final class Dashboard {
     }
 
     private static Button summary(String title, long value, String note, Glyph icon, Runnable action) {
-        VBox body = new VBox(4, Ui.row(8, icon.draw(18), Ui.label(title, "metric-label")),
+        VBox body = new VBox(5, Ui.row(9, icon.draw(18), Ui.label(title, "metric-label")),
                 Ui.label(Long.toString(value), "metric-value"), Ui.label(note, "summary-note"));
         Pane illustration = icon.draw(74);
         illustration.getStyleClass().add("summary-illustration");
@@ -99,7 +101,7 @@ final class Dashboard {
         StackPane.setAlignment(illustration, Pos.CENTER_RIGHT);
         StackPane.setAlignment(body, Pos.CENTER_LEFT);
         Button button = Ui.button("", null, "summary-button", action);
-        graphic.prefWidthProperty().bind(button.widthProperty().subtract(46));
+        fitGraphic(button, graphic);
         button.setGraphic(graphic);
         button.setAlignment(Pos.CENTER_LEFT);
         button.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
@@ -133,11 +135,12 @@ final class Dashboard {
                 : DashboardCharts.collectionsChart(months, YearMonth.from(shell.today()));
         StackPane frame = new StackPane(chart);
         frame.prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> Math.clamp(viewport.getHeight() - 550, 103, 132), viewport.heightProperty()));
+                () -> Math.clamp(viewport.getHeight() - 559, 106, 126), viewport.heightProperty()));
         VBox.setVgrow(frame, Priority.ALWAYS);
-        return Ui.panel("chart-panel", 1,
-                Ui.row(10, Glyph.CHART.draw(18), Ui.label("Total revenue", "section-title"), Ui.space(), ledger),
-                Ui.row(16, revenue, Ui.label("Last 6 months", "chart-period")), frame);
+        HBox heading = Ui.row(9, Glyph.CHART.draw(18), Ui.label("Total revenue", "section-title"), Ui.space(),
+                Ui.label("Last 6 months", "chart-period"), ledger);
+        heading.getStyleClass().add("revenue-heading");
+        return Ui.panel("chart-panel", 0, heading, revenue, frame);
     }
 
     private static VBox breakdown(Shell shell, GymOverview view) {
@@ -164,13 +167,15 @@ final class Dashboard {
         activeMembers.setGraphic(ring);
         activeMembers.setAccessibleText(active + " active memberships, including renewals due. Open directory");
 
-        VBox rows = new VBox(4);
+        VBox rows = new VBox(3);
+        rows.getStyleClass().add("health-legend");
+        rows.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(rows, Priority.ALWAYS);
         for (Membership.Status status : List.of(ACTIVE, EXPIRING)) {
             long count = view.count(status);
             Button row = Ui.button("", null, "health-link", () -> shell.showMembers(status.toString()));
             HBox entry = healthEntry(status.toString(), count, members, status == ACTIVE ? "active-dot" : "expiring-dot");
-            entry.prefWidthProperty().bind(row.widthProperty().subtract(23));
+            entry.prefWidthProperty().bind(Bindings.max(0, row.widthProperty().subtract(23)));
             row.setGraphic(entry);
             row.setAccessibleText(status + ", " + count);
             row.setMaxWidth(Double.MAX_VALUE);
@@ -178,7 +183,7 @@ final class Dashboard {
         }
         MenuButton other = new MenuButton();
         other.setGraphic(healthEntry("Other", members - active, members, "other-dot"));
-        ((HBox) other.getGraphic()).prefWidthProperty().bind(other.widthProperty().subtract(23));
+        ((HBox) other.getGraphic()).prefWidthProperty().bind(Bindings.max(0, other.widthProperty().subtract(23)));
         other.setAccessibleText("Other membership statuses");
         other.setMaxWidth(Double.MAX_VALUE);
         other.getStyleClass().add("health-menu");
@@ -186,9 +191,10 @@ final class Dashboard {
             other.getItems().add(action(status + "    " + view.count(status), () -> shell.showMembers(status.toString())));
         }
         rows.getChildren().add(other);
-        return Ui.panel("breakdown-panel", 8,
-                Ui.row(9, Glyph.HEALTH.draw(19), Ui.label("Membership health", "section-title")),
-                Ui.row(16, activeMembers, rows));
+        HBox health = Ui.row(15, activeMembers, rows);
+        VBox.setVgrow(health, Priority.ALWAYS);
+        return Ui.panel("breakdown-panel", 4,
+                Ui.row(9, Glyph.HEALTH.draw(19), Ui.label("Membership health", "section-title")), health);
     }
 
     private static Arc segment(double start, double sweep, String color) {
@@ -221,9 +227,12 @@ final class Dashboard {
             tile.getStyleClass().addAll("event-icon", event.kind() == Activity.Kind.PAYMENT ? "event-accent" : "event-neutral");
             Label detail = Ui.label(event.detail(), "muted");
             detail.setTooltip(new Tooltip(event.detail()));
-            VBox words = new VBox(2, Ui.label(event.title(), "item-title"), detail);
+            VBox words = new VBox(1, Ui.label(event.title(), "item-title"), detail);
             words.setMinWidth(0);
-            HBox row = Ui.row(18, tile, words, Ui.space(), Ui.label(stamp(shell, event.date()), "time-label"));
+            HBox.setHgrow(words, Priority.ALWAYS);
+            Label eventDate = Ui.label(stamp(shell, event.date()), "time-label");
+            eventDate.setMinWidth(Region.USE_PREF_SIZE);
+            HBox row = Ui.row(13, tile, words, eventDate);
             Button open = Ui.button("", null, "feed-action", () -> {
                 switch (event.kind()) {
                     case MEMBER -> shell.navigate(Shell.Section.MEMBERS);
@@ -232,7 +241,7 @@ final class Dashboard {
                     case PAYMENT -> shell.navigate(Shell.Section.PAYMENTS);
                 }
             });
-            row.prefWidthProperty().bind(open.widthProperty().subtract(54));
+            fitGraphic(open, row);
             open.setGraphic(row);
             open.setMaxWidth(Double.MAX_VALUE);
             open.setAccessibleText(event.title() + ". " + event.detail());
@@ -259,32 +268,30 @@ final class Dashboard {
             Label person = Ui.label(name, "item-title");
             person.setTooltip(new Tooltip(name));
             boolean unpaid = view.payment(membership.id()) == null;
-            VBox words = new VBox(2, person,
-                    Ui.label(membership.planName() + " · " + membership.end().format(Formats.SHORT_DATE)
-                            + (unpaid ? " · Unpaid" : ""), "muted"));
+            VBox words = new VBox(1, person,
+                    Ui.label(membership.planName() + " · " + membership.end().format(Formats.SHORT_DATE), "muted"));
             words.setMinWidth(0);
             Label remaining = Ui.label(time, "renewal-days");
             if (days == 0) remaining.getStyleClass().add("renewal-today");
             remaining.setTooltip(new Tooltip("Expires " + Formats.date(membership.end())));
 
-            HBox actions = Ui.row(5);
-            if (unpaid) {
-                Button payBtn = Ui.button("Pay", null, "mini-warning", () -> shell.forms().payment(membership));
-                actions.getChildren().add(payBtn);
-            }
-            Button renewBtn = Ui.button("Renew", null, "mini-accent", () -> shell.forms().renew(membership));
-            actions.getChildren().add(renewBtn);
-
+            Button renew = Ui.button("Renew", null, "mini-accent", () -> shell.forms().renew(membership));
+            renew.setMinWidth(Region.USE_PREF_SIZE);
             Button details = Ui.button("", null, "renewal-name", () -> shell.forms().membershipDetails(membership, view));
             details.setGraphic(words);
-            details.setAccessibleText("Subscription details for " + name);
-            actions.setMinWidth(Region.USE_PREF_SIZE);
+            details.setAccessibleText("Subscription details for " + name + (unpaid ? ", unpaid" : ""));
             details.setMinWidth(0);
             details.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(details, Priority.ALWAYS);
-            words.prefWidthProperty().bind(details.widthProperty().subtract(4));
+            fitGraphic(details, words);
             details.setTooltip(new Tooltip(name + " · " + membership.planName() + " · " + Formats.date(membership.end())));
-            HBox row = Ui.row(6, details, remaining, actions);
+            HBox row = Ui.row(8, details);
+            if (unpaid) {
+                Button pay = Ui.button("Pay", null, "mini-warning", () -> shell.forms().payment(membership));
+                pay.setMinWidth(Region.USE_PREF_SIZE);
+                row.getChildren().add(pay);
+            }
+            row.getChildren().addAll(remaining, renew);
             String[] parts = name.strip().split("\\s+");
             String initials = parts[0].isEmpty() ? "•" : parts[0].substring(0, 1);
             if (parts.length > 1) initials += parts[parts.length - 1].substring(0, 1);
@@ -309,6 +316,13 @@ final class Dashboard {
         HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
         queueHeading.getStyleClass().add("renewal-heading");
         return Ui.panel("renewal-panel", 3, queueHeading, items);
+    }
+
+    private static void fitGraphic(Button button, Region graphic) {
+        graphic.prefWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+            Insets insets = button.getInsets();
+            return Math.max(0, button.getWidth() - insets.getLeft() - insets.getRight());
+        }, button.widthProperty(), button.insetsProperty()));
     }
 
     private static String stamp(Shell shell, java.time.LocalDate date) {
