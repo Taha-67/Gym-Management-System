@@ -3,6 +3,7 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
+import in.ironline.service.RevenueReport;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -33,7 +34,19 @@ final class RecordPages {
 
     void membershipsFilter(String label) { termFilter.selection = label; termFilter.query = ""; }
 
+    private RevenueReport.Range paymentRange;
+    RevenueReport.Range paymentRange() { return paymentRange; }
+    void restorePaymentRange(RevenueReport.Range range) { paymentRange = range; }
+    void paymentRange(RevenueReport.Range range) {
+        paymentRange = range;
+        if (range != null) {
+            paymentFilter.query = "";
+            paymentFilter.selection = paymentFilter.all;
+        }
+    }
+
     void clearFilters() {
+        paymentRange = null;
         for (SearchState state : List.of(memberFilter, trainerFilter, termFilter, planFilter, paymentFilter)) {
             state.query = "";
             state.selection = state.all;
@@ -205,9 +218,12 @@ final class RecordPages {
                 Ui.button("New plan", Glyph.PLUS, "primary", () -> shell.forms().plan(null)), planTabs(true), rows);
     }
 
-    Node payments(GymOverview overview) {
-        RecordsTable<Payment> rows = new RecordsTable<>(shell.data().payments().reversed(), "payments",
-                "No payments recorded", "Record a membership fee to start a local payment history.");
+    Node payments() {
+        List<Payment> source = shell.data().payments().reversed();
+        if (paymentRange != null) source = source.stream().filter(payment -> paymentRange.includes(payment.paidOn())).toList();
+        RecordsTable<Payment> rows = new RecordsTable<>(source, "payments",
+                "No payments recorded", paymentRange == null ? "Record a membership fee to start a local payment history."
+                        : "There are no recorded payments in this period.");
         TableColumn<Payment, LocalDate> date = Ui.column("PAID ON", 130, Payment::paidOn, Formats::date, "");
         rows.columns(Ui.column("RECEIPT", 140, Payment::receiptNumber, text -> text, "primary-cell"),
                 Ui.textColumn("MEMBER", 180, Payment::memberName),
@@ -223,9 +239,17 @@ final class RecordPages {
                         && (state.unfiltered() || payment.method().toString().equals(state.selection)),
                 rows.action("Details", null, "", shell.forms()::paymentDetails),
                 rows.action("Save receipt", Glyph.EXPORT, "", shell::receipt));
-        rows.mount(toolbar, Ui.label("All-time collected  " + money(overview.revenue()), "emphasis"));
+        HBox period = null;
+        if (paymentRange != null) {
+            var clearPeriod = Ui.button("Clear period", Glyph.CLOSE, "clear-filter-button", () -> shell.showPayments(null));
+            clearPeriod.setId("clear-payment-period");
+            period = Ui.row(10, Ui.label(paymentRange.label(), "emphasis"), clearPeriod);
+            period.getStyleClass().add("payment-range");
+        }
+        rows.mount(toolbar, Ui.label((paymentRange == null ? "All-time collected  " : "Collected in period  ")
+                + money(GymOverview.total(source)), "emphasis"));
         return page("Payments", "Review recorded fees, payment methods and receipts.",
-                Ui.button("Record payment", Glyph.PLUS, "primary", () -> shell.forms().payment(null)), null, rows);
+                Ui.button("Record payment", Glyph.PLUS, "primary", () -> shell.forms().payment(null)), period, rows);
     }
 
     private static boolean available(GymOverview view, Trainer trainer) {
@@ -274,7 +298,8 @@ final class RecordPages {
     }
 
     static HBox header(String title, String description, Node action) {
-        VBox words = new VBox(4, Ui.label(title, "page-title"), Ui.wrapped(description, "page-subtitle"));
+        VBox words = new VBox(4, Ui.label(title, "page-title"));
+        if (!description.isBlank()) words.getChildren().add(Ui.wrapped(description, "page-subtitle"));
         words.setMinWidth(0);
         if (action instanceof Region region) region.setMinWidth(Region.USE_PREF_SIZE);
         HBox.setHgrow(words, Priority.ALWAYS);

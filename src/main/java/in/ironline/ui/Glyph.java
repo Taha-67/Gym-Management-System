@@ -46,7 +46,13 @@ enum Glyph {
         shape.getStyleClass().add("glyph-path");
         double scale = size / 18.0;
         shape.getTransforms().add(new Scale(scale, scale, 0, 0));
-        Pane box = new Pane(shape);
+        Pane box = new Pane(shape) {
+            @Override protected void layoutChildren() {
+                var bounds = shape.getLayoutBounds();
+                shape.setTranslateX(snapPositionX((size - bounds.getWidth() * scale) / 2 - bounds.getMinX() * scale));
+                shape.setTranslateY(snapPositionY((size - bounds.getHeight() * scale) / 2 - bounds.getMinY() * scale));
+            }
+        };
         box.getStyleClass().add("glyph");
         box.setMinSize(size, size);
         box.setPrefSize(size, size);

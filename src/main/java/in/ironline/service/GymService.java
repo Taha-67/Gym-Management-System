@@ -49,12 +49,17 @@ public final class GymService {
             if (draft.members.stream().anyMatch(member -> member.phone().equals(cleanPhone) && !member.id().equals(id))) {
                 throw new GymException("This phone number already belongs to a member.");
             }
-            if (id == null) draft.members.add(new Member(cleanName, cleanPhone, cleanEmail, today()));
+            Member saved;
+            if (id == null) {
+                saved = new Member(cleanName, cleanPhone, cleanEmail, today());
+                draft.members.add(saved);
+            }
             else {
                 Member member = member(draft, id);
-                draft.members.set(draft.members.indexOf(member), member.withContact(cleanName, cleanPhone, cleanEmail));
+                saved = member.withContact(cleanName, cleanPhone, cleanEmail);
+                draft.members.set(draft.members.indexOf(member), saved);
             }
-            draft.log(MEMBER, id == null ? "Member registered" : "Member updated", cleanName);
+            draft.log(MEMBER, id == null ? "Member registered" : "Member updated", cleanName, saved.id());
         });
     }
 
@@ -62,7 +67,7 @@ public final class GymService {
         change(draft -> {
             Member member = member(draft, id);
             draft.members.remove(member);
-            draft.log(MEMBER, "Member removed", member.name());
+            draft.log(MEMBER, "Member removed", member.name(), id);
         });
     }
 
@@ -76,16 +81,20 @@ public final class GymService {
             if (draft.trainers.stream().anyMatch(trainer -> trainer.phone().equals(cleanPhone) && !trainer.id().equals(id))) {
                 throw new GymException("This phone number already belongs to a trainer.");
             }
-            if (id == null) draft.trainers.add(new Trainer(cleanName, cleanPhone, cleanSpecialty, capacity));
+            Trainer saved;
+            if (id == null) {
+                saved = new Trainer(cleanName, cleanPhone, cleanSpecialty, capacity);
+                draft.trainers.add(saved);
+            }
             else {
                 Trainer trainer = trainer(draft, id);
                 if (assigned(draft, id) > capacity) {
                     throw new GymException("Unassign members before reducing capacity below their current count.");
                 }
-                draft.trainers.set(draft.trainers.indexOf(trainer),
-                        trainer.withDetails(cleanName, cleanPhone, cleanSpecialty, capacity));
+                saved = trainer.withDetails(cleanName, cleanPhone, cleanSpecialty, capacity);
+                draft.trainers.set(draft.trainers.indexOf(trainer), saved);
             }
-            draft.log(TRAINER, id == null ? "Trainer added" : "Trainer updated", cleanName);
+            draft.log(TRAINER, id == null ? "Trainer added" : "Trainer updated", cleanName, saved.id());
         });
     }
 
@@ -97,7 +106,7 @@ public final class GymService {
                 if (id.equals(member.trainerId())) draft.members.set(index, member.withTrainer(null));
             }
             draft.trainers.remove(trainer);
-            draft.log(TRAINER, "Trainer removed", trainer.name());
+            draft.log(TRAINER, "Trainer removed", trainer.name(), id);
         });
     }
 
@@ -113,7 +122,7 @@ public final class GymService {
             }
             draft.members.set(draft.members.indexOf(member), member.withTrainer(trainerId));
             draft.log(TRAINER, trainer == null ? "Trainer allocation removed" : "Trainer allocated",
-                    trainer == null ? member.name() : member.name() + " · " + trainer.name());
+                    trainer == null ? member.name() : member.name() + " · " + trainer.name(), member.id());
         });
     }
 
@@ -133,7 +142,7 @@ public final class GymService {
                 Plan previous = plan(draft, id);
                 draft.plans.set(draft.plans.indexOf(previous), plan);
             }
-            draft.log(MEMBERSHIP, id == null ? "Plan added" : "Plan updated", cleanName + " · " + term);
+            draft.log(MEMBERSHIP, id == null ? "Plan added" : "Plan updated", cleanName + " · " + term, plan.id());
         });
     }
 
@@ -167,10 +176,11 @@ public final class GymService {
         boolean overlaps = draft.memberships.stream().anyMatch(term -> term.memberId().equals(member.id())
                 && !term.end().isBefore(start) && !term.start().isAfter(end));
         if (overlaps) throw new GymException("These dates overlap the member’s existing membership. Use Renew to extend it.");
-        draft.memberships.add(new Membership(UUID.randomUUID(), member.id(), member.name(),
-                plan.id(), plan.name(), plan.term(), plan.fee(), start, end));
+        Membership added = new Membership(UUID.randomUUID(), member.id(), member.name(),
+                plan.id(), plan.name(), plan.term(), plan.fee(), start, end);
+        draft.memberships.add(added);
         draft.log(MEMBERSHIP, renewal ? "Membership renewed" : "Membership created",
-                member.name() + " · " + plan.name());
+                member.name() + " · " + plan.name(), added.id());
     }
 
     public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method)
@@ -185,9 +195,10 @@ public final class GymService {
             if (draft.payments.stream().anyMatch(payment -> payment.membershipId().equals(membershipId))) {
                 throw new GymException("A payment is already recorded for this membership.");
             }
-            draft.payments.add(new Payment(UUID.randomUUID(), membershipId, member.name(),
-                    membership.planName(), membership.fee(), date, method));
-            draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName());
+            Payment payment = new Payment(UUID.randomUUID(), membershipId, member.name(),
+                    membership.planName(), membership.fee(), date, method);
+            draft.payments.add(payment);
+            draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName(), payment.id());
         });
     }
 
@@ -279,8 +290,8 @@ public final class GymService {
             activity = new ArrayList<>(original.activity());
         }
 
-        private void log(Activity.Kind kind, String title, String detail) {
-            activity.addFirst(new Activity(today(), kind, title, detail));
+        private void log(Activity.Kind kind, String title, String detail, UUID recordId) {
+            activity.addFirst(new Activity(today(), kind, title, detail, recordId));
             if (activity.size() > ACTIVITY_LIMIT) activity.removeLast();
         }
     }

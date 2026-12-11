@@ -3,6 +3,7 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
+import in.ironline.service.RevenueReport;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
 import javafx.geometry.Pos;
@@ -15,6 +16,7 @@ import javafx.stage.Screen;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -362,6 +364,127 @@ final class Forms {
                 () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow())));
         facts.getChildren().add(quick);
         dlg.show();
+    }
+
+    void revenueAnalysis(RevenueReport report, YearMonth current) {
+        Dialog<ButtonType> dialog = dialog("Revenue analysis", report.range().label());
+        dialog.getDialogPane().setPrefWidth(760);
+        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+        Node chart = Revenue.chart(report, current, month -> {
+            dialog.close();
+            Platform.runLater(() -> monthRevenue(month));
+        });
+        StackPane chartFrame = new StackPane(chart);
+        chartFrame.getStyleClass().add("analysis-chart");
+        chartFrame.setPrefHeight(214);
+        VBox body = new VBox(14, collectionTotals(report.total(), report.paymentCount()), chartFrame,
+                detailActions(detailAction(dialog, "Open Payments", Glyph.PAYMENTS, "primary",
+                        () -> shell.showPayments(report.range()))));
+        body.getStyleClass().add("dialog-content");
+        dialog.getDialogPane().setContent(boundedBody(body));
+        dialog.show();
+    }
+
+    void monthRevenue(RevenueReport.Month month) {
+        String monthName = month.month().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", in.ironline.service.Formats.INDIA));
+        Dialog<ButtonType> dialog = dialog(monthName, "Monthly collections");
+        DialogPane pane = dialog.getDialogPane();
+        pane.setPrefWidth(690);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+        RecordsTable<Payment> rows = new RecordsTable<>(month.payments(), "payments", "No payments this month",
+                "Payment records appear here as fees are collected.");
+        rows.columns(Ui.column("RECEIPT", 126, Payment::receiptNumber, value -> value, "primary-cell"),
+                Ui.textColumn("MEMBER", 145, Payment::memberName),
+                Ui.column("PAID ON", 100, Payment::paidOn, in.ironline.service.Formats::date, ""),
+                Ui.column("AMOUNT", 105, Payment::amount, in.ironline.service.Formats::money, "numeric-cell"));
+        java.util.function.Consumer<Payment> open = payment -> {
+            dialog.close();
+            Platform.runLater(() -> paymentDetails(payment));
+        };
+        rows.details(open);
+        rows.mount(Ui.row(10, Ui.space(), rows.action("Details", null, "", open)), null);
+        rows.setPrefHeight(39 + Math.min(5, Math.max(3, month.payments().size())) * 44 + 45);
+        VBox body = new VBox(12, collectionTotals(month.total(), month.payments().size()), rows,
+                detailActions(detailAction(dialog, "Open Payments", Glyph.PAYMENTS, "primary",
+                        () -> shell.showPayments(month.range()))));
+        body.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(body));
+        dialog.show();
+    }
+
+    private static HBox collectionTotals(BigDecimal total, int count) {
+        return Ui.row(14, Ui.label(money(total), "analysis-amount"),
+                Ui.label(count + (count == 1 ? " payment" : " payments"), "muted"));
+    }
+
+    void activityHistory() {
+        Dialog<ButtonType> dialog = dialog("Activity history", "Recorded workspace activity");
+        DialogPane pane = dialog.getDialogPane();
+        pane.setPrefWidth(720);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+        RecordsTable<Activity> rows = new RecordsTable<>(shell.data().activity(), "entries", "No activity recorded",
+                "Registrations, allocations, subscriptions and fees will appear here.");
+        rows.columns(Ui.column("DATE", 104, Activity::date, in.ironline.service.Formats::date, ""),
+                Ui.column("ACTIVITY", 189, Activity::title, title -> title, "primary-cell"),
+                Ui.textColumn("RECORD", 300, Activity::detail));
+        java.util.function.Consumer<Activity> open = entry -> {
+            dialog.close();
+            Platform.runLater(() -> openActivity(entry));
+        };
+        rows.details(open);
+        rows.mount(Ui.row(10, Ui.space(), rows.action("Open record", Glyph.ARROW_UP_RIGHT, "", open)), null);
+        rows.setPrefHeight(355);
+        VBox body = new VBox(rows);
+        body.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(body));
+        dialog.show();
+    }
+
+    void openActivity(Activity entry) {
+        GymData data = shell.data();
+        UUID id = entry.recordId();
+        String detailText = entry.detail();
+        if (entry.title().endsWith(" removed") && !entry.title().equals("Trainer allocation removed")) {
+            detail("Record unavailable", entry.title(), Ui.wrapped(detailText + " was removed.", "muted"));
+            return;
+        }
+        GymOverview view = overview();
+        Runnable action = switch (entry.kind()) {
+            case MEMBER -> linked(data.members(), id, Member::id, member -> member.name().equals(detailText),
+                    member -> memberDetails(member, view));
+            case TRAINER -> {
+                if (entry.title().startsWith("Trainer allocat")) {
+                    yield linked(data.members(), id, Member::id,
+                            member -> entry.title().endsWith("removed") ? member.name().equals(detailText)
+                                    : detailText.equals(member.name() + " · " + view.trainerName(member)),
+                            member -> memberDetails(member, view));
+                }
+                yield linked(data.trainers(), id, Trainer::id, trainer -> trainer.name().equals(detailText),
+                        trainer -> trainerDetails(trainer, view));
+            }
+            case MEMBERSHIP -> {
+                if (entry.title().startsWith("Plan ")) {
+                    yield linked(data.plans(), id, Plan::id,
+                            item -> detailText.equals(item.name() + " · " + item.term()), this::plan);
+                }
+                yield linked(data.memberships(), id, Membership::id,
+                        term -> detailText.equals(term.memberName() + " · " + term.planName()),
+                        term -> membershipDetails(term, view));
+            }
+            case PAYMENT -> linked(data.payments(), id, Payment::id,
+                    payment -> detailText.equals(payment.memberName() + " · " + payment.planName()),
+                    this::paymentDetails);
+        };
+        if (action != null) action.run();
+        else detail("Record unavailable", entry.title(), Ui.wrapped(detailText
+                + "\nThe original record is missing or cannot be identified from this activity entry.", "muted"));
+    }
+
+    private static <T> Runnable linked(List<T> records, UUID id, java.util.function.Function<T, UUID> key,
+                                       java.util.function.Predicate<T> legacyMatch, java.util.function.Consumer<T> action) {
+        List<T> matches = records.stream().filter(record -> id == null ? legacyMatch.test(record) : id.equals(key.apply(record)))
+                .limit(2).toList();
+        return matches.size() == 1 ? () -> action.accept(matches.getFirst()) : null;
     }
 
     void confirm(String title, String description, String action, Work work, String success) {

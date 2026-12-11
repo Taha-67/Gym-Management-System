@@ -107,6 +107,7 @@ class DesktopSmokeTest {
 
         verifyNavigationHistory();
         verifyOverviewInteractions(evidence);
+        verifyReporting(evidence);
 
         resize(1920, 1080);
         Thread.sleep(250);
@@ -314,7 +315,7 @@ class DesktopSmokeTest {
             Label heading = root(".page-title", Label.class);
             assertEquals("Inter SemiBold", heading.getFont().getName());
             assertEquals("Inter SemiBold", root(".metric-label", Label.class).getFont().getName());
-            assertEquals("Inter Regular", root(".page-subtitle", Label.class).getFont().getName());
+            assertEquals("Inter Medium", root(".overview-date", Label.class).getFont().getName());
             for (Node parent = heading; parent != null; parent = parent.getParent()) {
                 assertFalse(parent.isCache(), "Dashboard text should render at the active output scale");
                 assertNull(parent.getEffect());
@@ -326,7 +327,7 @@ class DesktopSmokeTest {
                             + " exceeds viewport " + dashboard.getViewportBounds().getHeight());
             System.out.printf("Native rendering: output %.2fx%.2f, render %.2fx%.2f, heading %s, body %s%n",
                     stage.getOutputScaleX(), stage.getOutputScaleY(), stage.getRenderScaleX(), stage.getRenderScaleY(),
-                    heading.getFont().getName(), root(".page-subtitle", Label.class).getFont().getName());
+                    heading.getFont().getName(), root(".overview-date", Label.class).getFont().getName());
             return null;
         });
         press("#alerts-button");
@@ -383,6 +384,70 @@ class DesktopSmokeTest {
         }
         await(() -> Math.abs(root(".sidebar", Pane.class).getWidth() - 194) < 1
                 && root("#revenue-chart", Pane.class) != null);
+    }
+
+    private void verifyReporting(Path evidence) throws Exception {
+        selectRevenuePeriod(Revenue.Period.THREE);
+        await(() -> stage.getScene().getRoot().lookupAll(".collection-bar").size() == 3);
+        selectRevenuePeriod(Revenue.Period.TWELVE);
+        await(() -> stage.getScene().getRoot().lookupAll(".collection-bar").size() == 12);
+        capture(stage, evidence.resolve("revenue-twelve.png"));
+        selectRevenuePeriod(Revenue.Period.ALL);
+        int monthsWithPayments = fx(() -> (int) app.service().data().payments().stream()
+                .map(payment -> java.time.YearMonth.from(payment.paidOn())).distinct().count());
+        await(() -> stage.getScene().getRoot().lookupAll(".collection-bar").size() == monthsWithPayments);
+
+        press("#expand-revenue");
+        await(() -> dialog().lookup(".analysis-chart") != null);
+        captureScene(dialog().getScene(), evidence.resolve("revenue-expanded.png"));
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+
+        selectRevenuePeriod(Revenue.Period.THREE);
+        String currentMonth = fx(() -> java.time.YearMonth.from(app.service().today()).toString());
+        String monthId = "#month-" + currentMonth;
+        assertTrue(fx(() -> root(monthId, Button.class).getAccessibleText().contains("payment")));
+        press(monthId);
+        await(() -> dialog().lookup("#records-table") != null);
+        captureScene(dialog().getScene(), evidence.resolve("revenue-month.png"));
+        fx(() -> {
+            Button openPayments = dialog().lookupAll(".button").stream().filter(Button.class::isInstance)
+                    .map(Button.class::cast).filter(button -> button.getText().equals("Open Payments")).findFirst().orElseThrow();
+            openPayments.fire();
+            return null;
+        });
+        await(() -> root("#clear-payment-period", Button.class) != null);
+        assertTrue(fx(() -> root("#records-table", TableView.class).getItems().stream()
+                .allMatch(item -> java.time.YearMonth.from(((Payment) item).paidOn()).toString().equals(currentMonth))));
+        capture(stage, evidence.resolve("payments-month.png"));
+        historyShortcut(KeyCode.LEFT);
+        assertEquals(Revenue.Period.THREE, fx(() -> root("#revenue-period", ComboBox.class).getValue()));
+        historyShortcut(KeyCode.RIGHT);
+        await(() -> root("#clear-payment-period", Button.class) != null);
+        historyShortcut(KeyCode.LEFT);
+        selectRevenuePeriod(Revenue.Period.SIX);
+
+        press("#activity-history");
+        await(() -> dialog().lookup("#records-table") != null);
+        captureScene(dialog().getScene(), evidence.resolve("activity-history.png"));
+        fx(() -> {
+            TableView<?> history = (TableView<?>) dialog().lookup("#records-table");
+            assertEquals(app.service().data().activity().size(), history.getItems().size());
+            history.getSelectionModel().selectFirst();
+            history.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ENTER, false, false, false, false));
+            return null;
+        });
+        await(() -> dialog().lookup(".detail-line") != null);
+        captureScene(dialog().getScene(), evidence.resolve("activity-linked-record.png"));
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+    }
+
+    private void selectRevenuePeriod(Revenue.Period period) throws Exception {
+        fx(() -> {
+            @SuppressWarnings("unchecked")
+            ComboBox<Revenue.Period> selector = (ComboBox<Revenue.Period>) root("#revenue-period", ComboBox.class);
+            selector.setValue(period);
+            return null;
+        });
     }
 
     private void registerAndEdit(Path evidence) throws Exception {
@@ -564,6 +629,12 @@ class DesktopSmokeTest {
         clickAction("Remove");
         fireDialog();
         awaitNotice("Trainer removed.");
+        press("#nav-dashboard");
+        press("#activity-entry-0");
+        await(() -> dialog().lookupAll(".dialog-title").stream().filter(Label.class::isInstance)
+                .map(Label.class::cast).anyMatch(label -> label.getText().equals("Record unavailable")));
+        captureScene(dialog().getScene(), evidence.resolve("activity-record-unavailable.png"));
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
         assertNull(fx(() -> app.service().data().members().getFirst().trainerId()));
 
         press("#nav-members");

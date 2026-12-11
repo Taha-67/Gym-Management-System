@@ -34,7 +34,7 @@ public final class DemoData {
                     "member" + sampleId + "@example.invalid", joined);
             if (index < 14) member = member.withTrainer(trainers.get(index % trainers.size()).id());
             members.add(member);
-            activity.add(new Activity(joined, MEMBER, "Member registered", member.name()));
+            activity.add(new Activity(joined, MEMBER, "Member registered", member.name(), member.id()));
 
             if (index >= 16) continue;
             Plan plan;
@@ -61,15 +61,16 @@ public final class DemoData {
                     plan.id(), plan.name(), plan.term(), plan.fee(), start, Membership.expiryFor(start, plan.term()));
             terms.add(membership);
             LocalDate booked = start.isAfter(today) ? today : start;
-            activity.add(new Activity(booked, MEMBERSHIP, "Membership created", member.name() + " · " + plan.name()));
+            activity.add(new Activity(booked, MEMBERSHIP, "Membership created", member.name() + " · " + plan.name(), membership.id()));
             if (index == 3 || index == 15) continue;
             Payment.Method method = Payment.Method.values()[index % Payment.Method.values().length];
             LocalDate paid = index == 0 ? today : booked;
-            payments.add(new Payment(UUID.randomUUID(), membership.id(), member.name(), plan.name(), plan.fee(), paid, method));
-            activity.add(new Activity(paid, PAYMENT, "Payment recorded", member.name() + " · " + plan.name()));
+            Payment payment = new Payment(UUID.randomUUID(), membership.id(), member.name(), plan.name(), plan.fee(), paid, method);
+            payments.add(payment);
+            activity.add(new Activity(paid, PAYMENT, "Payment recorded", member.name() + " · " + plan.name(), payment.id()));
         }
         for (Trainer trainer : trainers) {
-            activity.add(new Activity(today.minusMonths(6), TRAINER, "Trainer added", trainer.name()));
+            activity.add(new Activity(today.minusMonths(6), TRAINER, "Trainer added", trainer.name(), trainer.id()));
         }
         Collections.reverse(activity);
         activity.sort(Comparator.comparing(Activity::date).reversed());

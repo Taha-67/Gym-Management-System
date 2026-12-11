@@ -1,6 +1,7 @@
 package in.ironline.ui;
 
 import in.ironline.service.Formats;
+import in.ironline.service.RevenueReport;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.Button;
@@ -13,15 +14,16 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Consumer;
 
 final class DashboardCharts {
     private DashboardCharts() {}
 
     private record Column(Rectangle track, Rectangle ink, Label month, Label amount, BigDecimal value, Button inspect) {}
 
-    static Pane collectionsChart(Map<YearMonth, BigDecimal> months, YearMonth current) {
-        double peak = months.values().stream().mapToDouble(BigDecimal::doubleValue).max().orElse(1);
+    static Pane collectionsChart(List<RevenueReport.Month> months, YearMonth current,
+                                 Consumer<RevenueReport.Month> openMonth) {
+        double peak = months.stream().mapToDouble(month -> month.total().doubleValue()).max().orElse(1);
         double ceiling = chartCeiling(peak);
         int intervals = 5;
         List<Column> columns = new ArrayList<>();
@@ -64,6 +66,7 @@ final class DashboardCharts {
                     col.track.setWidth(width);
                     col.track.setHeight(height);
                     centerLabel(col.month, center, bottom + 4);
+                    col.amount.setVisible(slot >= 48 || col == inspected);
                     centerLabel(col.amount, center, bottom - barHeight - col.amount.prefHeight(-1) - 3);
                     col.inspect.resizeRelocate(gutter + slot * i, 0, slot, getHeight());
                     col.ink.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("inspected"), col == inspected);
@@ -81,7 +84,8 @@ final class DashboardCharts {
                 label.relocate(snapPositionX(x - label.getWidth() / 2), snapPositionY(y));
             }
         };
-        chart.setMinSize(0, 106);
+        chart.setMinSize(months.size() > 12 ? 31 + months.size() * 58.0 : 0, 106);
+        chart.setPrefHeight(128);
         chart.setId("revenue-chart");
         for (int i = 0; i <= intervals; i++) {
             Line line = new Line();
@@ -92,7 +96,9 @@ final class DashboardCharts {
             chart.getChildren().addAll(line, tick);
         }
         StringBuilder description = new StringBuilder("Monthly collections. ");
-        months.forEach((month, amount) -> {
+        months.forEach(bucket -> {
+            YearMonth month = bucket.month();
+            BigDecimal amount = bucket.total();
             boolean latest = month.equals(current);
             Rectangle ink = new Rectangle();
             Rectangle track = new Rectangle();
@@ -102,16 +108,19 @@ final class DashboardCharts {
             ink.setArcWidth(10);
             ink.setArcHeight(10);
             ink.getStyleClass().addAll("collection-bar", latest ? "current-bar" : "previous-bar");
-            String caption = month.format(DateTimeFormatter.ofPattern("MMM", Formats.INDIA));
+            String caption = month.format(DateTimeFormatter.ofPattern(months.size() > 12 ? "MMM yy" : "MMM", Formats.INDIA));
+            String exactMonth = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Formats.INDIA));
             String fullAmount = Formats.money(amount);
             Label monthLabel = Ui.label(caption, latest ? "chart-axis-current" : "chart-axis-label");
             Label valueLabel = Ui.label(compactRupees(amount.doubleValue()), "chart-amount");
             Button inspect = new Button();
             inspect.getStyleClass().add("chart-hit");
-            inspect.setAccessibleText(caption + " · " + fullAmount);
+            int count = bucket.payments().size();
+            inspect.setAccessibleText(exactMonth + " · " + fullAmount + " · " + count + (count == 1 ? " payment" : " payments"));
+            inspect.setId("month-" + month);
             inspect.hoverProperty().addListener((obs, old, active) -> chart.requestLayout());
             inspect.focusedProperty().addListener((obs, old, active) -> chart.requestLayout());
-            inspect.setOnAction(e -> inspect.requestFocus());
+            inspect.setOnAction(e -> openMonth.accept(bucket));
             columns.add(new Column(track, ink, monthLabel, valueLabel, amount, inspect));
             chart.getChildren().addAll(track, ink, monthLabel, valueLabel, inspect);
             description.append(month).append(" ").append(fullAmount).append(". ");

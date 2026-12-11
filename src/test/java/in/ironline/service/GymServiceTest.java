@@ -48,6 +48,37 @@ class GymServiceTest {
     }
 
     @Test
+    void revenueUsesReceiptDatesAndKeepsEmptyMonths() {
+        Payment previous = new Payment(UUID.randomUUID(), UUID.randomUUID(), "Asha", "Foundation",
+                new BigDecimal("1200"), TODAY.minusMonths(2), Payment.Method.CASH);
+        Payment current = new Payment(UUID.randomUUID(), UUID.randomUUID(), "Asha", "Foundation",
+                new BigDecimal("1500"), TODAY, Payment.Method.UPI);
+        var month = YearMonth.from(TODAY);
+        var report = RevenueReport.calculate(new RevenueReport.Range(month.minusMonths(2), month),
+                java.util.List.of(current, previous));
+        assertEquals(3, report.months().size());
+        assertEquals(0, report.months().get(1).payments().size());
+        assertEquals(new BigDecimal("2700"), report.total());
+        assertEquals(2, report.paymentCount());
+        var currentMonth = RevenueReport.calculate(new RevenueReport.Range(month, month), java.util.List.of(previous, current));
+        assertEquals(java.util.List.of(current), currentMonth.months().getFirst().payments());
+        var allMonths = RevenueReport.calculate(new RevenueReport.Range(null, month), java.util.List.of(previous, current));
+        assertEquals(2, allMonths.months().size());
+        assertEquals(report.total(), allMonths.total());
+    }
+
+    @Test
+    void activityRecordLinksSurviveRenameRemovalAndReopen() throws Exception {
+        UUID id = member("Asha", "0000000001");
+        service.saveMember(id, "Asha Roy", "0000000001", "");
+        service.removeMember(id);
+        var activity = reopen().data().activity();
+        assertEquals(3, activity.size());
+        assertTrue(activity.stream().allMatch(event -> id.equals(event.recordId())));
+        assertEquals("Asha", activity.getLast().detail());
+    }
+
+    @Test
     void memberEditsSurviveReopeningWithStableIdAndValidation() throws Exception {
         UUID id = member("   Asha   Dey  ", "+91 00000 00001");
         Member original = service.data().members().getFirst();

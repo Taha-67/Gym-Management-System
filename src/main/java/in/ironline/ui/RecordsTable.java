@@ -130,6 +130,16 @@ final class RecordsTable<T> extends VBox {
             countLabel = "1 " + (noun.equals("memberships") ? "membership" : noun.substring(0, noun.length() - 1));
         }
         count.setText(countLabel);
+        if (filtered.size() <= 7) {
+            double height = 44 + Math.max(3, filtered.size()) * table.getFixedCellSize();
+            table.setPrefHeight(height);
+            table.setMaxHeight(Region.USE_PREF_SIZE);
+            setMaxHeight(Region.USE_PREF_SIZE);
+        } else {
+            table.setPrefHeight(Region.USE_COMPUTED_SIZE);
+            table.setMaxHeight(Double.MAX_VALUE);
+            setMaxHeight(Double.MAX_VALUE);
+        }
     }
 
     private record RowCommand<T>(String title, Glyph icon, String style, Consumer<T> action) {}

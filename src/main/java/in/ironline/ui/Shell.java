@@ -10,6 +10,7 @@ import in.ironline.service.DemoData;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.Reports;
+import in.ironline.service.RevenueReport;
 import javafx.application.Platform;
 import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
@@ -60,12 +61,11 @@ final class Shell {
     private final BorderPane frame = new BorderPane();
     private final BorderPane main = new BorderPane();
     private record Sort(int column, TableColumn.SortType direction) {}
-    private record Visit(Section section, boolean plans, String query, String filter, java.util.UUID selected, List<Sort> sort, double scroll) {}
+    private record Visit(Section section, boolean plans, String query, String filter, java.util.UUID selected,
+                         List<Sort> sort, double scroll, RevenueReport.Range paymentRange, Revenue.Period revenuePeriod) {}
     private final java.util.Deque<Visit> back = new java.util.ArrayDeque<>();
     private final java.util.Deque<Visit> forward = new java.util.ArrayDeque<>();
     private final Button railToggle = new Button();
-    private final Button workspaceShortcut = new Button();
-    private final Button demoReset = new Button();
     private final Button previous = new Button("←");
     private final Button nextPage = new Button("→");
     private final ToggleButton plansLink = new ToggleButton("Plans", Glyph.PLANS.draw(18));
@@ -85,6 +85,7 @@ final class Shell {
     private Button alertsButton;
     private Section section = Section.DASHBOARD;
     private boolean showPlans;
+    private Revenue.Period revenuePeriod = Revenue.Period.SIX;
     private boolean railCollapsed;
     private boolean suppressQuickSearch;
     private final Motion railMotion = new Motion();
@@ -154,6 +155,8 @@ final class Shell {
     Forms forms() { return forms; }
     boolean showPlans() { return showPlans; }
     Section currentSection() { return section; }
+    Revenue.Period revenuePeriod() { return revenuePeriod; }
+    void revenuePeriod(Revenue.Period value) { revenuePeriod = value; }
 
     private HBox topBar() {
         Label word = Ui.label("GymStack", "brand-word");
@@ -173,7 +176,7 @@ final class Shell {
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
         globalSearch.setMinWidth(140);
         globalSearch.setPrefWidth(430);
-        globalSearch.setMaxWidth(540);
+        globalSearch.setMaxWidth(Double.MAX_VALUE);
         globalSearch.textProperty().addListener((obs, old, text) -> {
             if (!suppressQuickSearch) updateQuickJump(text);
         });
@@ -232,16 +235,13 @@ final class Shell {
         export.setMinWidth(Region.USE_PREF_SIZE);
         export.setTooltip(new Tooltip("Export workspace records to text"));
 
-        HBox identity = Ui.row(8, brand);
-        identity.setPrefWidth(RAIL_EXPANDED - 33);
+        HBox identity = Ui.row(9, brand, railToggle);
         identity.setMinWidth(Region.USE_PREF_SIZE);
-        searchBox.setMaxWidth(540);
+        searchBox.setMaxWidth(Double.MAX_VALUE);
         historyButton(previous, "back", "Back (Alt+Left)", () -> travel(back, forward));
         historyButton(nextPage, "forward", "Forward (Alt+Right)", () -> travel(forward, back));
-        HBox history = Ui.row(8, previous, nextPage);
-        Region actionGap = new Region();
-        actionGap.setPrefWidth(14);
-        HBox bar = Ui.row(22, identity, history, searchBox, actionGap, alertsButton, workspaceMenu, export);
+        HBox history = Ui.row(5, previous, nextPage);
+        HBox bar = Ui.row(12, identity, history, searchBox, alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
         shellRoot.widthProperty().addListener((obs, o, width) -> {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;
@@ -286,31 +286,13 @@ final class Shell {
         plansLink.setOnAction(e -> openPlans());
         navItemsBox.getChildren().add(plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
-        railShortcut(workspaceShortcut, Glyph.BOX, () -> workspaceMenu.show());
-        workspaceShortcut.getStyleClass().add("workspace-shortcut");
-        railShortcut(demoReset, Glyph.RENEW, () -> workspaceMenu.getItems().getLast().fire());
-        railToggle.setText("Toggle sidebar");
-        railToggle.getStyleClass().remove("icon-pill-button");
-        railShortcut(railToggle, Glyph.SIDEBAR, this::toggleRail);
-        VBox tools = new VBox(4, workspaceShortcut, demoReset, railToggle);
-        tools.getStyleClass().add("sidebar-tools");
-        sidebarDock = new VBox(navItemsBox, Ui.space(), tools);
+        sidebarDock = new VBox(navItemsBox);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(Region.USE_PREF_SIZE);
         sidebarDock.setMaxWidth(Region.USE_PREF_SIZE);
         BorderPane.setMargin(sidebarDock, new Insets(0, 0, 0, 0));
         return sidebarDock;
-    }
-
-    private void railShortcut(Button button, Glyph icon, Runnable action) {
-        button.setGraphic(icon.draw(18));
-        button.getStyleClass().add("rail-shortcut");
-        button.setAlignment(Pos.CENTER_LEFT);
-        button.setMinWidth(0);
-        button.setMaxWidth(Double.MAX_VALUE);
-        button.setTextOverrun(OverrunStyle.CLIP);
-        button.setOnAction(e -> action.run());
     }
 
     private HBox statusBar() {
@@ -327,10 +309,11 @@ final class Shell {
     private void setRailCollapsed(boolean collapsed, boolean animate) {
         if (railCollapsed == collapsed) return;
         railCollapsed = collapsed;
-        // Text clips at the trailing edge. The icon stays at the same x throughout.
         double target = collapsed ? RAIL_COLLAPSED : RAIL_EXPANDED;
         double start = sidebarDock.getWidth() > 0 ? sidebarDock.getWidth() : sidebarDock.getPrefWidth();
         double distance = Math.abs(target - start) / (RAIL_EXPANDED - RAIL_COLLAPSED);
+        sidebarDock.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("collapsed"), collapsed);
+        railToggle.setAccessibleText(collapsed ? "Expand navigation sidebar" : "Collapse navigation sidebar");
         railMotion.move(sidebarDock.prefWidthProperty(), start, target,
                 animate ? Motion.RAIL_MS * Math.min(1, distance) : 0);
     }
@@ -343,6 +326,7 @@ final class Shell {
         boolean changed = section != next || (next == Section.MEMBERSHIPS && showPlans);
         if (changed) remember();
         if (changed && next == Section.MEMBERSHIPS) showPlans = false;
+        if (changed && next == Section.PAYMENTS) records.paymentRange(null);
         section = next;
         if (changed) render(false);
     }
@@ -356,6 +340,13 @@ final class Shell {
 
     void showExpiring() {
         showMemberships(Membership.Status.EXPIRING.toString());
+    }
+
+    void showPayments(RevenueReport.Range range) {
+        remember();
+        records.paymentRange(range);
+        section = Section.PAYMENTS;
+        render(false);
     }
 
     void showMemberships(String statusFilter) {
@@ -400,7 +391,7 @@ final class Shell {
         return new Visit(section, showPlans, query == null ? "" : query.getText(),
                 filter == null ? "" : String.valueOf(filter.getValue()),
                 table == null ? null : recordId(table.getSelectionModel().getSelectedItem()), order,
-                scroll == null ? 0 : scroll.getVvalue());
+                scroll == null ? 0 : scroll.getVvalue(), records.paymentRange(), revenuePeriod);
     }
 
     private void remember() {
@@ -417,6 +408,8 @@ final class Shell {
         Visit target = source.pop();
         section = target.section();
         showPlans = target.plans();
+        records.restorePaymentRange(target.paymentRange());
+        revenuePeriod = target.revenuePeriod();
         render(false);
         TextField query = (TextField) main.lookup("#record-search");
         if (query != null) {
@@ -471,7 +464,7 @@ final class Shell {
             case MEMBERS -> records.members(summary);
             case TRAINERS -> records.trainers(summary);
             case MEMBERSHIPS -> showPlans ? records.plans() : records.memberships(summary);
-            case PAYMENTS -> records.payments(summary);
+            case PAYMENTS -> records.payments();
         };
         Node outgoing = main.getCenter();
         boolean changedPage = outgoing != null && !java.util.Objects.equals(page.getId(), outgoing.getId());
@@ -502,6 +495,7 @@ final class Shell {
         back.clear();
         forward.clear();
         records.clearFilters();
+        revenuePeriod = Revenue.Period.SIX;
         section = Section.DASHBOARD;
         showPlans = false;
         refresh();
@@ -510,10 +504,6 @@ final class Shell {
 
     private void updateWorkspaceControl() {
         boolean isDemo = app.demo();
-        workspaceShortcut.setText(isDemo ? "Demo Workspace" : "Live Workspace");
-        demoReset.setText("Reset Demo");
-        demoReset.setVisible(isDemo);
-        demoReset.setManaged(isDemo);
         workspaceMenu.setText("Workspace");
         workspaceBadge.setText(isDemo ? "DEMO" : "LIVE");
         workspaceBadge.getStyleClass().removeAll("badge-demo", "badge-live");

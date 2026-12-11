@@ -1,0 +1,105 @@
+package in.ironline.ui;
+
+import in.ironline.service.GymOverview;
+import in.ironline.service.RevenueReport;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+
+import java.time.YearMonth;
+import java.util.List;
+import java.util.function.Consumer;
+
+import static in.ironline.service.Formats.money;
+
+final class Revenue {
+    enum Period {
+        THREE("Last 3 months", 3), SIX("Last 6 months", 6),
+        TWELVE("Last 12 months", 12), ALL("All history", 0);
+
+        private final String label;
+        private final int months;
+
+        Period(String label, int months) {
+            this.label = label;
+            this.months = months;
+        }
+
+        RevenueReport.Range range(YearMonth current) {
+            return new RevenueReport.Range(months == 0 ? null : current.minusMonths(months - 1L), current);
+        }
+
+        @Override public String toString() { return label; }
+    }
+
+    private Revenue() {}
+
+    static VBox panel(Shell shell, GymOverview view, ScrollPane viewport) {
+        var total = Ui.label(money(view.revenue()), "headline-amount");
+        total.getStyleClass().add("metric-value");
+        var selectedTotal = Ui.label("", "period-total");
+        var selectedLabel = Ui.label("", "chart-period");
+        VBox selected = new VBox(1, selectedTotal, selectedLabel);
+        total.setMinWidth(Region.USE_PREF_SIZE);
+        ComboBox<Period> period = Ui.choice(List.of(Period.values()), "Revenue period", Period::toString);
+        period.setId("revenue-period");
+        period.setAccessibleText("Revenue period");
+        period.setMaxWidth(Region.USE_PREF_SIZE);
+        period.setValue(shell.revenuePeriod());
+        Button expand = Ui.button("", Glyph.ARROW_UP_RIGHT, "revenue-expand",
+                () -> shell.forms().revenueAnalysis(report(shell), YearMonth.from(shell.today())));
+        expand.setId("expand-revenue");
+        expand.setAccessibleText("Expand revenue analysis");
+        expand.setTooltip(new javafx.scene.control.Tooltip("Expand revenue analysis"));
+        StackPane plot = new StackPane();
+        plot.prefHeightProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
+                () -> Math.clamp(viewport.getHeight() - 550, 106, 131), viewport.heightProperty()));
+        VBox.setVgrow(plot, Priority.ALWAYS);
+        Consumer<Period> update = value -> {
+            shell.revenuePeriod(value);
+            RevenueReport report = report(shell);
+            selectedTotal.setText(money(report.total()));
+            selectedLabel.setText("Selected period");
+            selected.setVisible(value != Period.ALL);
+            selected.setManaged(value != Period.ALL);
+            plot.getChildren().setAll(chart(report, YearMonth.from(shell.today()), shell.forms()::monthRevenue));
+        };
+        period.valueProperty().addListener((ignored, before, value) -> {
+            if (value != null) update.accept(value);
+        });
+        update.accept(shell.revenuePeriod());
+        HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("Revenue", "section-title"),
+                Ui.space(), period, expand);
+        VBox allTime = new VBox(0, Ui.label("All-time collected", "chart-period"), total);
+        HBox amounts = Ui.row(18, allTime, selected);
+        amounts.setAlignment(Pos.CENTER_LEFT);
+        return Ui.panel("chart-panel", 2, heading, amounts, plot);
+    }
+
+    private static RevenueReport report(Shell shell) {
+        YearMonth current = YearMonth.from(shell.today());
+        return RevenueReport.calculate(shell.revenuePeriod().range(current), shell.data().payments());
+    }
+
+    static Node chart(RevenueReport report, YearMonth current, Consumer<RevenueReport.Month> openMonth) {
+        if (report.paymentCount() == 0) return Ui.empty("No payments in this period", "Choose another period to view collections.");
+        Region chart = DashboardCharts.collectionsChart(report.months(), current, openMonth);
+        if (report.months().size() <= 12) return chart;
+        ScrollPane scroller = new ScrollPane(chart);
+        scroller.setFitToHeight(true);
+        scroller.setFitToWidth(true);
+        scroller.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroller.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroller.setHvalue(1);
+        scroller.getStyleClass().add("revenue-scroll");
+        Ui.keepViewportLive(scroller);
+        return scroller;
+    }
+}
