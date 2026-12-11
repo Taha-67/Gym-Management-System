@@ -2,26 +2,34 @@
 
 ## Native Windows captures
 
-The full-window captures measure 1586 × 992 physical pixels at 125% Windows scaling, except for the window-state checks. All examples use Demo records or synthetic workflow fixtures.
+The maximized captures and recording use the laptop’s 1920 × 1080 physical display at 125% Windows scaling. Restored captures show the visible frame at its actual size. Dialog and form close-ups use the same 125% render scale. All examples use Demo records or synthetic workflow fixtures.
 
 - [Dashboard](screens/dashboard.png), [Members](screens/members.png), [Trainers](screens/trainers.png), [Memberships](screens/memberships.png), [Plans](screens/plans.png), [Payments](screens/payments.png), [collapsed sidebar](screens/sidebar-collapsed.png)
 - [Chart with month, exact amount and payment count](reporting/revenue-chart-focus.png), [expanded revenue](details/revenue-expanded.png), [monthly payments](reporting/revenue-month-in-window.png), [filtered Payments](reporting/payments-filtered.png)
 - [Activity history](reporting/activity-in-window.png), [linked record](reporting/activity-record-in-window.png), [removed record](details/activity-record-unavailable.png)
 - [Member form](details/member-form.png), [trainer form](details/trainer-form.png), [subscription form](details/subscription-form.png), [plan form](details/plan-form.png), [payment form](details/payment-form.png), [validation](details/member-validation.png), [calendar](details/calendar.png), [context menu](details/member-context.png), [renewal notifications](details/renewal-alerts.png)
 - [Empty dashboard](details/dashboard-empty.png), [compact memberships with expanded sidebar](details/subscriptions-compact-expanded.png)
-- [Maximized](window/maximized.png), [restored](window/restored.png), [resized](window/resized.png), [restored after resize](window/restored-after-resize.png), [reopened](window/reopened.png)
+- [Native Maximize button](window/maximized.png), [restored](window/restored.png), [edge resize](window/resized.png), [title-bar double-click](window/title-bar-maximized.png), [reopened maximized](window/reopened.png), [restored after reopening](window/restored-after-resize.png), [reopened restored](window/reopened-restored.png)
 
 The 19-second recording visits all six pages, changes the revenue period, inspects and opens a month, navigates to the filtered ledger and back, opens a record from activity, and toggles the sidebar. [Interaction recording](interaction.mp4)
+
+The locally bundled gym photograph is by Ambitious Studio* | Rick Barrett. Its wide crop shows the weight-training floor through the dashboard’s dark scrim and the same photograph carries through the record screens. [Original photograph](https://unsplash.com/id/foto/gym-besar-dengan-banyak-mesin-w7jYaN7GqyA) · [Unsplash License](https://unsplash.com/license)
 
 ## Data and window behavior
 
 Revenue groups recorded fees by receipt month. The 3-, 6-, and 12-month periods include empty calendar months. All history shows months with recorded fees. Activity entries created by this build store their record ID. Earlier entries open a record when it can be identified from the saved details. The available activity history comes from the existing saved log.
 
-Windows reported a 1920 × 1080 physical work area at 120 DPI. The visible maximized frame matched it on both attempts. Restore returned to the previous window dimensions, including after resizing. The final build also reopened at centered work-area dimensions. The initial build filled this work area during the same native maximize check, so the reported undersized maximize did not reproduce on this machine.
+The baseline opened at 1692 × 1017 visible pixels. Its native Maximize button filled the work area during this check. The Windows Maven wrapper also failed when its cache was an ordinary directory because it indexed an empty link target. After correcting the wrapper, both builds were exercised through their actual `launch.cmd` paths in isolated Demo folders.
+
+Windows reported a physical work area of `(0, 0, 1920, 1080)` at 120 DPI. On the corrected build, the first launch, native Maximize button, title-bar double-click and reopen in the maximized state each produced the same visible frame bounds. The native frame edge resized the window to 1516 × 1017. Restoring after a maximized reopen and reopening after a restored close both recovered the same visible bounds `(114, 28, 1630, 1045)`.
+
+GymStack stores window placement in a separate local preferences file. The first launch uses the maximized work area. Subsequent launches recover the previous state and fit restored bounds to the available monitor. Mixed-DPI displays and a monitor with a reserved taskbar area were outside this check.
 
 ## Verification
 
-All 13 tests passed in standard and reduced-motion modes. The native workflow checks cover chart periods and drill-down, payment filter history, linked or removed activity records, validation, saved records, and Demo/Live isolation. A copy of a v1.0.1 save opened in the prototype. The v1.0.1 application code also read a save written by the prototype. A scratch portable build produced offline launched with its bundled runtime and JNA. The existing release archive kept its recorded SHA-256.
+All 13 tests passed in standard and reduced-motion modes. The desktop regression checks cover chart periods and drill-down, membership filters, Back/Forward, keyboard shortcuts, linked or removed activity records, validation, saved records and Demo/Live isolation. They also check the heading, single-line activity, timestamp and sidebar alignment, the centered donut percentage and separate number columns.
+
+The offline scratch package launched from a fresh extraction with its bundled runtime, JNA and photograph. The portable build opened a synthetic save generated by v1.0.1. The prototype updated that save and v1.0.1 read the updated records. The existing release archive kept its SHA-256.
 
 ```powershell
 .\mvnw.cmd -o -q '-Dgymstack.desktopTest=true' '-Dgymstack.desktopScreenshots=true' verify
