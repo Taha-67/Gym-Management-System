@@ -276,7 +276,9 @@ final class RecordPages {
     static HBox header(String title, String description, Node action) {
         VBox words = new VBox(4, Ui.label(title, "page-title"), Ui.wrapped(description, "page-subtitle"));
         words.setMinWidth(0);
-        HBox header = Ui.row(12, words, Ui.space(), action);
+        if (action instanceof Region region) region.setMinWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(words, Priority.ALWAYS);
+        HBox header = Ui.row(16, words, action);
         header.getStyleClass().add("page-header");
         return header;
     }
@@ -284,6 +286,7 @@ final class RecordPages {
     private static Node page(String title, String description, Node action, Node tabs, Region records) {
         action.setId("page-primary");
         VBox page = new VBox(14, header(title, description, action));
+        page.setId("page-" + title.toLowerCase(java.util.Locale.ROOT));
         page.getStyleClass().add("record-page");
         if (tabs != null) page.getChildren().add(tabs);
         page.getChildren().add(records);
@@ -346,7 +349,7 @@ final class RecordPages {
 
         Runnable placeActions = () -> {
             double available = toolbar.getWidth() - toolbar.getInsets().getLeft() - toolbar.getInsets().getRight();
-            double required = searchBox.prefWidth(-1) + filter.prefWidth(-1) + clearBtn.prefWidth(-1)
+            double required = searchBox.prefWidth(-1) + filter.prefWidth(-1) + (clearBtn.isManaged() ? clearBtn.prefWidth(-1) : 0)
                     + rowActions.prefWidth(-1) + filters.getSpacing() * 4;
             boolean wrap = available > 0 && available < required;
             if (wrap && rowActions.getParent() == filters) {
@@ -360,6 +363,7 @@ final class RecordPages {
             }
         };
         toolbar.widthProperty().addListener((property, before, after) -> placeActions.run());
+        clearBtn.managedProperty().addListener((property, before, after) -> placeActions.run());
         return toolbar;
     }
 

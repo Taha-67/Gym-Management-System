@@ -63,14 +63,15 @@ class DesktopSmokeTest {
             demoDashboardAndSearch(evidence);
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
             registerAndEdit(evidence);
-            addAndAllocateTrainer();
-            createPlanAndRenew();
-            recordAndFilterPayment();
+            addAndAllocateTrainer(evidence);
+            createPlanAndRenew(evidence);
+            recordAndFilterPayment(evidence);
             close();
             open(fixture);
             removeWithConfirmation(evidence);
             switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
+            captureScene(dialog().getScene(), evidence.resolve("reset-demo-dialog.png"));
             fireDialog();
             awaitNotice("Demo records reset.");
             assertEquals(18, fx(() -> app.service().data().members().size()));
@@ -97,6 +98,12 @@ class DesktopSmokeTest {
             return null;
         });
         capture(stage, evidence.resolve("dashboard.png"));
+        if (screenshotsEnabled()) {
+            capturePopup("#workspace-menu", MenuButton.class, MenuButton::show, MenuButton::hide,
+                    ".context-menu", evidence.resolve("workspace-menu.png"), false);
+            capturePopup("#dashboard-actions", MenuButton.class, MenuButton::show, MenuButton::hide,
+                    ".context-menu", evidence.resolve("quick-actions.png"), false);
+        }
 
         verifyNavigationHistory();
         verifyOverviewInteractions(evidence);
@@ -217,6 +224,21 @@ class DesktopSmokeTest {
         captureOpenDetail(evidence, "receipt-details.png");
     }
 
+    private <T> void capturePopup(String id, Class<T> type, java.util.function.Consumer<T> show,
+                                  java.util.function.Consumer<T> hide, String selector, Path file, boolean inDialog) throws Exception {
+        T control = fx(() -> type.cast(inDialog ? dialog().lookup(id) : stage.getScene().lookup(id)));
+        fx(() -> { show.accept(control); return null; });
+        await(() -> popupScene(selector) != null);
+        captureScene(fx(() -> popupScene(selector)), file);
+        fx(() -> { hide.accept(control); return null; });
+    }
+
+    private Scene popupScene(String selector) {
+        return Window.getWindows().stream().filter(Window::isShowing)
+                .map(Window::getScene).filter(scene -> scene != null && scene.lookup(selector) != null)
+                .findFirst().orElse(null);
+    }
+
     private void captureOpenDetail(Path evidence, String name) throws Exception {
         await(() -> dialog().isVisible());
         captureScene(dialog().getScene(), evidence.resolve(name));
@@ -284,7 +306,8 @@ class DesktopSmokeTest {
 
     private void verifyOverviewInteractions(Path evidence) throws Exception {
         // Returning to Overview mounts a new scroll pane. Wait for its first styled layout.
-        await(() -> root(".dashboard-page", Pane.class).getBoundsInLocal().getHeight() > 0
+        await(() -> root(".dashboard-scroll", ScrollPane.class).getOpacity() == 1
+                && root(".dashboard-page", Pane.class).getBoundsInLocal().getHeight() > 0
                 && root(".dashboard-scroll", ScrollPane.class).getViewportBounds().getHeight() > 0
                 && !root(".dashboard-scroll", ScrollPane.class).isNeedsLayout());
         fx(() -> {
@@ -336,6 +359,11 @@ class DesktopSmokeTest {
         Window searchWindow = fx(() -> Window.getWindows().stream().filter(Window::isShowing)
                 .filter(w -> w != stage && w.getScene().lookup(".popover-card") != null).findFirst().orElseThrow());
         captureScene(searchWindow.getScene(), evidence.resolve("global-search.png"));
+        if (screenshotsEnabled()) {
+            fx(() -> { root("#global-search", TextField.class).setText("zz-no-matches"); return null; });
+            captureScene(searchWindow.getScene(), evidence.resolve("global-search-empty.png"));
+            fx(() -> { root("#global-search", TextField.class).setText("a"); return null; });
+        }
         fx(() -> {
             searchWindow.hide();
             TextField field = root("#global-search", TextField.class);
@@ -361,6 +389,15 @@ class DesktopSmokeTest {
         press("#nav-members");
         assertTrue(fx(() -> root("#records-table", TableView.class).getItems().isEmpty()));
         capture(stage, evidence.resolve("members-empty.png"));
+        if (screenshotsEnabled()) {
+            for (String page : java.util.List.of("trainers", "memberships", "plans", "payments")) {
+                press("#nav-" + page);
+                capture(stage, evidence.resolve(page + "-empty.png"));
+            }
+            press("#nav-dashboard");
+            capture(stage, evidence.resolve("dashboard-empty.png"));
+            press("#nav-members");
+        }
         press("#page-primary");
         await(() -> dialog().lookup("#member-name").isFocused());
         captureScene(dialog().getScene(), evidence.resolve("member-form.png"));
@@ -385,6 +422,7 @@ class DesktopSmokeTest {
 
         selectRow(0);
         clickAction("Edit");
+        captureScene(dialog().getScene(), evidence.resolve("member-edit.png"));
         fill("#member-name", "Mina Edited");
         fireDialog();
         awaitNotice("Member updated.");
@@ -392,9 +430,10 @@ class DesktopSmokeTest {
         assertEquals("Mina Edited", fx(() -> app.service().data().members().getFirst().name()));
     }
 
-    private void addAndAllocateTrainer() throws Exception {
+    private void addAndAllocateTrainer(Path evidence) throws Exception {
         press("#nav-trainers");
         press("#page-primary");
+        captureScene(dialog().getScene(), evidence.resolve("trainer-form.png"));
         fill("#trainer-name", "Nila Example");
         fill("#trainer-phone", "0000000500");
         fill("#trainer-specialty", "Mobility");
@@ -403,14 +442,21 @@ class DesktopSmokeTest {
         awaitNotice("Trainer added.");
         selectRow(0);
         clickAction("Edit");
+        captureScene(dialog().getScene(), evidence.resolve("trainer-edit.png"));
         fill("#trainer-capacity", "1");
         fireDialog();
         awaitNotice("Trainer updated.");
         selectRow(0);
         clickAction("Allocate");
+        captureScene(dialog().getScene(), evidence.resolve("allocation-form.png"));
         choose("#allocation-member", 0);
         fireDialog();
         awaitNotice("Trainer allocation saved.");
+        press("#nav-members");
+        selectRow(0);
+        clickAction("Allocate");
+        captureScene(dialog().getScene(), evidence.resolve("allocate-trainer.png"));
+        fx(() -> { ((Button) dialog().lookup("#dialog-cancel")).fire(); return null; });
         fx(() -> {
             GymData data = app.service().data();
             assertEquals(data.trainers().getFirst().id(), data.members().getFirst().trainerId());
@@ -418,18 +464,28 @@ class DesktopSmokeTest {
         });
     }
 
-    private void createPlanAndRenew() throws Exception {
+    private void createPlanAndRenew(Path evidence) throws Exception {
         press("#nav-memberships");
         press("#plans-tab");
         press("#page-primary");
         fill("#plan-name", "Studio Pass");
         fill("#plan-fee", "1249.50");
+        captureScene(dialog().getScene(), evidence.resolve("plan-form.png"));
         fireDialog();
         awaitNotice("Plan created.");
+        selectRow(0);
+        clickAction("Edit plan");
+        captureScene(dialog().getScene(), evidence.resolve("plan-edit.png"));
+        fx(() -> { ((Button) dialog().lookup("#dialog-cancel")).fire(); return null; });
         press("#terms-tab");
         press("#page-primary");
         choose("#subscription-member", 0);
         choose("#subscription-plan", 0);
+        captureScene(dialog().getScene(), evidence.resolve("subscription-form.png"));
+        if (screenshotsEnabled()) {
+            capturePopup("#subscription-start", DatePicker.class, DatePicker::show, DatePicker::hide,
+                    ".date-picker-popup", evidence.resolve("calendar.png"), true);
+        }
         fx(() -> {
             DatePicker start = (DatePicker) dialog().lookup("#subscription-start");
             start.getEditor().requestFocus();
@@ -449,6 +505,7 @@ class DesktopSmokeTest {
 
         selectRow(0);
         clickAction("Renew");
+        captureScene(dialog().getScene(), evidence.resolve("renewal-form.png"));
         fireDialog();
         awaitNotice("Subscription renewed.");
         fx(() -> {
@@ -460,11 +517,12 @@ class DesktopSmokeTest {
         });
     }
 
-    private void recordAndFilterPayment() throws Exception {
+    private void recordAndFilterPayment(Path evidence) throws Exception {
         press("#nav-payments");
         press("#page-primary");
         choose("#payment-membership", 0);
         choose("#payment-method", Payment.Method.UPI.ordinal());
+        captureScene(dialog().getScene(), evidence.resolve("payment-form.png"));
         fireDialog();
         awaitNotice("Payment recorded.");
         fx(() -> {
@@ -570,7 +628,7 @@ class DesktopSmokeTest {
         if (!screenshotsEnabled()) return;
         await(() -> {
             Node main = stage.getScene().lookup(".main-stage");
-            return main instanceof BorderPane pane && pane.getCenter() != null
+            return main instanceof BorderPane pane && pane.getCenter() != null && pane.getCenter().getOpacity() == 1
                     && stage.getScene().lookup(".nav-button:selected") != null;
         });
         captureScene(stage.getScene(), file);
@@ -578,6 +636,7 @@ class DesktopSmokeTest {
 
     private void captureScene(Scene scene, Path file) throws Exception {
         if (!screenshotsEnabled()) return;
+        await(() -> scene.lookup(".popover-card") == null || scene.lookup(".popover-card").getOpacity() == 1);
         BufferedImage screenshot = fx(() -> {
             scene.getRoot().applyCss();
             scene.getRoot().layout();

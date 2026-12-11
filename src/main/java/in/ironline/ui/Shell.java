@@ -88,6 +88,9 @@ final class Shell {
     private boolean railCollapsed;
     private boolean suppressQuickSearch;
     private final Motion railMotion = new Motion();
+    private final Motion pageMotion = new Motion();
+    private final Motion searchMotion = new Motion();
+    private final Motion alertsMotion = new Motion();
     private final Motion feedbackMotion = new Motion();
     private final Pane storageIcon = Glyph.DISK.draw(14);
     private List<JumpEntry> searchResults = List.of();
@@ -166,7 +169,6 @@ final class Shell {
         railToggle.setOnAction(e -> toggleRail());
 
         globalSearch.setId("global-search");
-        globalSearch.setPromptText("Find a member, trainer, plan or payment…");
         globalSearch.setAccessibleText("Global quick search");
         globalSearch.getStyleClass().addAll("search-field", "global-search-field");
         globalSearch.setMinWidth(140);
@@ -194,7 +196,14 @@ final class Shell {
         StackPane.setMargin(searchIcon, new Insets(0, 0, 0, 13));
         StackPane.setAlignment(shortcut, Pos.CENTER_RIGHT);
         StackPane.setMargin(shortcut, new Insets(0, 8, 0, 0));
-        shortcut.visibleProperty().bind(searchBox.widthProperty().greaterThan(340));
+        var wideSearch = searchBox.widthProperty().greaterThan(340);
+        shortcut.visibleProperty().bind(wideSearch);
+        globalSearch.promptTextProperty().bind(javafx.beans.binding.Bindings.when(wideSearch)
+                .then("Find a member, trainer, plan or payment…").otherwise("Find a record…"));
+        var compactSearch = javafx.css.PseudoClass.getPseudoClass("compact");
+        globalSearch.pseudoClassStateChanged(compactSearch, true);
+        wideSearch.addListener((observable, previous, wide) ->
+                globalSearch.pseudoClassStateChanged(compactSearch, !wide));
         HBox.setHgrow(searchBox, Priority.ALWAYS);
 
         alertsButton = new Button();
@@ -450,7 +459,7 @@ final class Shell {
     private void render(boolean focusPlanTab) {
         boolean dashboard = section == Section.DASHBOARD;
         shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("overview"), dashboard);
-        shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("directory"), section == Section.MEMBERS);
+        shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("directory"), !dashboard);
         (section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section)).setSelected(true);
         previous.setDisable(back.isEmpty());
         nextPage.setDisable(forward.isEmpty());
@@ -464,7 +473,10 @@ final class Shell {
             case MEMBERSHIPS -> showPlans ? records.plans() : records.memberships(summary);
             case PAYMENTS -> records.payments(summary);
         };
+        Node outgoing = main.getCenter();
+        boolean changedPage = outgoing != null && !java.util.Objects.equals(page.getId(), outgoing.getId());
         main.setCenter(page);
+        if (changedPage) pageMotion.move(page.opacityProperty(), .93, 1, Motion.PAGE_MS);
 
         if (focusPlanTab) {
             Platform.runLater(() -> {
@@ -542,7 +554,9 @@ final class Shell {
                 Label tag = Ui.label(hit.tag(), "jump-tag");
                 VBox words = new VBox(2, title, sub);
                 words.setMinWidth(0);
-                HBox row = Ui.row(10, words, Ui.space(), tag);
+                HBox.setHgrow(words, Priority.ALWAYS);
+                tag.setMinWidth(Region.USE_PREF_SIZE);
+                HBox row = Ui.row(12, words, tag);
                 row.getStyleClass().add("popover-row");
                 int index = panel.getChildren().size();
                 row.setOnMouseEntered(e -> selectResult(index));
@@ -553,7 +567,10 @@ final class Shell {
         if (!searchResults.isEmpty()) selectResult(0);
         Bounds bounds = globalSearch.localToScreen(globalSearch.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
-            quickJumpPopup.show(globalSearch, bounds.getMinX(), bounds.getMaxY() + 6);
+            if (!quickJumpPopup.isShowing()) {
+                quickJumpPopup.show(globalSearch, bounds.getMinX(), bounds.getMaxY() + 6);
+                searchMotion.move(panel.opacityProperty(), .88, 1, Motion.FEEDBACK_MS);
+            }
         }
     }
 
@@ -650,7 +667,10 @@ final class Shell {
                 VBox words = new VBox(2, name, sub);
                 words.setMinWidth(0);
                 name.setTooltip(new Tooltip(name.getText()));
-                HBox row = Ui.row(8, words, Ui.space(), daysLbl, renewBtn);
+                HBox.setHgrow(words, Priority.ALWAYS);
+                renewBtn.setMinWidth(Region.USE_PREF_SIZE);
+                if (days == 0) daysLbl.getStyleClass().add("renewal-today");
+                HBox row = Ui.row(8, words, daysLbl, renewBtn);
                 row.getStyleClass().addAll("popover-row", "alert-row");
                 panel.getChildren().add(row);
             }
@@ -660,6 +680,7 @@ final class Shell {
         Bounds bounds = alertsButton.localToScreen(alertsButton.getBoundsInLocal());
         if (bounds != null && app.stage().isShowing()) {
             alertsPopup.show(alertsButton, bounds.getMaxX() - panel.prefWidth(-1), bounds.getMaxY() + 6);
+            alertsMotion.move(panel.opacityProperty(), .88, 1, Motion.FEEDBACK_MS);
         }
     }
 

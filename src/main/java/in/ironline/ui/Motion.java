@@ -10,6 +10,7 @@ import javafx.util.Duration;
 /** One interruptible animation per visual property. All calls run on the JavaFX thread. */
 final class Motion {
     static final int RAIL_MS = 180;
+    static final int PAGE_MS = 115;
     static final int FEEDBACK_MS = 140;
     private static final Interpolator EASE = Interpolator.SPLINE(0.22, 1.0, 0.36, 1.0);
     private static final boolean REDUCED = "1".equals(System.getenv("GYMSTACK_REDUCE_MOTION"))

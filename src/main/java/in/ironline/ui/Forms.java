@@ -405,6 +405,7 @@ final class Forms {
         boolean[] pending = {false};
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });
         dialog.setOnShown(event -> {
+            WindowsCaption.style(dialog.getTitle());
             Platform.runLater((initial == null ? cancel : initial)::requestFocus);
         });
         save.addEventFilter(ActionEvent.ACTION, event -> {
@@ -450,6 +451,7 @@ final class Forms {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
         dialog.setTitle(title + " — GymStack");
+        dialog.setOnShown(event -> WindowsCaption.style(dialog.getTitle()));
         DialogPane pane = dialog.getDialogPane();
         pane.getStylesheets().add(GymApp.STYLESHEET);
         pane.getStyleClass().add("gymstack-dialog");
@@ -464,6 +466,7 @@ final class Forms {
         Dialog<ButtonType> dialog = dialog(title, subtitle);
         DialogPane pane = dialog.getDialogPane();
         pane.getButtonTypes().add(ButtonType.CLOSE);
+        pane.lookupButton(ButtonType.CLOSE).getStyleClass().add("secondary");
         VBox body = new VBox(12, content);
         body.getStyleClass().add("dialog-content");
         pane.setContent(boundedBody(body));

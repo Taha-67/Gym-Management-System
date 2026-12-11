@@ -77,6 +77,7 @@ final class Dashboard {
                 content.pseudoClassStateChanged(compact, height.doubleValue() < 673));
         scroll.setFitToHeight(false);
         scroll.setContent(content);
+        scroll.setId("page-overview");
         scroll.getStyleClass().add("dashboard-scroll");
         Ui.keepViewportLive(scroll);
         scroll.setFitToWidth(true);
