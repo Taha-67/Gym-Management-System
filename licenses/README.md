@@ -4,3 +4,5 @@
 - The Windows JavaFX artifacts come from Maven Central. OpenJFX 21.0.13.1 notices are in `OpenJFX/`. This software is based in part on the work of the Independent JPEG Group. [OpenJFX 21.0.13.1 corresponding source](https://github.com/openjdk/jfx21u/tree/21.0.13.1%2B1)
 - Inter is distributed under the SIL Open Font License 1.1. See `Inter-OFL.txt`. [Inter project](https://github.com/rsms/inter)
 - The Maven Wrapper has its Apache license and notice under `.mvn/wrapper/`. [Apache Maven Wrapper](https://maven.apache.org/wrapper/)
+
+- Java Native Access (JNA) is distributed under its upstream dual license. The bundled JAR includes the upstream licenses and notices.

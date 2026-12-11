@@ -32,10 +32,11 @@ $previousJavaHome = $env:JAVA_HOME
 [xml]$pom = Get-Content -Raw -LiteralPath (Join-Path $root 'pom.xml')
 $version = $pom.project.version
 $javafx = $pom.project.properties.'javafx.version'
+$jna = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'jna' }).version
 $jar = "$($pom.project.artifactId)-$version.jar"
 $required = @('GymStack.exe', 'runtime/bin/server/jvm.dll', 'runtime/legal/java.base/LICENSE',
     "app/$jar", 'INSTALL.md', 'Project Source/pom.xml', 'Project Source/scripts/package-local-setup.ps1',
-    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/javafx-graphics-$javafx-win.jar")
+    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/javafx-graphics-$javafx-win.jar", "app/jna-$jna.jar")
 
 New-Item -ItemType Directory -Force -Path $appInput, $payload, $dist | Out-Null
 Push-Location -LiteralPath $root
@@ -43,6 +44,8 @@ try {
     $env:JAVA_HOME = $JdkHome
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'package', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
         '-DincludeScope=runtime', '-DincludeGroupIds=org.openjfx', '-DincludeClassifiers=win', "-DoutputDirectory=$appInput")
+    Invoke-Checked "$root\mvnw.cmd" @('-B', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
+        '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna', "-DoutputDirectory=$appInput")
     Copy-Item -LiteralPath (Join-Path $target $jar) -Destination $appInput
     foreach ($module in @('base', 'graphics', 'controls')) {
         if (!(Test-Path -LiteralPath (Join-Path $appInput "javafx-$module-$javafx-win.jar") -PathType Leaf)) {

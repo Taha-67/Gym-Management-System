@@ -90,10 +90,16 @@ public final class GymApp extends Application {
         VBox loading = new VBox(14, Glyph.mark(42), Ui.label("Opening GymStack", "section-title"), progress);
         loading.setAlignment(Pos.CENTER);
         var screen = Screen.getPrimary().getVisualBounds();
-        scene = new Scene(loading, Math.min(1366, screen.getWidth() - 32),
-                Math.min(820, screen.getHeight() - 36), Color.web("#101213"));
+        scene = new Scene(loading, Color.web("#101213"));
         scene.getStylesheets().add(STYLESHEET);
         stage.setScene(scene);
+        // Set outer window geometry in JavaFX logical coordinates. Windows owns maximized geometry.
+        double width = Math.min(1366, Math.max(stage.getMinWidth(), screen.getWidth() - 32));
+        double height = Math.min(820, Math.max(stage.getMinHeight(), screen.getHeight() - 36));
+        stage.setWidth(width);
+        stage.setHeight(height);
+        stage.setX(screen.getMinX() + (screen.getWidth() - width) / 2);
+        stage.setY(screen.getMinY() + (screen.getHeight() - height) / 2);
         stage.show();
         WindowsCaption.style(stage.getTitle());
         load();
