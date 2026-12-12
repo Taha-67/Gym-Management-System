@@ -65,7 +65,8 @@ dialog::backdrop{background:#050807cc}
 .dialog-inner h2{font-size:1.45rem;letter-spacing:-.035em;margin:0}
 .dialog-inner form,.fields{display:grid;gap:.6rem}
 .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-form label{display:grid;gap:.22rem}
+.field,form label{display:grid;gap:.22rem}
+.field select,form label input{min-width:0}
 form label:has(input[type=checkbox]){display:flex;align-items:center}
 form footer{display:flex;justify-content:end;gap:.55rem;margin-top:.5rem}
 form [role=alert]{color:#ffb9a4}

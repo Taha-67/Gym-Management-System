@@ -21,7 +21,12 @@ const btn = (label,action,id='',classes='') => '<button type="button" class="'+c
   '" data-action="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
 const options = (items,value) => items.map(([key,label])=>'<option value="'+esc(key)+'"'+
   (String(key)===String(value)?' selected':'')+'>'+esc(label)+'</option>').join('');
-const select = (field,title,items,value) => '<label>'+title+'<select name="'+field+'">'+options(items,value)+'</select></label>';
+const select = (field,title,items,value,placeholder='') => {
+  const id = 'dialog-field-'+field;
+  return '<div class="field"><label for="'+id+'">'+title+'</label><select id="'+id+'" name="'+field+'"'+
+    (placeholder?' required><option value="" disabled'+(value?'':' selected')+'>'+placeholder+'</option>':'>')+
+    options(items,value)+'</select></div>';
+};
 const input = (field,title,value='',type='text',attrs='') => '<label>'+title+'<input name="'+field+
   '" type="'+type+'" value="'+esc(value)+'" '+attrs+'></label>';
 const table = (columns,rows) => '<div class="table-wrap"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+c+'</th>').join('')+
@@ -32,6 +37,7 @@ const show = (title,html) => {
   $('#dialog-title').textContent=title;
   body.innerHTML=html;
   if (!dialog.open) dialog.showModal();
+  (body.querySelector('input, select, button') ?? $('#close')).focus();
 };
 function navigate(view,filter='') {
   if (route.view===view && route.filter===filter) return;
@@ -60,6 +66,7 @@ function change(message,view,id,operation) {
   }
   dialog.close();
   render();
+  screen.focus();
   $('#announcement').textContent=message;
 }
 function form(title,fields,submit,operation) {
@@ -92,7 +99,7 @@ function dashboard() {
   const highest=Math.max(1,...groups.map(m=>m.total));
   const chart=groups.map(group=>{
     const label=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'}).format(new Date(group.month+'-01T00:00:00Z'));
-    return '<button type="button" data-action="month" data-id="'+group.month+'" aria-label="'+group.month+', '+money(group.total)+', '+
+    return '<button type="button" data-action="month" data-id="'+group.month+'" aria-label="'+label+' '+group.month.slice(0,4)+', '+money(group.total)+', '+
       group.records.length+' payments"><span class="bar" style="--bar-height:'+Math.round(group.total/highest*76)+'%"></span><span>'+label+'</span></button>';
   }).join('');
   const queue=state.subscriptions.filter(s=>status(s,date)==='Expiring').sort((a,b)=>a.end.localeCompare(b.end));
@@ -166,7 +173,7 @@ function render() {
   const renewalAlert=$('#renewal-alert');
   renewalAlert.hidden=!state.settings.notifications;
   renewalAlert.textContent=state.subscriptions.filter(s=>status(s)==='Expiring').length+' due';
-  renewalAlert.setAttribute('aria-label','Show upcoming renewals');
+  renewalAlert.setAttribute('aria-label',renewalAlert.textContent+' for renewal');
   screen.innerHTML=route.view==='Dashboard'?dashboard():records();
 }
 
@@ -232,8 +239,8 @@ function subscriptionForm(old) {
   const last=old&&state.subscriptions.filter(s=>s.member===old.member).sort((a,b)=>b.end.localeCompare(a.end))[0];
   const start=last&&last.end>=today()?offset(last.end,1):today();
   form(old?'Renew · '+name(old.member):'Add subscription',
-    (old?'':select('member','Member',state.members.map(m=>[m.id,m.name]),''))+
-    select('plan','Plan',offered.map(p=>[p.id,p.name+' · '+money(p.fee)]),old?.plan)+
+    (old?'':select('member','Member',state.members.map(m=>[m.id,m.name]),'','Choose a member'))+
+    select('plan','Plan',offered.map(p=>[p.id,p.name+' · '+money(p.fee)]),offered.find(p=>p.id===old?.plan)?.id,'Choose a plan')+
     input('start','Start date',start,'date','required'),'Save subscription',data=>{
     const member=old?.member??data.get('member');
     const selected=byId('plans',data.get('plan'));
@@ -249,7 +256,7 @@ function subscriptionForm(old) {
 function recordPayment(id) {
   const unpaid=state.subscriptions.filter(s=>!paid(s.id));
   if (!unpaid.length) { show('Record fee','<p>All subscription fees have been recorded.</p>'); return; }
-  form('Record fee',select('subscription','Subscription',unpaid.map(s=>[s.id,name(s.member)+' · '+plan(s.plan)+' · '+money(s.fee)]),id)+
+  form('Record fee',select('subscription','Subscription',unpaid.map(s=>[s.id,name(s.member)+' · '+plan(s.plan)+' · '+dateText(s.start)+' · '+money(s.fee)]),unpaid.find(s=>s.id===id)?.id,'Choose a subscription')+
     input('date','Payment date',today(),'date','required max="'+today()+'"')+
     select('method','Payment method',methods.map(m=>[m,m]),state.settings.method),'Save payment',data=>{
     const subscription=byId('subscriptions',data.get('subscription'));
@@ -266,7 +273,7 @@ function previewReceipt(record) {
 }
 function calendar(date=today()) {
   const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  show('Daily schedule','<label>Choose a day <input id="schedule-date" type="date" value="'+date+'"></label><div id="schedule"></div>');
+  show('Daily schedule','<label for="schedule-date">Choose a day</label> <input id="schedule-date" type="date" value="'+date+'"><div id="schedule"></div>');
   const update=()=>{
     const selected=$('#schedule-date').value;
     if(!selected) return;
@@ -351,7 +358,11 @@ $('#settings').addEventListener('click',settings);
 $('#close').addEventListener('click',()=>dialog.close());
 $('#back').addEventListener('click',()=>travel(back,forward));
 $('#forward').addEventListener('click',()=>travel(forward,back));
-$('#search').addEventListener('keydown',event=>{if(event.key==='Enter') search();});
+$('#search').addEventListener('keydown',event=>{
+  if(event.key!=='Enter') return;
+  event.preventDefault();
+  search();
+});
 $('#reset').addEventListener('click',()=>{
   show('Reset Demo','<p>Replace the fictional records and preferences stored in this browser?</p><div class="tools">'+
     btn('Cancel','close')+'<button class="primary" id="confirm-reset">Reset fictional records</button></div>');
@@ -361,6 +372,7 @@ $('#reset').addEventListener('click',()=>{
     state=fresh;
     back=[];forward=[];route={view:'Dashboard',filter:''};
     dialog.close();render();
+    screen.focus();
     $('#announcement').textContent='Demo records reset.';
   });
 });
