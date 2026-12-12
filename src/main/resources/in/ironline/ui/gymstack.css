@@ -916,13 +916,10 @@
 .dashboard-page { -fx-padding: 9 18 9 18; }
 .dashboard-hero {
     -fx-background-color: #0b1111;
-    -fx-background-image: url("dashboard-gym.jpg");
+    -fx-background-image: url("dashboard-gym.png");
     -fx-background-repeat: no-repeat;
     -fx-background-position: center;
     -fx-background-size: cover;
-}
-.hero-shade {
-    -fx-background-color: linear-gradient(to right,rgba(6,12,12,.92),rgba(6,12,12,.76) 26%,rgba(6,12,12,.19) 57%,rgba(6,12,12,.10) 76%,rgba(6,12,12,.69));
 }
 .dashboard-page .page-header { -fx-padding: 12 24; -fx-background-color: transparent; -fx-alignment: center-left; }
 .dashboard-page .page-title { -fx-font-size: 33; }
@@ -972,6 +969,8 @@
 .dashboard-page .renewal-panel { -fx-padding: 9 13 8 14; }
 .dashboard-page .renewal-panel .dashboard-list-row { -fx-padding: 2 0; -fx-min-height: 36; }
 .dashboard-page .renewal-panel .item-title { -fx-font-family: "Inter SemiBold"; -fx-font-size: 13; }
+.dashboard-page .renewal-outlook-heading { -fx-padding: 5 0 0; -fx-font-family: "Inter SemiBold"; -fx-font-size: 12; }
+.dashboard-page .renewal-outlook-row { -fx-min-height: 35; -fx-padding: 2 0; -fx-border-color: transparent transparent -line transparent; }
 .dashboard-page .queue-avatar { -fx-min-width: 30; -fx-min-height: 30; -fx-pref-width: 30; -fx-pref-height: 30; -fx-background-color: #374737; -fx-text-fill: #f1f5ec; }
 .dashboard-page .renewal-days { -fx-font-size: 12; -fx-min-width: 42; -fx-alignment: center-right; -fx-text-fill: #e2e7de; }
 .dashboard-page .renewal-today { -fx-text-fill: #f0d995; -fx-background-color: rgba(151,119,47,.18); -fx-background-radius: 12; -fx-padding: 4 7; }

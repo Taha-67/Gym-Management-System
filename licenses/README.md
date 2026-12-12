@@ -7,4 +7,5 @@
 
 - Java Native Access (JNA) is distributed under its upstream dual license. The bundled JAR includes the upstream licenses and notices.
 - The record-screen photograph is by Ambitious Studio* | Rick Barrett. GymStack bundles a cropped, optimized JPEG locally under the Unsplash License. [Original photograph](https://unsplash.com/id/foto/gym-besar-dengan-banyak-mesin-w7jYaN7GqyA) · [Unsplash License](https://unsplash.com/license)
-- The dashboard header uses a locally bundled crop of a gym photograph by Max Vakhtbovych under the Pexels License. [Original photograph](https://www.pexels.com/photo/interior-of-modern-fitness-club-with-various-machines-and-equipment-7031705/) · [Pexels License](https://www.pexels.com/license/)
+- The dashboard header uses the unobstructed gym scene cropped from the user-provided reference image.
+- Earlier prototype captures show a gym photograph by Max Vakhtbovych under the Pexels License. [Original photograph](https://www.pexels.com/photo/interior-of-modern-fitness-club-with-various-machines-and-equipment-7031705/) · [Pexels License](https://www.pexels.com/license/)

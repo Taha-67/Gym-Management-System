@@ -35,6 +35,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -589,34 +590,26 @@ class DesktopSmokeTest {
         var view = new GymOverview(original, fx(() -> app.service().today()));
         var eligible = view.expiring();
         assertEquals(5, eligible.size(), "Fresh Demo records should cover five realistic upcoming renewals");
-        fx(() -> {
-            assertEquals(5, root("#renewal-queue", Pane.class).lookupAll(".dashboard-list-row").size());
-            assertEquals("5 renewals pending", root(".renewal-pending", Label.class).getText());
-            var next = eligible.getFirst().end();
-            assertEquals("Next due: " + (next.equals(app.service().today()) ? "Today" : next.format(Formats.SHORT_DATE)),
-                    root(".renewal-next", Label.class).getText());
-            assertRenewalFooterSpacing();
-            return null;
-        });
-        capture(stage, evidence.resolve("dashboard-five-renewals.png"));
+        fx(() -> { assertRenewalLayout(5); return null; });
+        capture(stage, evidence.resolve("renewal-layout-5.png"));
         press("#queue-renew-4");
         await(() -> dialog().isVisible());
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
 
-        Membership unpaid = eligible.stream().filter(term -> view.payment(term.id()) == null).findFirst().orElseThrow();
-        GymData sparse = new GymData(original.members(), original.trainers(), original.plans(),
-                original.memberships().stream().filter(term -> !term.id().equals(unpaid.id())).toList(), original.payments(),
-                original.activity().stream().filter(event -> !unpaid.id().equals(event.recordId())).toList());
         try {
-            fx(() -> { app.service().reset(sparse); return null; });
-            press("#nav-members");
-            press("#nav-dashboard");
-            await(() -> root("#queue-renew-3", Button.class) != null && root("#queue-renew-3", Button.class).getWidth() > 0);
-            fx(() -> {
-                assertEquals("4 renewals pending", root(".renewal-pending", Label.class).getText());
-                assertRenewalFooterSpacing();
-                return null;
-            });
+            for (int count : List.of(4, 3, 1, 0)) {
+                var removed = eligible.stream().skip(count).map(Membership::id).collect(Collectors.toSet());
+                GymData sparse = new GymData(original.members(), original.trainers(), original.plans(),
+                        original.memberships().stream().filter(term -> !removed.contains(term.id())).toList(),
+                        original.payments().stream().filter(payment -> !removed.contains(payment.membershipId())).toList(),
+                        original.activity());
+                fx(() -> { app.service().reset(sparse); return null; });
+                press("#nav-members");
+                press("#nav-dashboard");
+                await(() -> root(".renewal-footer", Pane.class) != null && root(".renewal-footer", Pane.class).getWidth() > 0);
+                fx(() -> { assertRenewalLayout(count); return null; });
+                capture(stage, evidence.resolve("renewal-layout-" + count + ".png"));
+            }
         } finally {
             fx(() -> { app.service().reset(original); return null; });
             press("#nav-members");
@@ -624,10 +617,31 @@ class DesktopSmokeTest {
         }
     }
 
-    private void assertRenewalFooterSpacing() {
+    private void assertRenewalLayout(int count) {
         Pane queue = root("#renewal-queue", Pane.class);
+        assertEquals(count, queue.lookupAll(".dashboard-list-row").size());
+        assertEquals(5 - count, queue.lookupAll(".renewal-outlook-row").size());
+        assertEquals(count + (count == 1 ? " renewal pending" : " renewals pending"),
+                root(".renewal-pending", Label.class).getText());
+        GymData data = app.service().data();
+        var today = app.service().today();
+        var view = new GymOverview(data, today);
+        var eligible = view.expiring();
+        String next = eligible.isEmpty() ? "—" : eligible.getFirst().end().equals(today) ? "Today"
+                : eligible.getFirst().end().format(Formats.SHORT_DATE);
+        assertEquals("Next due: " + next, root(".renewal-next", Label.class).getText());
+        if (count < 5) {
+            var cutoff = today.plusDays(Membership.EXPIRY_WINDOW_DAYS);
+            var firstLater = data.members().stream().map(member -> view.displayMembership(member.id()))
+                    .filter(java.util.Objects::nonNull).map(Membership::end).filter(end -> end.isAfter(cutoff))
+                    .min(Comparator.naturalOrder()).map(Formats.SHORT_DATE::format).orElse("None scheduled");
+            assertTrue(queue.lookupAll(".renewal-outlook-row .item-title").stream().map(Label.class::cast)
+                    .anyMatch(label -> label.getText().equals(firstLater)));
+        }
+        assertEquals(bounds(root("#dashboard-revenue-chart", Pane.class)).getMaxY(), bounds(queue).getMaxY(), .01);
         Bounds footer = bounds(root(".renewal-footer", Pane.class));
-        double lastRow = queue.lookupAll(".dashboard-list-row").stream().map(DesktopSmokeTest::bounds)
+        double lastRow = queue.lookupAll(count == 5 ? ".dashboard-list-row" : ".renewal-outlook-row")
+                .stream().map(DesktopSmokeTest::bounds)
                 .mapToDouble(Bounds::getMaxY).max().orElseThrow();
         assertEquals(4, footer.getMinY() - lastRow, 2);
         assertEquals(9, bounds(queue).getMaxY() - footer.getMaxY(), 2);

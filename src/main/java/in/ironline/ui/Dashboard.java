@@ -7,7 +7,6 @@ import in.ironline.service.GymOverview;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -17,14 +16,18 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
 
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 import static in.ironline.model.Membership.Status.*;
 
 final class Dashboard {
+    private static final int RENEWAL_ROWS = 5;
 
     private Dashboard() {}
 
@@ -108,9 +111,7 @@ final class Dashboard {
         header.setFillHeight(false);
         header.setAlignment(Pos.CENTER_LEFT);
         header.setId("dashboard-heading");
-        Region shade = new Region();
-        shade.getStyleClass().add("hero-shade");
-        StackPane hero = new StackPane(shade, header);
+        StackPane hero = new StackPane(header);
         hero.setId("dashboard-hero");
         hero.getStyleClass().add("dashboard-hero");
         Rectangle rounded = new Rectangle();
@@ -235,9 +236,8 @@ final class Dashboard {
     private static VBox expiring(Shell shell, GymOverview view) {
         Label title = Ui.label("Renewal queue", "section-title");
         List<Membership> memberships = view.expiring();
-        boolean filled = memberships.size() >= 5;
         VBox items = new VBox();
-        for (Membership membership : memberships.stream().limit(5).toList()) {
+        for (Membership membership : memberships.stream().limit(RENEWAL_ROWS).toList()) {
             String name = view.memberName(membership);
             long days = ChronoUnit.DAYS.between(shell.today(), membership.end());
             String time = days == 0 ? "Today" : days == 1 ? "1 day" : days + " days";
@@ -287,7 +287,14 @@ final class Dashboard {
             items.getChildren().add(row);
         }
         if (items.getChildren().isEmpty()) {
-            items.getChildren().add(Ui.wrapped("No active subscriptions expire within seven days.", "empty-line"));
+            HBox empty = Ui.row(8, Glyph.CHECK.draw(16), Ui.wrapped("No active subscriptions expire within seven days.", "muted"));
+            empty.getStyleClass().add("renewal-outlook-row");
+            VBox.setVgrow(empty, Priority.ALWAYS);
+            items.getChildren().add(empty);
+        }
+        int outlookRows = RENEWAL_ROWS - items.getChildren().size();
+        if (outlookRows > 0) {
+            addRenewalOutlook(items, shell, view, outlookRows);
         }
         Button viewAll = Ui.button("View all (" + memberships.size() + ")", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
@@ -308,10 +315,37 @@ final class Dashboard {
         nextDue.setMinWidth(Region.USE_PREF_SIZE);
         HBox footer = Ui.row(7, Glyph.CLOCK.draw(16), pendingLabel, Ui.space(), nextDue);
         footer.getStyleClass().add("renewal-footer");
-        VBox panel = Ui.panel("renewal-panel", 4, queueHeading, items, footer);
-        GridPane.setValignment(panel, VPos.TOP);
-        if (!filled) panel.setMaxHeight(Region.USE_PREF_SIZE);
-        return panel;
+        return Ui.panel("renewal-panel", 4, queueHeading, items, footer);
+    }
+
+    private static void addRenewalOutlook(VBox items, Shell shell, GymOverview view, int rows) {
+        LocalDate today = shell.today();
+        LocalDate cutoff = today.plusDays(Membership.EXPIRY_WINDOW_DAYS);
+        List<LocalDate> laterExpiries = shell.data().members().stream().map(member -> view.displayMembership(member.id()))
+                .filter(Objects::nonNull).map(Membership::end).filter(end -> end.isAfter(cutoff)).toList();
+        String next = laterExpiries.stream().min(Comparator.naturalOrder())
+                .map(Formats.SHORT_DATE::format).orElse("None scheduled");
+        LocalDate outlookEnd = today.plusDays(30);
+        long expiringLater = laterExpiries.stream().filter(end -> !end.isAfter(outlookEnd)).count();
+        long startingSoon = shell.data().memberships().stream().filter(term -> view.member(term.memberId()) != null
+                && term.start().isAfter(today) && !term.start().isAfter(cutoff)).count();
+
+        items.getChildren().add(Ui.label("Renewal outlook", "renewal-outlook-heading"));
+        List<HBox> outlook = List.of(
+                outlookRow("Next expiry after the queue", next),
+                outlookRow("Expiring in 8–30 days", Long.toString(expiringLater)),
+                outlookRow("Starting in the next 7 days", Long.toString(startingSoon)),
+                outlookRow("Queue through", cutoff.format(Formats.SHORT_DATE)));
+        items.getChildren().addAll(outlook.subList(0, rows));
+    }
+
+    private static HBox outlookRow(String title, String value) {
+        Label amount = Ui.label(value, "item-title");
+        amount.setMinWidth(Region.USE_PREF_SIZE);
+        HBox row = Ui.row(8, Ui.label(title, "muted"), Ui.space(), amount);
+        row.getStyleClass().add("renewal-outlook-row");
+        VBox.setVgrow(row, Priority.ALWAYS);
+        return row;
     }
 
     private static void fitGraphic(Button button, Region graphic) {
