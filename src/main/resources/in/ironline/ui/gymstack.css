@@ -974,6 +974,10 @@
 .dashboard-page .queue-avatar { -fx-min-width: 30; -fx-min-height: 30; -fx-pref-width: 30; -fx-pref-height: 30; -fx-background-color: #374737; -fx-text-fill: #f1f5ec; }
 .dashboard-page .renewal-days { -fx-font-size: 12; -fx-min-width: 42; -fx-alignment: center-right; -fx-text-fill: #e2e7de; }
 .dashboard-page .renewal-today { -fx-text-fill: #f0d995; -fx-background-color: rgba(151,119,47,.18); -fx-background-radius: 12; -fx-padding: 4 7; }
+.dashboard-page .renewal-panel .renewal-days { -fx-min-width: 50; -fx-pref-width: 50; -fx-max-width: 50; -fx-padding: 4 5; }
+.dashboard-page .renewal-panel .queue-payment { -fx-min-width: 46; -fx-pref-width: 46; -fx-max-width: 46; -fx-alignment: center; }
+.dashboard-page .renewal-panel .queue-renew { -fx-min-width: 60; -fx-pref-width: 60; -fx-max-width: 60; }
+.dashboard-page .renewal-panel .queue-paid { -fx-min-height: 25; -fx-font-size: 12; -fx-text-fill: #bdcfad; -fx-background-color: rgba(145,171,121,.12); -fx-background-radius: 6; }
 .dashboard-page .button.mini-accent { -fx-background-color: rgba(90,119,62,.15); -fx-border-color: #6b8554; -fx-text-fill: #c0df9d; -fx-background-radius: 16; -fx-border-radius: 16; -fx-padding: 2 10; }
 .dashboard-page .button.mini-accent:hover, .dashboard-page .button.mini-accent:focused { -fx-border-color: #b9db93; -fx-background-color: #2d3d2b; }
 .dashboard-page .activity-panel { -fx-padding: 0; }

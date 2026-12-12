@@ -597,6 +597,18 @@ class DesktopSmokeTest {
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
 
         try {
+            int unpaidRow = java.util.stream.IntStream.range(0, eligible.size())
+                    .filter(index -> view.payment(eligible.get(index).id()) == null).findFirst().orElseThrow();
+            press("#queue-pay-" + unpaidRow);
+            choose("#payment-method", Payment.Method.UPI.ordinal());
+            fireDialog();
+            awaitNotice("Payment recorded.");
+            fx(() -> {
+                assertNull(root("#queue-pay-" + unpaidRow, Button.class));
+                assertEquals("Paid", root("#queue-paid-" + unpaidRow, Label.class).getText());
+                assertRenewalLayout(5);
+                return null;
+            });
             for (int count : List.of(4, 3, 1, 0)) {
                 var removed = eligible.stream().skip(count).map(Membership::id).collect(Collectors.toSet());
                 GymData sparse = new GymData(original.members(), original.trainers(), original.plans(),
@@ -620,6 +632,14 @@ class DesktopSmokeTest {
     private void assertRenewalLayout(int count) {
         Pane queue = root("#renewal-queue", Pane.class);
         assertEquals(count, queue.lookupAll(".dashboard-list-row").size());
+        for (String selector : List.of(".queue-payment", ".renewal-days", ".queue-renew")) {
+            var columns = queue.lookupAll(selector).stream().map(DesktopSmokeTest::bounds).toList();
+            assertEquals(count, columns.size());
+            for (Bounds column : columns) {
+                assertEquals(columns.getFirst().getMinX(), column.getMinX(), .01);
+                assertEquals(columns.getFirst().getWidth(), column.getWidth(), .01);
+            }
+        }
         assertEquals(5 - count, queue.lookupAll(".renewal-outlook-row").size());
         assertEquals(count + (count == 1 ? " renewal pending" : " renewals pending"),
                 root(".renewal-pending", Label.class).getText());
