@@ -15,6 +15,7 @@ aside button{text-align:left;width:100%;background:transparent;border-color:tran
 aside button[aria-current=page]{background:var(--sage);color:#172018;font-weight:650}
 main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .demo-foot{display:flex;justify-content:space-between;gap:1rem;font-size:.75rem;padding:.75rem 1rem;color:var(--muted);border-top:1px solid var(--line)}
+.demo-shell:has(main:empty) + .demo-foot{visibility:hidden}
 .screen-title,.banner,.panel-head,.renewal-row,.renewal-foot,.activity-row{display:flex;justify-content:space-between;align-items:center;gap:.65rem}
 .screen-title{margin-bottom:1rem}
 .screen-title h1,.banner h1{font-size:clamp(1.8rem,4vw,2.8rem);letter-spacing:-.06em;line-height:1.05;margin:.12em 0}
@@ -73,5 +74,22 @@ form [role=alert]{color:#ffb9a4}
 .dialog-inner ul{padding-left:1.2rem}
 .dialog-inner .tools{margin-top:.65rem}
 @media(max-width:1050px){.demo-shell{grid-template-columns:125px minmax(0,1fr)}.dashboard-grid{grid-template-columns:1fr}.queue{margin-top:.2rem!important}}
-@media(max-width:675px){.demo-shell{display:block}.toolbar{flex-wrap:wrap;padding:.55rem}.toolbar search{order:4;max-width:none;flex-basis:100%}aside{border-right:0;padding:.35rem;display:flex;flex-direction:row;flex-wrap:wrap}aside nav{display:flex;flex-wrap:wrap}aside button{width:auto;font-size:.8rem;padding:.34rem .45rem}.summary-row{grid-template-columns:1fr 1fr}.summary-row .panel:last-child{grid-column:1/-1}.banner{align-items:start;padding:.65rem}.banner-actions{flex:0 0 auto}.banner-actions button{font-size:.7rem}.banner p{font-size:.75rem}.chart button{font-size:.6rem}}
+@media(max-width:675px){
+  .toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;padding:.55rem}
+  .toolbar .brand{justify-self:start}
+  .toolbar search{grid-column:1/3;grid-row:2;width:100%;max-width:none;margin:0}
+  .toolbar:has(#renewal-alert[hidden]) search{grid-column:1/-1}
+  #renewal-alert{grid-column:3;grid-row:2;justify-self:end}
+  .demo-shell{display:block}
+  aside{border-right:0;padding:.35rem;display:flex;flex-direction:row;flex-wrap:wrap}
+  aside nav{display:flex;flex-wrap:wrap}
+  aside button{width:auto;font-size:.8rem;padding:.34rem .45rem}
+  .summary-row{grid-template-columns:1fr 1fr}
+  .summary-row .panel:last-child{grid-column:1/-1}
+  .banner{align-items:start;padding:.65rem}
+  .banner-actions{flex:0 0 auto}
+  .banner-actions button{font-size:.7rem}
+  .banner p{font-size:.75rem}
+  .chart button{font-size:.6rem}
+}
 @media(max-width:380px){.fields{grid-template-columns:1fr}.demo-foot{flex-direction:column}.toolbar .brand{font-size:1.05rem}}
