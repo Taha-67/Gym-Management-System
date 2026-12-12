@@ -12,37 +12,44 @@ if ($expectedHash[0] -ne (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('GymStack portable check ' + [guid]::NewGuid().ToString('N'))
 $profilePath = Join-Path $scratch 'Local profile'
 $process = $null
+$windowProcess = $null
 $previousPath = $env:Path
 $previousJavaHome = $env:JAVA_HOME
 $previousLocalAppData = $env:LOCALAPPDATA
 try {
     Expand-Archive -LiteralPath $Archive -DestinationPath $scratch
     $image = Join-Path $scratch 'GymStack'
+    $launcher = Join-Path $image 'GymStack.exe'
     New-Item -ItemType Directory -Path $profilePath | Out-Null
     $env:LOCALAPPDATA = $profilePath
     $env:JAVA_HOME = $null
     $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
-    $process = Start-Process -FilePath (Join-Path $image 'GymStack.exe') -WorkingDirectory $image -PassThru
+    $process = Start-Process -FilePath $launcher -WorkingDirectory $image -PassThru
     $demo = Join-Path $profilePath 'GymStack/data/demo.ser'
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
     while ([DateTime]::UtcNow -lt $deadline) {
         $process.Refresh()
         if ($process.HasExited) { throw "GymStack stopped during startup with exit code $($process.ExitCode)." }
-        if ($process.MainWindowTitle -like 'GymStack*' -and (Test-Path -LiteralPath $demo -PathType Leaf)) {
+        # The Windows jpackage launcher starts a second instance to host the JVM.
+        $windowProcess = Get-Process -Name 'GymStack' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $launcher -and $_.MainWindowTitle -like 'GymStack*' } |
+            Select-Object -First 1
+        if ($windowProcess -and (Test-Path -LiteralPath $demo -PathType Leaf)) {
             Write-Output 'The extracted launcher opened GymStack and initialized the isolated Demo workspace.'
             return
         }
         Start-Sleep -Milliseconds 500
     }
-    throw 'GymStack did not open its window and initialize Demo within 60 seconds.'
+    throw "GymStack startup timed out. Window detected: $([bool]$windowProcess). Demo initialized: $(Test-Path -LiteralPath $demo -PathType Leaf)."
 } finally {
     $env:Path = $previousPath
     $env:JAVA_HOME = $previousJavaHome
     $env:LOCALAPPDATA = $previousLocalAppData
+    if ($windowProcess -and !$windowProcess.HasExited) { $windowProcess.CloseMainWindow() | Out-Null }
     if ($process -and !$process.HasExited) {
-        $process.CloseMainWindow() | Out-Null
         if (!$process.WaitForExit(5000)) {
-            $process.Kill()
+            Get-Process -Name 'GymStack' -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $launcher } | Stop-Process
             $process.WaitForExit()
         }
     }
