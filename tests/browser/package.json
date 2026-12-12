@@ -1,0 +1,14 @@
+{
+  "name": "gymstack-browser-checks",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.12.1",
+    "@playwright/test": "^1.58.2"
+  }
+}

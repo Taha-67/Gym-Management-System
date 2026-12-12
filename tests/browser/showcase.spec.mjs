@@ -1,0 +1,259 @@
+import { test, expect } from '@playwright/test';
+import { AxeBuilder } from '@axe-core/playwright';
+
+const member = 'Synthetic Browser Member';
+const trainer = 'Synthetic Browser Trainer';
+const plan = 'Synthetic Browser Plan';
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const row = (scope, name) => scope.getByRole('row').filter({ hasText: name });
+const nav = (page, name) => button(page.getByRole('navigation', { name: 'Workspace' }), name);
+const select = async (locator, label) => {
+  const value = await locator.getByRole('option', { name: label }).getAttribute('value');
+  await locator.selectOption(value);
+};
+
+test('showcase loads at the Pages project path and links to the demo', async ({ page }) => {
+  const problems = [];
+  page.on('pageerror', error => problems.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  page.on('requestfailed', request => problems.push(request.url()));
+  page.on('response', response => {
+    if (response.status() >= 400) problems.push(response.url());
+  });
+
+  await page.goto('./');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+
+  const walk = page.getByRole('group', { name: 'Choose a workflow' });
+  for (const [name, asset] of [
+    ['Members and trainers', 'members'], ['Subscriptions', 'memberships'],
+    ['Daily operations', 'daily-schedule'], ['Collections', 'revenue-month'],
+  ]) {
+    const step = walk.getByRole('button', { name: new RegExp('^' + name) });
+    await step.focus();
+    await page.keyboard.press('Enter');
+    await expect(step).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => page.locator('#walk-image').evaluate(
+      (image, name) => image.complete && image.naturalWidth > 0 && image.currentSrc.endsWith('/' + name + '.webp'), asset,
+    )).toBe(true);
+  }
+  for (const link of await page.locator('a[href^="#"]').all()) {
+    const target = await link.getAttribute('href');
+    await expect(page.locator(target)).toHaveCount(1);
+  }
+  await expect(page.getByRole('link', { name: 'Windows x64 ZIP' })).toHaveAttribute(
+    'href', /\/releases\/latest\/download\/GymStack-Local-Setup\.zip$/,
+  );
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('link', { name: 'Open the interactive demo' }).click();
+  await expect(page).toHaveURL(/\/Gym-Management-System\/demo\/$/);
+  await expect(page.getByRole('heading', { name: 'Gym overview' })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(problems).toEqual([]);
+});
+
+test('member, trainer, subscription, payment, and renewal stay linked', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('demo/');
+  const dialog = page.getByRole('dialog');
+  const save = name => button(dialog, name).click();
+  await nav(page, 'Trainers').click();
+  await button(page, 'Add trainer').click();
+  await dialog.getByLabel('Fictional name').fill(trainer);
+  await dialog.getByLabel('Specialty').fill('Mobility');
+  await dialog.getByLabel('Member capacity').fill('1');
+  await save('Save trainer');
+
+  await nav(page, 'Members').click();
+  await button(page, 'Register member').click();
+  await dialog.getByLabel('Fictional name').fill(member);
+  await save('Save member');
+  await page.getByLabel('Member status filter').selectOption('No membership');
+  await button(row(page, member), 'Allocate trainer').click();
+  await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
+  await save('Save allocation');
+  await expect(row(page, member)).toContainText(trainer);
+  await button(row(page, 'Meera Paul'), 'Allocate trainer').click();
+  await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
+  await save('Save allocation');
+  await expect(dialog.getByRole('alert')).toContainText('at capacity');
+  await page.keyboard.press('Escape');
+  await nav(page, 'Trainers').click();
+  await button(row(page, trainer), 'Roster').click();
+  await expect(dialog).toContainText(member);
+  await page.keyboard.press('Escape');
+
+  await nav(page, 'Plans').click();
+  await button(page, 'Add plan').click();
+  await dialog.getByLabel('Plan name').fill(plan);
+  await dialog.getByLabel('Fee in INR').fill('2345.67');
+  await save('Save plan');
+  await nav(page, 'Memberships').click();
+  await button(page, 'Add subscription').click();
+  await expect(dialog.getByLabel('Member', { exact: true })).toHaveValue('');
+  await save('Save subscription');
+  await expect(dialog).toBeVisible();
+  await select(dialog.getByLabel('Member', { exact: true }), member);
+  await select(dialog.getByLabel('Plan', { exact: true }), new RegExp(plan));
+  const beginning = await dialog.getByLabel('Start date').inputValue();
+  await save('Save subscription');
+  await page.getByLabel('Subscription status filter').selectOption('Unpaid');
+  await expect(row(page, member)).toContainText('Unpaid');
+
+  await nav(page, 'Payments').click();
+  await button(page, 'Record fee').click();
+  await expect(dialog.getByLabel('Subscription', { exact: true })).toHaveValue('');
+  await save('Save payment');
+  await expect(dialog).toBeVisible();
+  await select(dialog.getByLabel('Subscription', { exact: true }), new RegExp(member));
+  await dialog.getByLabel('Payment method').selectOption('UPI');
+  await save('Save payment');
+  await button(row(page, member), 'Receipt').click();
+  await expect(dialog).toContainText(member);
+  await expect(dialog).toContainText(plan);
+  await expect(dialog).toContainText('₹2,345.67');
+  await expect(dialog).toContainText('UPI');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+
+  await nav(page, 'Memberships').click();
+  await page.getByLabel('Subscription status filter').selectOption('Active');
+  const paid = row(page, member);
+  await expect(paid).toContainText('Active · Paid');
+  await button(paid, 'Renew').click();
+  await dialog.getByLabel('Start date').fill(beginning);
+  await save('Save subscription');
+  await expect(dialog.getByRole('alert')).toContainText('overlaps');
+  await page.keyboard.press('Escape');
+  await button(paid, 'Renew').click();
+  expect(await dialog.getByLabel('Start date').inputValue()).not.toBe(beginning);
+  await save('Save subscription');
+  await page.getByLabel('Subscription status filter').selectOption('Upcoming');
+  await expect(row(page, member)).toContainText('Upcoming · Unpaid');
+
+  await nav(page, 'Dashboard').click();
+  await page.getByLabel('Revenue period').selectOption('3');
+  const chart = page.locator('.chart');
+  await expect(chart.getByRole('button')).toHaveCount(3);
+  const currentMonth = chart.getByRole('button').last();
+  await currentMonth.click();
+  await expect(dialog).toContainText('Monthly collections');
+  await expect(row(dialog, member)).toContainText('₹2,345.67');
+  await button(row(dialog, member), 'Receipt').click();
+  await expect(dialog).toContainText(member);
+  await page.keyboard.press('Escape');
+
+  await button(page, 'View all').click();
+  await dialog.getByRole('button', { name: new RegExp('^Payment recorded · ' + member) }).click();
+  await expect(dialog).toContainText('Payment receipt');
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
+test('keyboard search, settings, calendar, persistence, and reset work together', async ({ page }) => {
+  await page.goto('demo/');
+  const dialog = page.getByRole('dialog');
+  const search = page.getByRole('searchbox', { name: 'Search records' });
+  await page.keyboard.press('Control+k');
+  await expect(search).toBeFocused();
+  await search.fill('Maya Dutta');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveAccessibleName('Search results');
+  await expect(button(dialog, 'Maya Dutta')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Fictional name')).toHaveValue('Maya Dutta');
+  await expect(dialog.getByLabel('Fictional name')).toBeFocused();
+  await dialog.getByLabel('Fictional name').fill('Maya Demo Edited');
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      Storage.prototype.setItem = save;
+      throw new DOMException('Simulated write failure', 'QuotaExceededError');
+    };
+  });
+  await button(dialog, 'Save member').click();
+  await expect(dialog.getByRole('alert')).toContainText('Browser storage is unavailable');
+  await button(dialog, 'Save member').click();
+
+  await button(page, 'Settings').click();
+  await dialog.getByLabel('Branch', { exact: true }).fill('Synthetic branch');
+  await dialog.getByLabel('Opening days, comma-separated').fill('Mon');
+  await dialog.getByLabel('Opens', { exact: true }).fill('08:00');
+  await dialog.getByLabel('Closes', { exact: true }).fill('18:00');
+  await dialog.getByLabel('Include renewals in workspace summary').uncheck();
+  await button(dialog, 'Save preferences').click();
+  await expect(page.getByRole('button', { name: /due for renewal/ })).toBeHidden();
+  await page.getByRole('button').filter({ hasText: /^\d{1,2} [A-Za-z]{3} \d{4}$/ }).click();
+  await dialog.getByLabel('Choose a day').fill('2026-12-14');
+  await expect(dialog).toContainText('08:00 – 18:00');
+  await expect(dialog).toContainText('Synthetic branch');
+  await dialog.getByLabel('Choose a day').fill('2026-12-15');
+  await expect(dialog).toContainText('Closed');
+  await page.keyboard.press('Escape');
+
+  await nav(page, 'Members').click();
+  await nav(page, 'Payments').click();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(row(page, 'Maya Demo Edited')).toBeVisible();
+  await button(page, 'Go forward').click();
+  await expect(page.getByRole('heading', { name: 'Payments', exact: true })).toBeVisible();
+  await page.reload();
+  await nav(page, 'Members').click();
+  await expect(row(page, 'Maya Demo Edited')).toBeVisible();
+  await button(page, 'Settings').click();
+  await expect(dialog.getByLabel('Branch', { exact: true })).toHaveValue('Synthetic branch');
+  await page.keyboard.press('Escape');
+
+  await button(page, 'Reset Demo').click();
+  await button(dialog, 'Reset fictional records').click();
+  await page.reload();
+  await nav(page, 'Members').click();
+  await expect(row(page, 'Maya Dutta')).toBeVisible();
+  await expect(row(page, 'Maya Demo Edited')).toHaveCount(0);
+  await button(page, 'Settings').click();
+  await expect(dialog.getByLabel('Branch', { exact: true })).toHaveValue('Main branch');
+});
+
+test('a renewal queue payment targets the selected term and shows later expirations', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 12, 12));
+  await page.goto('demo/');
+  const queue = page.locator('.queue');
+  const renewal = queue.locator('.renewal-row').filter({ hasText: 'Rohan Das' });
+  const dialog = page.getByRole('dialog');
+  await button(renewal, 'Pay').click();
+  await expect(dialog.getByLabel('Subscription', { exact: true }).locator('option:checked')).toContainText('Rohan Das');
+  await button(dialog, 'Save payment').click();
+  await expect(renewal).toContainText('Paid');
+  await expect(button(renewal, 'Pay')).toHaveCount(0);
+  await page.clock.setFixedTime(new Date(2026, 11, 14, 12));
+  await nav(page, 'Payments').click();
+  await nav(page, 'Dashboard').click();
+  await expect(queue).toContainText('Renewal outlook');
+  await expect(queue).toContainText('Next after the queue');
+});
+
+test('showcase and demo fit phones, tablets, and desktops with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('./');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe('auto');
+    await page.goto('demo/');
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await nav(page, 'Memberships').click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await button(page, 'Add subscription').click();
+    const dialog = page.getByRole('dialog');
+    const bounds = await dialog.boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expect(dialog.getByLabel('Member', { exact: true })).toBeVisible();
+  }
+});

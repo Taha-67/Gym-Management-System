@@ -66,6 +66,8 @@ try {
     $sources = Join-Path $image 'Project Source'
     # Deliberately include only project source and documentation. Live data and Git metadata stay local.
     $sourcePaths = @('src/main', 'src/test', '.mvn/wrapper', '.github/workflows',
+        'tests/browser/.gitignore', 'tests/browser/package.json', 'tests/browser/package-lock.json',
+        'tests/browser/playwright.config.mjs', 'tests/browser/server.mjs', 'tests/browser/showcase.spec.mjs',
         'scripts/package-local-setup.ps1', 'scripts/verify-portable.ps1', 'scripts/gymstack.ico',
         'docs/gymstack-logo.svg', 'docs/screenshots', 'docs/design-reference', 'docs/releases',
         'docs/final-desktop/interaction.mp4', 'docs/final-desktop/exact-dashboard', 'site', 'licenses',
