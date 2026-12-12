@@ -88,6 +88,14 @@ For development, use a Java 21 JDK on Windows. Run `launch.cmd` to start the pro
 .\scripts\package-local-setup.ps1
 ```
 
+The showcase and demo can be checked with Chromium and Node.js 22.12 or later.
+
+```sh
+npm --prefix tests/browser ci
+npm exec --prefix tests/browser -- playwright install chromium
+npm --prefix tests/browser test
+```
+
 [Design and structure](DESIGN.md) · [Windows builds](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest)
 
 ## License and assets
