@@ -909,6 +909,8 @@
 .app-shell .rail-shortcut { -fx-padding: 0 0 0 15; -fx-graphic-text-gap: 12; -fx-background-color: transparent; }
 .app-shell .rail-shortcut:hover, .app-shell .workspace-shortcut { -fx-background-color: #232e28; }
 .sidebar-tools { -fx-border-color: -edge transparent transparent transparent; -fx-padding: 10 0 0; }
+.app-shell .sidebar-tools .rail-shortcut { -fx-alignment: center-left; -fx-border-color: transparent; }
+.app-shell .sidebar-tools .rail-shortcut:focused { -fx-border-color: -accent; }
 
 .app-shell:overview .status-bar { -fx-min-height: 21; -fx-background-color: transparent; }
 .dashboard-page { -fx-padding: 9 18 9 18; }
@@ -916,7 +918,7 @@
     -fx-background-color: #0b1111;
     -fx-background-image: url("dashboard-gym.jpg");
     -fx-background-repeat: no-repeat;
-    -fx-background-position: 50% 66%;
+    -fx-background-position: center;
     -fx-background-size: cover;
 }
 .hero-shade {
@@ -927,6 +929,13 @@
 .dashboard-page .page-subtitle { -fx-font-size: 15; }
 .dashboard-page .workspace-menu { -fx-min-height: 29; -fx-padding: 2 9; -fx-font-size: 12; -fx-background-color: rgba(17,25,24,.9); }
 .dashboard-page .overview-date { -fx-font-size: 13; }
+.dashboard-page .overview-calendar {
+    -fx-min-height: 27; -fx-padding: 2 8;
+    -fx-background-color: rgba(17,25,24,.76); -fx-border-color: -glass-edge;
+    -fx-background-radius: 7; -fx-border-radius: 7;
+}
+.dashboard-page .overview-calendar:hover { -fx-background-color: -control; }
+.dashboard-page .overview-calendar:focused { -fx-border-color: -accent; }
 .dashboard-page .panel, .dashboard-page .summary-button {
     -fx-background-color: -glass-face, -glass-reflection;
     -fx-background-insets: 0, 1;
@@ -1079,6 +1088,9 @@
 }
 .gymstack-dialog .detail-line { -fx-padding: 10 0; }
 .gymstack-dialog .detail-value { -fx-text-fill: #eff5ef; }
+.gymstack-dialog .settings-section { -fx-padding: 0 0 11; -fx-border-color: transparent transparent -line transparent; }
+.gymstack-dialog #schedule-results .detail-line > .muted { -fx-min-width: 155; }
+.gymstack-dialog #schedule-results .text-button { -fx-alignment: center-left; -fx-content-display: left; }
 .context-menu, .combo-box-popup .list-view, .date-picker-popup, .popover-card {
     -fx-background-color: -menu-surface;
     -fx-border-color: -glass-edge;
@@ -1117,7 +1129,7 @@
 }
 
 
-.app-shell .sidebar:collapsed .nav-button {
+.app-shell .sidebar:collapsed .nav-button, .app-shell .sidebar:collapsed .sidebar-tools .rail-shortcut {
     -fx-content-display: graphic-only; -fx-alignment: center; -fx-padding: 0;
 }
 .app-shell #rail-toggle { -fx-min-width: 30; -fx-pref-width: 30; -fx-min-height: 31; }

@@ -15,12 +15,21 @@ import javafx.stage.Screen;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static in.ironline.service.Formats.date;
 import static in.ironline.service.Formats.money;
@@ -33,6 +42,126 @@ final class Forms {
     Forms(GymApp app, Shell shell) {
         this.app = app;
         this.shell = shell;
+    }
+
+    void workspaceSettings() {
+        WorkspaceSettings settings = app.settings();
+        TextField name = text("settings-gym-name", settings.gymName(), "Gym name");
+        TextField branch = text("settings-branch", settings.branch(), "Branch name");
+        TextField location = text("settings-location", settings.location(), "Address or location");
+        TextField opens = text("settings-opens", settings.opens() == null ? "" : settings.opens().toString(), "e.g. 06:00");
+        TextField closes = text("settings-closes", settings.closes() == null ? "" : settings.closes().toString(), "e.g. 22:00");
+        var openDays = new EnumMap<DayOfWeek, CheckBox>(DayOfWeek.class);
+        FlowPane weekdays = new FlowPane(10, 3);
+        for (DayOfWeek day : DayOfWeek.values()) {
+            CheckBox enabled = new CheckBox(day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH));
+            enabled.setAccessibleText(day.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+            enabled.setSelected(settings.openDays().contains(day));
+            openDays.put(day, enabled);
+            weekdays.getChildren().add(enabled);
+        }
+        String chooseMethod = "Ask when recording";
+        List<String> methods = new ArrayList<>(List.of(chooseMethod));
+        Arrays.stream(Payment.Method.values()).map(Payment.Method::toString).forEach(methods::add);
+        ComboBox<String> method = Ui.choice(methods, "Default payment method", value -> value);
+        method.setId("settings-payment-method");
+        method.setValue(settings.paymentMethod() == null ? chooseMethod : settings.paymentMethod().toString());
+        CheckBox renewals = new CheckBox("Show the renewal count on the notification bell");
+        renewals.setId("settings-renewal-badge");
+        renewals.setSelected(settings.renewalBadge());
+
+        VBox profile = settingsSection("Gym profile", Ui.row(12, field("Gym name", name), field("Branch", branch)),
+                field("Location", location));
+        VBox hours = settingsSection("Business hours", weekdays,
+                Ui.row(12, field("Opens (24-hour)", opens), field("Closes (24-hour)", closes)));
+        VBox operations = settingsSection("Billing and notifications", field("Default payment method", method), renewals);
+        String workspace = app.demo() ? "Demo" : "Live";
+        form("Settings", workspace + " workspace preferences are stored on this device.", "Save settings", name, () -> {
+            LocalTime opening;
+            LocalTime closing;
+            try {
+                opening = opens.getText().isBlank() ? null : LocalTime.parse(opens.getText().strip());
+                closing = closes.getText().isBlank() ? null : LocalTime.parse(closes.getText().strip());
+            } catch (DateTimeParseException invalid) {
+                throw new GymException("Enter both times in 24-hour format, such as 06:00 and 22:00, or leave both blank.");
+            }
+            var days = EnumSet.noneOf(DayOfWeek.class);
+            openDays.forEach((day, check) -> { if (check.isSelected()) days.add(day); });
+            Payment.Method defaultMethod = Arrays.stream(Payment.Method.values())
+                    .filter(option -> option.toString().equals(method.getValue())).findFirst().orElse(null);
+            WorkspaceSettings updated;
+            try {
+                updated = new WorkspaceSettings(name.getText().strip(), branch.getText().strip(), location.getText().strip(),
+                        opening, closing, days, defaultMethod, renewals.isSelected());
+            } catch (IllegalArgumentException invalid) {
+                throw new GymException(invalid.getMessage());
+            }
+            return () -> app.saveSettings(updated);
+        }, "Workspace settings saved.", profile, hours, operations);
+    }
+
+    private static VBox settingsSection(String title, Node... fields) {
+        VBox section = new VBox(8, fields);
+        section.getChildren().addFirst(Ui.label(title, "section-title"));
+        section.getStyleClass().add("settings-section");
+        return section;
+    }
+
+    void dailySchedule() {
+        LocalDate today = shell.today();
+        DatePicker picker = Ui.date(today);
+        picker.setId("schedule-date");
+        picker.setAccessibleText("Schedule date");
+        picker.setEditable(false);
+        Button previous = Ui.button("‹", null, "secondary", () -> picker.setValue(picker.getValue().minusDays(1)));
+        previous.setAccessibleText("Previous day");
+        Button next = Ui.button("›", null, "secondary", () -> picker.setValue(picker.getValue().plusDays(1)));
+        next.setId("schedule-next-day");
+        next.setAccessibleText("Next day");
+        Button current = Ui.button("Today", null, "secondary", () -> picker.setValue(today));
+        HBox.setHgrow(picker, Priority.ALWAYS);
+        VBox results = new VBox(4);
+        results.setId("schedule-results");
+        WorkspaceSettings settings = app.settings();
+        String venue = List.of(settings.gymName(), settings.branch(), settings.location()).stream()
+                .filter(text -> !text.isBlank()).collect(Collectors.joining(" · "));
+        VBox content = new VBox(12, Ui.row(8, previous, picker, next, current), results);
+        Dialog<ButtonType> dialog = createDetailDialog("Daily schedule",
+                venue.isEmpty() ? "Subscriptions and payments by day." : venue, content);
+        GymData data = shell.data();
+        GymOverview view = overview();
+        showScheduleDay(dialog, results, data, view, settings, today);
+        picker.valueProperty().addListener((observable, before, selected) -> {
+            if (selected == null) return;
+            showScheduleDay(dialog, results, data, view, settings, selected);
+            dialog.getDialogPane().getScene().getWindow().sizeToScene();
+        });
+        dialog.show();
+    }
+
+    private void showScheduleDay(Dialog<ButtonType> dialog, VBox results, GymData data, GymOverview view,
+                                 WorkspaceSettings settings, LocalDate day) {
+        var starts = data.memberships().stream().filter(term -> term.start().equals(day)).toList();
+        var ends = data.memberships().stream().filter(term -> term.end().equals(day)).toList();
+        var payments = data.payments().stream().filter(payment -> payment.paidOn().equals(day)).toList();
+        results.getChildren().setAll(fact("Business hours", settings.hours(day.getDayOfWeek())),
+                fact("Subscriptions starting", Integer.toString(starts.size())),
+                fact("Subscriptions ending", Integer.toString(ends.size())),
+                fact("Payments recorded", payments.size() + "  ·  " + money(GymOverview.total(payments))));
+        for (Membership term : starts) results.getChildren().add(scheduleSubscription(dialog, term, view, "Starts"));
+        for (Membership term : ends) results.getChildren().add(scheduleSubscription(dialog, term, view, "Ends"));
+        for (Payment payment : payments) {
+            results.getChildren().add(detailAction(dialog, payment.memberName() + " · " + money(payment.amount()),
+                    Glyph.PAYMENTS, "text-button", () -> paymentDetails(payment)));
+        }
+        if (starts.isEmpty() && ends.isEmpty() && payments.isEmpty()) {
+            results.getChildren().add(Ui.wrapped("No subscription dates or payments on this day.", "empty-line"));
+        }
+    }
+
+    private Button scheduleSubscription(Dialog<ButtonType> dialog, Membership term, GymOverview view, String verb) {
+        return detailAction(dialog, verb + " · " + view.memberName(term) + " · " + term.planName(),
+                Glyph.PLANS, "text-button", () -> membershipDetails(term, view));
     }
 
     void member(Member current) {
@@ -338,6 +467,7 @@ final class Forms {
         paidOn.setId("payment-date");
         ComboBox<Payment.Method> method = Ui.choice(List.of(Payment.Method.values()), "Choose method", Object::toString);
         method.setId("payment-method");
+        method.setValue(app.settings().paymentMethod());
         Label amount = Ui.wrapped(current == null ? "Choose a subscription to see the amount." : money(current.fee()), "preview");
         membership.valueProperty().addListener((property, old, value) -> amount.setText(value == null
                 ? "Choose a subscription to see the amount." : "Amount due  " + money(value.fee())));

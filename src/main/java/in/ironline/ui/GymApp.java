@@ -53,6 +53,7 @@ public final class GymApp extends Application {
     private volatile AutoCloseable lock;
     private Shell shell;
     private GymService service;
+    private WorkspaceSettings settings;
     private boolean demo;
     private boolean busy;
 
@@ -105,13 +106,13 @@ public final class GymApp extends Application {
             if (lock == null) lock = FileGymStore.lockDirectory(directory);
             Path marker = directory.resolve("workspace.txt");
             boolean startingDemo = !Files.exists(marker) || !"live".equals(Files.readString(marker).strip());
-            return new Workspace(startingDemo, open(startingDemo));
+            return open(startingDemo);
         }, workspace -> {
-            demo = workspace.demo();
-            service = workspace.service();
+            use(workspace);
             shell = new Shell(this);
             scene.setRoot(shell.root());
             shell.refresh();
+            if (workspace.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
         }, this::startupError);
     }
 
@@ -124,15 +125,38 @@ public final class GymApp extends Application {
         scene.setRoot(page);
     }
 
-    private GymService open(boolean demo) throws IOException {
-        return new GymService(new FileGymStore(directory, demo), clock,
+    private Workspace open(boolean demo) throws IOException {
+        GymService service = new GymService(new FileGymStore(directory, demo), clock,
                 demo ? DemoData.create(LocalDate.now(clock)) : new GymData());
+        WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
+        try {
+            return new Workspace(demo, service, WorkspaceSettings.load(settingsPath(demo), defaults), false);
+        } catch (IOException unreadable) {
+            return new Workspace(demo, service, defaults, true);
+        }
+    }
+
+    private void use(Workspace workspace) {
+        demo = workspace.demo();
+        service = workspace.service();
+        settings = workspace.settings();
+    }
+
+    private Path settingsPath(boolean demo) {
+        return directory.resolve(demo ? "demo-settings.properties" : "live-settings.properties");
+    }
+
+    WorkspaceSettings settings() { return settings; }
+
+    void saveSettings(WorkspaceSettings updated) throws IOException {
+        updated.save(settingsPath(demo));
+        settings = updated;
     }
 
     void switchWorkspace() {
         boolean target = !demo;
         run(() -> {
-            GymService next = open(target);
+            Workspace next = open(target);
             Path marker = directory.resolve("workspace.txt");
             Path pending = Files.createTempFile(directory, "workspace-", ".tmp");
             try {
@@ -143,9 +167,9 @@ public final class GymApp extends Application {
             }
             return next;
         }, next -> {
-            service = next;
-            demo = target;
+            use(next);
             shell.workspaceChanged();
+            if (next.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
         }, message -> shell.notice(message, true));
     }
 
@@ -184,5 +208,5 @@ public final class GymApp extends Application {
         if (lock != null) lock.close();
     }
 
-    private record Workspace(boolean demo, GymService service) {}
+    private record Workspace(boolean demo, GymService service, WorkspaceSettings settings, boolean settingsUnreadable) {}
 }

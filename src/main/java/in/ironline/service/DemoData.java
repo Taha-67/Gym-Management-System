@@ -36,12 +36,12 @@ public final class DemoData {
             members.add(member);
             activity.add(new Activity(joined, MEMBER, "Member registered", member.name(), member.id()));
 
-            if (index >= 16) continue;
+            if (index >= 17) continue;
             Plan plan;
             LocalDate start;
-            if (index < 4) {
+            if (index < 4 || index == 16) {
                 plan = plans.getFirst();
-                start = today.minusMonths(1).plusDays(index * 2L + 2);
+                start = renewalStart(today, index == 16 ? 6 : index * 2 + 1, plan.term());
             } else if (index < 10) {
                 plan = plans.get(1);
                 start = today.minusMonths(2).plusDays(index * 3L);
@@ -62,7 +62,7 @@ public final class DemoData {
             terms.add(membership);
             LocalDate booked = start.isAfter(today) ? today : start;
             activity.add(new Activity(booked, MEMBERSHIP, "Membership created", member.name() + " · " + plan.name(), membership.id()));
-            if (index == 3 || index == 15) continue;
+            if (index == 3 || index == 15 || index == 16) continue;
             Payment.Method method = Payment.Method.values()[index % Payment.Method.values().length];
             LocalDate paid = index == 0 ? today : booked;
             Payment payment = new Payment(UUID.randomUUID(), membership.id(), member.name(), plan.name(), plan.fee(), paid, method);
@@ -75,5 +75,14 @@ public final class DemoData {
         Collections.reverse(activity);
         activity.sort(Comparator.comparing(Activity::date).reversed());
         return new GymData(members, trainers, plans, terms, payments, activity.stream().limit(50).toList());
+    }
+
+    private static LocalDate renewalStart(LocalDate today, int daysUntilDue, Plan.Term term) {
+        LocalDate start = today.plusDays(daysUntilDue + 1L).minusMonths(term.months());
+        LocalDate lastDue = today.plusDays(Membership.EXPIRY_WINDOW_DAYS);
+        // Calendar months can clamp the start date near month-end.
+        while (Membership.expiryFor(start, term).isBefore(today)) start = start.plusDays(1);
+        while (Membership.expiryFor(start, term).isAfter(lastDue)) start = start.minusDays(1);
+        return start;
     }
 }

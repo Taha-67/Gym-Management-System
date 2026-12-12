@@ -69,6 +69,7 @@ class DesktopSmokeTest {
             assertTrue(fx(stage::isMaximized), "A workspace without window preferences starts maximized");
             demoDashboardAndSearch(evidence);
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
+            assertEquals(WorkspaceSettings.defaults(false), fx(app::settings));
             registerAndEdit(evidence);
             addAndAllocateTrainer(evidence);
             createPlanAndRenew(evidence);
@@ -80,6 +81,8 @@ class DesktopSmokeTest {
             assertEquals(restoredWidth, fx(stage::getWidth), 1);
             removeWithConfirmation(evidence);
             switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
+            assertEquals("North branch", fx(() -> app.settings().branch()));
+            assertFalse(fx(() -> app.settings().renewalBadge()));
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
             captureScene(dialog().getScene(), evidence.resolve("reset-demo-dialog.png"));
             fireDialog();
@@ -126,7 +129,8 @@ class DesktopSmokeTest {
         verifyNavigationHistory();
         verifyOverviewInteractions(evidence);
         verifyReporting(evidence);
-        verifyFifthRenewal(evidence);
+        verifyRenewalQueue(evidence);
+        verifySettingsAndCalendar(evidence);
 
         resize(1920, 1080);
         Thread.sleep(250);
@@ -139,6 +143,8 @@ class DesktopSmokeTest {
             for (Node nav : stage.getScene().getRoot().lookupAll(".nav-button")) {
                 assertEquals(bounds(nav).getCenterX(), bounds(nav.lookup(".glyph")).getCenterX(), 1);
             }
+            Button settings = root("#workspace-settings", Button.class);
+            assertEquals(bounds(settings).getCenterX(), bounds(settings.getGraphic()).getCenterX(), 1);
             return null;
         });
         capture(stage, evidence.resolve("dashboard-rail-collapsed.png"));
@@ -578,50 +584,117 @@ class DesktopSmokeTest {
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
     }
 
-    private void verifyFifthRenewal(Path evidence) throws Exception {
+    private void verifyRenewalQueue(Path evidence) throws Exception {
         GymData original = fx(() -> app.service().data());
+        var view = new GymOverview(original, fx(() -> app.service().today()));
+        var eligible = view.expiring();
+        assertEquals(5, eligible.size(), "Fresh Demo records should cover five realistic upcoming renewals");
+        fx(() -> {
+            assertEquals(5, root("#renewal-queue", Pane.class).lookupAll(".dashboard-list-row").size());
+            assertEquals("5 renewals pending", root(".renewal-pending", Label.class).getText());
+            var next = eligible.getFirst().end();
+            assertEquals("Next due: " + (next.equals(app.service().today()) ? "Today" : next.format(Formats.SHORT_DATE)),
+                    root(".renewal-next", Label.class).getText());
+            assertRenewalFooterSpacing();
+            return null;
+        });
+        capture(stage, evidence.resolve("dashboard-five-renewals.png"));
+        press("#queue-renew-4");
+        await(() -> dialog().isVisible());
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
+
+        Membership unpaid = eligible.stream().filter(term -> view.payment(term.id()) == null).findFirst().orElseThrow();
+        GymData sparse = new GymData(original.members(), original.trainers(), original.plans(),
+                original.memberships().stream().filter(term -> !term.id().equals(unpaid.id())).toList(), original.payments(),
+                original.activity().stream().filter(event -> !unpaid.id().equals(event.recordId())).toList());
         try {
-            fx(() -> {
-                var service = app.service();
-                var today = service.today();
-                var plan = original.plans().getFirst();
-                var overview = new GymOverview(original, today);
-                int needed = Math.max(0, 5 - overview.expiring().size());
-                var lastEligibleDay = today.plusDays(Membership.EXPIRY_WINDOW_DAYS);
-                var start = lastEligibleDay.plusDays(1).minusMonths(plan.term().months());
-                while (Membership.expiryFor(start, plan.term()).isAfter(lastEligibleDay)) start = start.minusDays(1);
-                var available = original.members().stream().filter(member -> overview.status(member) == Membership.Status.NONE);
-                for (Member member : available.limit(needed).toList()) {
-                    service.startMembership(member.id(), plan.id(), start);
-                }
-                return null;
-            });
+            fx(() -> { app.service().reset(sparse); return null; });
             press("#nav-members");
             press("#nav-dashboard");
-            await(() -> root("#queue-renew-4", Button.class) != null);
+            await(() -> root("#queue-renew-3", Button.class) != null && root("#queue-renew-3", Button.class).getWidth() > 0);
             fx(() -> {
-                var service = app.service();
-                var queue = new GymOverview(service.data(), service.today()).expiring();
-                assertEquals(5, root("#renewal-queue", Pane.class).lookupAll(".dashboard-list-row").size());
-                assertEquals(queue.size() + " renewals pending", root(".renewal-pending", Label.class).getText());
-                var next = queue.getFirst().end();
-                assertEquals("Next due: " + (next.equals(service.today()) ? "Today" : next.format(Formats.SHORT_DATE)),
-                        root(".renewal-next", Label.class).getText());
+                assertEquals("4 renewals pending", root(".renewal-pending", Label.class).getText());
+                assertRenewalFooterSpacing();
                 return null;
             });
-            capture(stage, evidence.resolve("dashboard-five-renewals.png"));
-            String pay = fx(() -> root("#renewal-queue", Pane.class).lookup(".mini-warning").getId());
-            press("#" + pay);
-            await(() -> dialog().isVisible());
-            fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
-            press("#queue-renew-4");
-            await(() -> dialog().isVisible());
-            fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
         } finally {
             fx(() -> { app.service().reset(original); return null; });
             press("#nav-members");
             press("#nav-dashboard");
         }
+    }
+
+    private void assertRenewalFooterSpacing() {
+        Pane queue = root("#renewal-queue", Pane.class);
+        Bounds footer = bounds(root(".renewal-footer", Pane.class));
+        double lastRow = queue.lookupAll(".dashboard-list-row").stream().map(DesktopSmokeTest::bounds)
+                .mapToDouble(Bounds::getMaxY).max().orElseThrow();
+        assertEquals(4, footer.getMinY() - lastRow, 2);
+        assertEquals(9, bounds(queue).getMaxY() - footer.getMaxY(), 2);
+    }
+
+    private void verifySettingsAndCalendar(Path evidence) throws Exception {
+        press("#workspace-settings");
+        await(() -> dialog().lookup("#settings-gym-name") != null);
+        captureScene(dialog().getScene(), evidence.resolve("workspace-settings.png"));
+        fill("#settings-opens", "29:00");
+        fireDialog();
+        await(() -> error().contains("24-hour format"));
+        fill("#settings-branch", "North branch");
+        fill("#settings-location", "Training district");
+        fill("#settings-opens", "05:30");
+        fill("#settings-closes", "21:00");
+        fx(() -> {
+            var payment = (ComboBox<?>) dialog().lookup("#settings-payment-method");
+            payment.getSelectionModel().select(payment.getItems().indexOf("UPI"));
+            ((CheckBox) dialog().lookup("#settings-renewal-badge")).setSelected(false);
+            return null;
+        });
+        fireDialog();
+        awaitNotice("Workspace settings saved.");
+        fx(() -> {
+            assertFalse(root(".alerts-count", Label.class).isVisible());
+            assertEquals(Payment.Method.UPI, app.settings().paymentMethod());
+            return null;
+        });
+        String pay = fx(() -> root("#renewal-queue", Pane.class).lookup(".mini-warning").getId());
+        press("#" + pay);
+        await(() -> dialog().lookup("#payment-method") != null);
+        fx(() -> {
+            assertEquals(Payment.Method.UPI, ((ComboBox<?>) dialog().lookup("#payment-method")).getValue());
+            ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire();
+            return null;
+        });
+
+        press("#dashboard-date");
+        await(() -> dialog().lookup("#schedule-date") != null);
+        var due = fx(() -> new GymOverview(app.service().data(), app.service().today()).expiring().getFirst());
+        fx(() -> {
+            DatePicker picker = (DatePicker) dialog().lookup("#schedule-date");
+            assertEquals(app.service().today(), picker.getValue());
+            ((Button) dialog().lookup("#schedule-next-day")).fire();
+            assertEquals(app.service().today().plusDays(1), picker.getValue());
+            picker.setValue(due.end());
+            Pane results = (Pane) dialog().lookup("#schedule-results");
+            var values = results.lookupAll(".detail-value").stream().map(Label.class::cast).map(Label::getText).toList();
+            assertTrue(values.contains(app.settings().hours(due.end().getDayOfWeek())));
+            assertTrue(results.lookupAll(".text-button").stream().map(Button.class::cast)
+                    .anyMatch(button -> button.getText().contains(due.memberName())));
+            return null;
+        });
+        captureScene(dialog().getScene(), evidence.resolve("daily-schedule.png"));
+        if (screenshotsEnabled()) {
+            capturePopup("#schedule-date", DatePicker.class, DatePicker::show, DatePicker::hide,
+                    ".date-picker-popup", evidence.resolve("schedule-calendar.png"), true);
+        }
+        fx(() -> {
+            Button open = dialog().lookupAll(".text-button").stream().map(Button.class::cast)
+                    .filter(button -> button.getText().contains(due.memberName())).findFirst().orElseThrow();
+            open.fire();
+            return null;
+        });
+        await(() -> dialog().lookup(".detail-line") != null);
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
     }
 
     private void selectRevenuePeriod(Revenue.Period period) throws Exception {

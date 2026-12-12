@@ -7,6 +7,7 @@ import in.ironline.service.GymOverview;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -96,7 +97,12 @@ final class Dashboard {
                 action("Add subscription", () -> shell.forms().membership(null)),
                 action("Record fee", () -> shell.forms().payment(null)));
         HBox dateLine = Ui.row(8, Glyph.PLANS.draw(16), Ui.label(date, "overview-date"));
-        VBox headerActions = new VBox(5, dateLine, actions);
+        Button schedule = Ui.button("", null, "overview-calendar", shell.forms()::dailySchedule);
+        schedule.setId("dashboard-date");
+        schedule.setAccessibleText(date + " · Open daily schedule");
+        schedule.setTooltip(new Tooltip("Open daily schedule"));
+        schedule.setGraphic(dateLine);
+        VBox headerActions = new VBox(5, schedule, actions);
         headerActions.setAlignment(Pos.CENTER_RIGHT);
         HBox header = RecordPages.header("Gym overview", "Your gym at a glance.", headerActions);
         header.setFillHeight(false);
@@ -229,6 +235,7 @@ final class Dashboard {
     private static VBox expiring(Shell shell, GymOverview view) {
         Label title = Ui.label("Renewal queue", "section-title");
         List<Membership> memberships = view.expiring();
+        boolean filled = memberships.size() >= 5;
         VBox items = new VBox();
         for (Membership membership : memberships.stream().limit(5).toList()) {
             String name = view.memberName(membership);
@@ -274,6 +281,7 @@ final class Dashboard {
             avatar.managedProperty().bind(avatar.visibleProperty());
             row.getChildren().add(0, avatar);
             row.getStyleClass().add("dashboard-list-row");
+            row.setPrefHeight(43);
             row.setMaxHeight(65);
             VBox.setVgrow(row, Priority.ALWAYS);
             items.getChildren().add(row);
@@ -300,7 +308,10 @@ final class Dashboard {
         nextDue.setMinWidth(Region.USE_PREF_SIZE);
         HBox footer = Ui.row(7, Glyph.CLOCK.draw(16), pendingLabel, Ui.space(), nextDue);
         footer.getStyleClass().add("renewal-footer");
-        return Ui.panel("renewal-panel", 4, queueHeading, items, footer);
+        VBox panel = Ui.panel("renewal-panel", 4, queueHeading, items, footer);
+        GridPane.setValignment(panel, VPos.TOP);
+        if (!filled) panel.setMaxHeight(Region.USE_PREF_SIZE);
+        return panel;
     }
 
     private static void fitGraphic(Button button, Region graphic) {

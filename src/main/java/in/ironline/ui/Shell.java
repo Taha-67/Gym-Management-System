@@ -288,7 +288,16 @@ final class Shell {
         plansLink.setOnAction(e -> openPlans());
         navItemsBox.getChildren().add(plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
-        sidebarDock = new VBox(navItemsBox);
+        Button settings = Ui.button("Settings", Glyph.SETTINGS, "rail-shortcut", forms::workspaceSettings);
+        settings.setId("workspace-settings");
+        settings.setMaxWidth(Double.MAX_VALUE);
+        settings.setMinWidth(0);
+        settings.setTooltip(new Tooltip("Workspace settings"));
+        VBox tools = new VBox(settings);
+        tools.getStyleClass().add("sidebar-tools");
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        sidebarDock = new VBox(navItemsBox, spacer, tools);
         sidebarDock.getStyleClass().add("sidebar");
         sidebarDock.setPrefWidth(RAIL_EXPANDED);
         sidebarDock.setMinWidth(Region.USE_PREF_SIZE);
@@ -484,12 +493,13 @@ final class Shell {
 
     private void updateAlertsBadge(GymOverview summary) {
         int count = summary.expiring().size();
+        boolean showBadge = count > 0 && app.settings().renewalBadge();
         alertsButton.setAccessibleText("Renewals due within seven days: " + count);
-        alertsCount.setText(count > 0 ? Integer.toString(count) : "");
-        alertsCount.setVisible(count > 0);
-        alertsCount.setManaged(count > 0);
+        alertsCount.setText(showBadge ? Integer.toString(count) : "");
+        alertsCount.setVisible(showBadge);
+        alertsCount.setManaged(showBadge);
         alertsButton.getStyleClass().remove("has-alerts");
-        if (count > 0) alertsButton.getStyleClass().add("has-alerts");
+        if (showBadge) alertsButton.getStyleClass().add("has-alerts");
     }
 
     void workspaceChanged() {
