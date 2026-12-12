@@ -4,13 +4,16 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, codex/dashboard-material-prototype]
+    branches: [main, codex/gymstack-showcase-checkpoint-2026-12-13]
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the package for the version in pom.xml
+        description: Publish the package after native Windows verification
         type: boolean
         default: false
+      windows_verified_sha:
+        description: Full main commit SHA verified on a native Windows workstation
+        type: string
 
 permissions:
   contents: read
@@ -32,16 +35,27 @@ jobs:
       - name: Build, test and package
         shell: pwsh
         run: ./scripts/package-local-setup.ps1
+      - name: Check the checksum and open the extracted launcher
+        shell: pwsh
+        run: ./scripts/verify-portable.ps1
       - uses: actions/upload-artifact@v4
+        if: vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true'
         with:
           name: GymStack-Windows-x64
           path: |
             dist/GymStack-Local-Setup.zip
             dist/GymStack-Local-Setup.zip.sha256
           if-no-files-found: error
+      - name: Record archive upload status
+        if: vars.GYMSTACK_REDISTRIBUTION_APPROVED != 'true'
+        shell: pwsh
+        run: Add-Content $env:GITHUB_STEP_SUMMARY 'Windows ZIP and checksum validated. Archive upload awaits asset redistribution clearance.'
 
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.ref == 'refs/heads/main' && inputs.windows_verified_sha == github.sha &&
+      vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true'
     needs: package
     runs-on: ubuntu-latest
     permissions:
