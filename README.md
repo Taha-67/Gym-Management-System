@@ -4,7 +4,7 @@
 <p align="center"><strong>The gym, in view.</strong><br>Local operations for a single-branch gym, on one Windows workstation.</p>
 
 <p align="center">
-  <a href="https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip"><strong>Download for Windows x64</strong></a>
+  <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip"><strong>Download for Windows x64</strong></a>
   · <a href="https://taha-67.github.io/Gym-Management-System/">Product website</a>
   · <a href="https://taha-67.github.io/Gym-Management-System/demo/">Interactive browser demo</a>
 </p>
@@ -59,7 +59,7 @@ The overview brings together membership status, collections, upcoming expiration
 
 - **Demo** starts with fictional records so you can explore operational workflows. The Workspace menu can reset those records.
 - **Live** keeps the gym’s own records in a separate local file. Both workspaces have independent settings.
-- The [browser demo](https://taha-67.github.io/Gym-Management-System/demo/) uses fictional browser-local records and representative workflows. The Windows download runs the native JavaFX application.
+- The browser demo uses fictional browser-local records and representative workflows. Use **Reset Demo** to restore the sample workspace. The Windows download runs the native JavaFX application and keeps Demo and Live separate.
 
 | Shortcut | Native action |
 | --- | --- |
@@ -70,7 +70,7 @@ The overview brings together membership status, collections, upcoming expiration
 
 ## Install on Windows
 
-1. Download [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip). Compare its SHA-256 with the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip.sha256).
+1. Download the latest published [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip). Compare its SHA-256 with the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256).
 2. Extract the complete ZIP. Open the extracted **GymStack** folder and double-click **GymStack.exe**.
 3. Start with Demo or switch to Live from **Workspace**.
 
@@ -88,8 +88,8 @@ For development, use a Java 21 JDK on Windows. Run `launch.cmd` to start the pro
 .\scripts\package-local-setup.ps1
 ```
 
-[Design and structure](DESIGN.md) · [Windows builds](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Release notes](docs/releases/v1.1.0.md)
+[Design and structure](DESIGN.md) · [Windows builds](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest)
 
 ## License and assets
 
-GymStack’s project material is published in this repository. Third-party notices cover Temurin, JavaFX, Maven Wrapper, Inter, JNA and the bundled visual assets. The dashboard scene is a crop supplied as a project reference, and the record-screen photo is credited separately. [Third-party notices and provenance](licenses/README.md)
+The repository currently has no project-wide license. Third-party notices cover Temurin, JavaFX, Maven Wrapper, Inter, JNA and the bundled visual assets. [Third-party notices and provenance](licenses/README.md)
