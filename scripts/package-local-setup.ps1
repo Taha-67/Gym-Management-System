@@ -35,8 +35,10 @@ $javafx = $pom.project.properties.'javafx.version'
 $jna = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'jna' }).version
 $jar = "$($pom.project.artifactId)-$version.jar"
 $required = @('GymStack.exe', 'runtime/bin/server/jvm.dll', 'runtime/legal/java.base/LICENSE',
-    "app/$jar", 'INSTALL.md', 'Project Source/pom.xml', 'Project Source/scripts/package-local-setup.ps1',
-    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/javafx-graphics-$javafx-win.jar", "app/jna-$jna.jar")
+    "app/$jar", 'app/GymStack.cfg', 'INSTALL.md', 'Project Source/pom.xml',
+    'Project Source/scripts/package-local-setup.ps1', 'licenses/README.md',
+    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/jna-$jna.jar")
+$required += @('base', 'graphics', 'controls') | ForEach-Object { "app/javafx-$_-$javafx-win.jar" }
 
 New-Item -ItemType Directory -Force -Path $appInput, $payload, $dist | Out-Null
 Push-Location -LiteralPath $root
@@ -63,11 +65,12 @@ try {
     $image = Join-Path $payload 'GymStack'
     $sources = Join-Path $image 'Project Source'
     # Deliberately include only project source and documentation. Live data and Git metadata stay local.
-    $sourcePaths = @('src/main', 'src/test', '.mvn/wrapper', 'scripts/package-local-setup.ps1', 'scripts/gymstack.ico',
+    $sourcePaths = @('src/main', 'src/test', '.mvn/wrapper', '.github/workflows',
+        'scripts/package-local-setup.ps1', 'scripts/verify-portable.ps1', 'scripts/gymstack.ico',
         'docs/gymstack-logo.svg', 'docs/screenshots', 'docs/design-reference', 'docs/releases',
         'docs/final-desktop/interaction.mp4', 'docs/final-desktop/exact-dashboard', 'site', 'licenses',
         'pom.xml', 'mvnw', 'mvnw.cmd', 'launch.cmd', '.gitignore', '.gitattributes',
-        'README.md', 'DESIGN.md', 'INSTALL.md')
+        'README.md', 'DESIGN.md', 'INSTALL.md', 'AGENTS.md')
     foreach ($entry in $sourcePaths) {
         $destination = Join-Path $sources $entry
         New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
@@ -86,7 +89,7 @@ try {
     [IO.Compression.ZipFile]::CreateFromDirectory($payload, $temporaryZip, [IO.Compression.CompressionLevel]::Optimal, $false)
     $zip = [IO.Compression.ZipFile]::OpenRead($temporaryZip)
     try {
-        $entries = $zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }
+        $entries = $zip.Entries | ForEach-Object { $_.FullName.Replace([IO.Path]::DirectorySeparatorChar, [char]'/') }
         foreach ($relative in $required) {
             if ($entries -notcontains "GymStack/$relative") { throw "The archive is missing $relative." }
         }
