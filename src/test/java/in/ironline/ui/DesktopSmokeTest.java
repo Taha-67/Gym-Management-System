@@ -1,7 +1,9 @@
 package in.ironline.ui;
 
 import in.ironline.model.*;
+import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
+import in.ironline.service.RevenueReport;
 import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.geometry.Bounds;
@@ -13,8 +15,6 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.Pane;
-import javafx.scene.shape.Circle;
-import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Test;
@@ -26,7 +26,10 @@ import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.YearMonth;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -102,6 +105,13 @@ class DesktopSmokeTest {
             Pane chart = root("#revenue-chart", Pane.class);
             assertEquals(6, chart.lookupAll(".collection-bar").size());
             assertNotNull(chart.lookup(".current-bar"));
+            var payments = app.service().data().payments();
+            var period = RevenueReport.calculate(Revenue.Period.SIX.range(YearMonth.from(app.service().today())), payments);
+            Label selected = root("#revenue-selected-total", Label.class);
+            assertEquals("Selected period total, " + Formats.money(period.total()), selected.getAccessibleText());
+            if (period.total().compareTo(GymOverview.total(payments)) == 0) {
+                assertEquals("Matches all-time", selected.getText());
+            }
             return null;
         });
         verifyDashboardAlignment();
@@ -116,6 +126,7 @@ class DesktopSmokeTest {
         verifyNavigationHistory();
         verifyOverviewInteractions(evidence);
         verifyReporting(evidence);
+        verifyFifthRenewal(evidence);
 
         resize(1920, 1080);
         Thread.sleep(250);
@@ -243,7 +254,7 @@ class DesktopSmokeTest {
         fx(() -> {
             assertEquals("Your gym at a glance.", root(".page-subtitle", Label.class).getText());
             var activity = root("#dashboard-activity", Pane.class);
-            assertEquals(3, activity.lookupAll(".activity-description").size());
+            assertEquals(4, activity.lookupAll(".activity-description").size());
             for (Node line : activity.lookupAll(".activity-description")) {
                 Label description = (Label) line;
                 assertTrue(description.getText().contains(" — "));
@@ -252,20 +263,32 @@ class DesktopSmokeTest {
             var times = activity.lookupAll(".time-label").stream().map(DesktopSmokeTest::bounds).toList();
             for (Bounds time : times) assertEquals(times.getFirst().getMaxX(), time.getMaxX(), 1);
 
-            Button share = root("#health-share", Button.class);
-            Text number = (Text) share.lookup(".dial-number");
-            Circle track = (Circle) share.lookup(".dial-track");
-            assertEquals("72%", number.getText());
-            assertTrue(share.getTooltip().getText().contains("active or due to renew"));
-            assertEquals(bounds(track).getCenterX(), bounds(number).getCenterX(), 1);
-            assertEquals(bounds(track).getCenterY(), bounds(number).getCenterY(), 1);
-            for (String selector : new String[]{".health-count", ".health-percent"}) {
+            var metrics = root("#dashboard-metrics", Pane.class);
+            for (String selector : List.of(".metric-label", ".metric-value", ".summary-note")) {
+                var lines = metrics.lookupAll(selector).stream().map(DesktopSmokeTest::bounds).toList();
+                assertEquals(3, lines.size());
+                for (Bounds line : lines) assertEquals(lines.getFirst().getCenterY(), line.getCenterY(), 1);
+            }
+
+            GymData data = app.service().data();
+            GymOverview overview = new GymOverview(data, app.service().today());
+            for (Membership.Status status : List.of(Membership.Status.ACTIVE, Membership.Status.EXPIRING,
+                    Membership.Status.EXPIRED, Membership.Status.UPCOMING, Membership.Status.NONE)) {
+                Button filter = root("#membership-status-" + status.name().toLowerCase(Locale.ROOT), Button.class);
+                long count = overview.count(status);
+                assertEquals(Long.toString(count), ((Label) filter.lookup(".status-count")).getText().strip());
+                assertEquals(Math.round(100.0 * count / data.members().size()) + "%",
+                        ((Label) filter.lookup(".status-percent")).getText().strip());
+            }
+            for (String selector : List.of(".status-count", ".status-percent")) {
                 var numbers = stage.getScene().getRoot().lookupAll(selector).stream().map(DesktopSmokeTest::bounds).toList();
                 assertEquals(5, numbers.size());
                 for (Bounds numeric : numbers) assertEquals(numbers.getFirst().getMaxX(), numeric.getMaxX(), 1);
             }
-            assertTrue(stage.getScene().getRoot().lookupAll(".health-count").stream()
-                    .map(node -> ((Label) node).getText().strip()).toList().containsAll(java.util.List.of("09", "04", "02")));
+            var search = bounds(root("#global-search", TextField.class));
+            var slot = bounds(root("#global-search-slot", Pane.class));
+            assertEquals(slot.getCenterX(), search.getCenterX(), 1);
+            assertTrue(search.getWidth() <= 501);
             double iconX = bounds(root("#nav-dashboard", ToggleButton.class).getGraphic()).getCenterX();
             for (Node nav : stage.getScene().getRoot().lookupAll(".nav-button")) {
                 assertEquals(iconX, bounds(((ToggleButton) nav).getGraphic()).getCenterX(), 1);
@@ -307,20 +330,52 @@ class DesktopSmokeTest {
     }
 
     private void verifyNavigationHistory() throws Exception {
+        resize(960, 680);
+        await(() -> bounds(root("#renewal-queue", Pane.class)).getMinY()
+                > bounds(root("#dashboard-revenue-chart", Pane.class)).getMaxY());
+        fx(() -> {
+            ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
+            overview.setVvalue(1);
+            return null;
+        });
+        await(() -> {
+            ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
+            var activity = bounds(root("#dashboard-activity", Pane.class));
+            var viewport = bounds(overview.lookup(".viewport"));
+            return activity.getMaxY() <= viewport.getMaxY() + 1;
+        });
+        fx(() -> {
+            root(".dashboard-scroll", ScrollPane.class).setVvalue(0);
+            return null;
+        });
         resize(1280, 800);
         await(() -> root("#dashboard-activity", Pane.class).getBoundsInParent().getHeight() > 0
                 && !root(".dashboard-scroll", ScrollPane.class).isNeedsLayout());
         fx(() -> {
-            var primary = root("#dashboard-primary", Pane.class).getBoundsInParent();
-            var metrics = root("#dashboard-metrics", Pane.class).getBoundsInParent();
-            var activity = root("#dashboard-activity", Pane.class).getBoundsInParent();
-            assertEquals(13, metrics.getMinY() - primary.getMaxY(), 1);
-            assertEquals(13, activity.getMinY() - metrics.getMaxY(), 1);
-            assertEquals(primary.getMinX(), activity.getMinX(), 1);
+            var hero = bounds(root("#dashboard-hero", Pane.class));
+            var primary = bounds(root("#dashboard-primary", Pane.class));
+            var metrics = bounds(root("#dashboard-metrics", Pane.class));
+            var analytics = bounds(root("#dashboard-revenue-chart", Pane.class));
+            var queue = bounds(root("#renewal-queue", Pane.class));
+            var activity = bounds(root("#dashboard-activity", Pane.class));
+            assertEquals(11, metrics.getMinY() - hero.getMaxY(), 1);
+            assertEquals(11, analytics.getMinY() - metrics.getMaxY(), 1);
+            assertEquals(metrics.getMinY(), queue.getMinY(), 1);
+            assertEquals(analytics.getMaxY(), queue.getMaxY(), 1);
+            assertEquals(12, queue.getMinX() - analytics.getMaxX(), 1);
+            assertEquals(11, activity.getMinY() - queue.getMaxY(), 1);
+            assertEquals(hero.getMinX(), activity.getMinX(), 1);
             ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
             assertTrue(overview.getContent().getBoundsInLocal().getHeight() <= overview.getViewportBounds().getHeight() + 2,
-                    "All dashboard rows should fit at the reference laptop size");
+                    () -> "Dashboard height " + overview.getContent().getLayoutBounds().getHeight()
+                            + " exceeds the laptop viewport " + overview.getViewportBounds().getHeight());
             assertEquals(primary.getWidth(), activity.getWidth(), 1);
+            assertEquals(hero.getWidth(), activity.getWidth(), 1);
+            assertEquals(metrics.getWidth(), analytics.getWidth(), 1);
+            assertEquals(metrics.getMinX(), analytics.getMinX(), 1);
+            assertEquals(analytics.getMinX(), hero.getMinX(), 1);
+            assertEquals(Long.toString(app.service().data().memberships().size()),
+                    ((Label) root("#membership-summary", Button.class).lookup(".metric-value")).getText());
             for (Node node : stage.getScene().getRoot().lookupAll(".dashboard-list-row .button")) {
                 Button button = (Button) node;
                 if (!button.getText().isEmpty()) assertTrue(button.getWidth() >= button.prefWidth(-1) - 1,
@@ -338,8 +393,16 @@ class DesktopSmokeTest {
         });
         await(() -> dialog().isVisible());
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
+        press("#membership-summary");
+        assertEquals("All statuses", fx(() -> root("#record-filter", ComboBox.class).getValue()));
+        press("#history-back");
+        press("#membership-status-none");
+        assertEquals("No membership", fx(() -> root("#record-filter", ComboBox.class).getValue()));
+        press("#history-back");
         press("#nav-members");
         fx(() -> {
+            ComboBox<?> filter = root("#record-filter", ComboBox.class);
+            filter.getSelectionModel().select(filter.getItems().indexOf("All statuses"));
             root("#record-search", TextField.class).setText("Maya");
             root("#records-table", TableView.class).getSelectionModel().selectFirst();
             return null;
@@ -451,6 +514,7 @@ class DesktopSmokeTest {
         await(() -> stage.getScene().getRoot().lookupAll(".collection-bar").size() == 12);
         capture(stage, evidence.resolve("revenue-twelve.png"));
         selectRevenuePeriod(Revenue.Period.ALL);
+        assertFalse(fx(() -> root("#revenue-selected-total", Label.class).getParent().isVisible()));
         int monthsWithPayments = fx(() -> (int) app.service().data().payments().stream()
                 .map(payment -> java.time.YearMonth.from(payment.paidOn())).distinct().count());
         await(() -> stage.getScene().getRoot().lookupAll(".collection-bar").size() == monthsWithPayments);
@@ -461,9 +525,22 @@ class DesktopSmokeTest {
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
 
         selectRevenuePeriod(Revenue.Period.THREE);
-        String currentMonth = fx(() -> java.time.YearMonth.from(app.service().today()).toString());
+        YearMonth now = fx(() -> YearMonth.from(app.service().today()));
+        String currentMonth = now.toString();
         String monthId = "#month-" + currentMonth;
-        assertTrue(fx(() -> root(monthId, Button.class).getAccessibleText().contains("payment")));
+        fx(() -> {
+            var payments = app.service().data().payments();
+            var report = RevenueReport.calculate(Revenue.Period.THREE.range(now), payments);
+            assertEquals(Formats.money(report.total()), root("#revenue-selected-total", Label.class).getText());
+            assertEquals(Formats.money(GymOverview.total(payments)), root("#revenue-all-time", Label.class).getText());
+            var month = report.months().getLast();
+            assertTrue(root(monthId, Button.class).getAccessibleText().contains(
+                    Formats.money(month.total()) + " · " + month.payments().size() + " payment"));
+            root(monthId, Button.class).requestFocus();
+            return null;
+        });
+        await(() -> root(".chart-callout", Label.class).isVisible());
+        capture(stage, evidence.resolve("revenue-focused.png"));
         press(monthId);
         await(() -> dialog().lookup("#records-table") != null);
         captureScene(dialog().getScene(), evidence.resolve("revenue-month.png"));
@@ -478,10 +555,12 @@ class DesktopSmokeTest {
                 .allMatch(item -> java.time.YearMonth.from(((Payment) item).paidOn()).toString().equals(currentMonth))));
         capture(stage, evidence.resolve("payments-month.png"));
         historyShortcut(KeyCode.LEFT);
+        await(() -> root("#revenue-period", ComboBox.class) != null);
         assertEquals(Revenue.Period.THREE, fx(() -> root("#revenue-period", ComboBox.class).getValue()));
         historyShortcut(KeyCode.RIGHT);
         await(() -> root("#clear-payment-period", Button.class) != null);
         historyShortcut(KeyCode.LEFT);
+        await(() -> root("#revenue-period", ComboBox.class) != null);
         selectRevenuePeriod(Revenue.Period.SIX);
 
         press("#activity-history");
@@ -497,6 +576,52 @@ class DesktopSmokeTest {
         await(() -> dialog().lookup(".detail-line") != null);
         captureScene(dialog().getScene(), evidence.resolve("activity-linked-record.png"));
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+    }
+
+    private void verifyFifthRenewal(Path evidence) throws Exception {
+        GymData original = fx(() -> app.service().data());
+        try {
+            fx(() -> {
+                var service = app.service();
+                var today = service.today();
+                var plan = original.plans().getFirst();
+                var overview = new GymOverview(original, today);
+                int needed = Math.max(0, 5 - overview.expiring().size());
+                var lastEligibleDay = today.plusDays(Membership.EXPIRY_WINDOW_DAYS);
+                var start = lastEligibleDay.plusDays(1).minusMonths(plan.term().months());
+                while (Membership.expiryFor(start, plan.term()).isAfter(lastEligibleDay)) start = start.minusDays(1);
+                var available = original.members().stream().filter(member -> overview.status(member) == Membership.Status.NONE);
+                for (Member member : available.limit(needed).toList()) {
+                    service.startMembership(member.id(), plan.id(), start);
+                }
+                return null;
+            });
+            press("#nav-members");
+            press("#nav-dashboard");
+            await(() -> root("#queue-renew-4", Button.class) != null);
+            fx(() -> {
+                var service = app.service();
+                var queue = new GymOverview(service.data(), service.today()).expiring();
+                assertEquals(5, root("#renewal-queue", Pane.class).lookupAll(".dashboard-list-row").size());
+                assertEquals(queue.size() + " renewals pending", root(".renewal-pending", Label.class).getText());
+                var next = queue.getFirst().end();
+                assertEquals("Next due: " + (next.equals(service.today()) ? "Today" : next.format(Formats.SHORT_DATE)),
+                        root(".renewal-next", Label.class).getText());
+                return null;
+            });
+            capture(stage, evidence.resolve("dashboard-five-renewals.png"));
+            String pay = fx(() -> root("#renewal-queue", Pane.class).lookup(".mini-warning").getId());
+            press("#" + pay);
+            await(() -> dialog().isVisible());
+            fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
+            press("#queue-renew-4");
+            await(() -> dialog().isVisible());
+            fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
+        } finally {
+            fx(() -> { app.service().reset(original); return null; });
+            press("#nav-members");
+            press("#nav-dashboard");
+        }
     }
 
     private void selectRevenuePeriod(Revenue.Period period) throws Exception {
@@ -661,9 +786,8 @@ class DesktopSmokeTest {
         await(() -> {
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
-            return stage.getScene().getRoot().lookupAll(".metric-value").stream()
-                    .filter(Label.class::isInstance).map(Label.class::cast)
-                    .anyMatch(label -> "₹1,249.50".equals(label.getText()));
+            return stage.getScene().lookup("#revenue-all-time") instanceof Label amount
+                    && "₹1,249.50".equals(amount.getText());
         });
     }
 

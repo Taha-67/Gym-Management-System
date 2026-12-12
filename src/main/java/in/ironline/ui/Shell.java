@@ -207,7 +207,10 @@ final class Shell {
         globalSearch.pseudoClassStateChanged(compactSearch, true);
         wideSearch.addListener((observable, previous, wide) ->
                 globalSearch.pseudoClassStateChanged(compactSearch, !wide));
-        HBox.setHgrow(searchBox, Priority.ALWAYS);
+        searchBox.setMaxWidth(500);
+        StackPane searchSlot = new StackPane(searchBox);
+        searchSlot.setId("global-search-slot");
+        HBox.setHgrow(searchSlot, Priority.ALWAYS);
 
         alertsButton = new Button();
         alertsButton.setId("alerts-button");
@@ -237,11 +240,10 @@ final class Shell {
 
         HBox identity = Ui.row(9, brand, railToggle);
         identity.setMinWidth(Region.USE_PREF_SIZE);
-        searchBox.setMaxWidth(Double.MAX_VALUE);
         historyButton(previous, "back", "Back (Alt+Left)", () -> travel(back, forward));
         historyButton(nextPage, "forward", "Forward (Alt+Right)", () -> travel(forward, back));
         HBox history = Ui.row(5, previous, nextPage);
-        HBox bar = Ui.row(12, identity, history, searchBox, alertsButton, workspaceMenu, export);
+        HBox bar = Ui.row(12, identity, history, searchSlot, alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
         shellRoot.widthProperty().addListener((obs, o, width) -> {
             boolean compact = width.doubleValue() > 0 && width.doubleValue() < 1100;

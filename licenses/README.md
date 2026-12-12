@@ -6,4 +6,5 @@
 - The Maven Wrapper has its Apache license and notice under `.mvn/wrapper/`. [Apache Maven Wrapper](https://maven.apache.org/wrapper/)
 
 - Java Native Access (JNA) is distributed under its upstream dual license. The bundled JAR includes the upstream licenses and notices.
-- The dashboard photograph is by Ambitious Studio* | Rick Barrett. GymStack bundles a cropped, optimized JPEG locally under the Unsplash License. [Original photograph](https://unsplash.com/id/foto/gym-besar-dengan-banyak-mesin-w7jYaN7GqyA) · [Unsplash License](https://unsplash.com/license)
+- The record-screen photograph is by Ambitious Studio* | Rick Barrett. GymStack bundles a cropped, optimized JPEG locally under the Unsplash License. [Original photograph](https://unsplash.com/id/foto/gym-besar-dengan-banyak-mesin-w7jYaN7GqyA) · [Unsplash License](https://unsplash.com/license)
+- The dashboard header uses a locally bundled crop of a gym photograph by Max Vakhtbovych under the Pexels License. [Original photograph](https://www.pexels.com/photo/interior-of-modern-fitness-club-with-various-machines-and-equipment-7031705/) · [Pexels License](https://www.pexels.com/license/)

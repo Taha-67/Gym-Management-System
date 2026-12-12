@@ -2,6 +2,7 @@ package in.ironline.ui;
 
 import in.ironline.service.GymOverview;
 import in.ironline.service.RevenueReport;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -43,11 +44,14 @@ final class Revenue {
 
     static VBox panel(Shell shell, GymOverview view, ScrollPane viewport) {
         var total = Ui.label(money(view.revenue()), "headline-amount");
-        total.getStyleClass().add("metric-value");
+        total.setId("revenue-all-time");
         var selectedTotal = Ui.label("", "period-total");
-        var selectedLabel = Ui.label("", "chart-period");
-        VBox selected = new VBox(1, selectedTotal, selectedLabel);
-        total.setMinWidth(Region.USE_PREF_SIZE);
+        selectedTotal.setId("revenue-selected-total");
+        VBox selected = new VBox(Ui.label("Selected period", "chart-period"), selectedTotal);
+        selected.setAlignment(Pos.CENTER_RIGHT);
+        selected.setMinWidth(Region.USE_PREF_SIZE);
+        HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("Revenue overview", "section-title"));
+        HBox allTime = Ui.row(10, total, Ui.label("All-time revenue", "chart-period"));
         ComboBox<Period> period = Ui.choice(List.of(Period.values()), "Revenue period", Period::toString);
         period.setId("revenue-period");
         period.setAccessibleText("Revenue period");
@@ -59,14 +63,15 @@ final class Revenue {
         expand.setAccessibleText("Expand revenue analysis");
         expand.setTooltip(new javafx.scene.control.Tooltip("Expand revenue analysis"));
         StackPane plot = new StackPane();
-        plot.prefHeightProperty().bind(javafx.beans.binding.Bindings.createDoubleBinding(
-                () -> Math.clamp(viewport.getHeight() - 559, 106, 159), viewport.heightProperty()));
+        plot.prefHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.clamp(106 + (viewport.getHeight() - 655) * .48, 106, 190), viewport.heightProperty()));
         VBox.setVgrow(plot, Priority.ALWAYS);
         Consumer<Period> update = value -> {
             shell.revenuePeriod(value);
             RevenueReport report = report(shell);
-            selectedTotal.setText(money(report.total()));
-            selectedLabel.setText("Selected period");
+            String amount = money(report.total());
+            selectedTotal.setText(report.total().compareTo(view.revenue()) == 0 ? "Matches all-time" : amount);
+            selectedTotal.setAccessibleText("Selected period total, " + amount);
             selected.setVisible(value != Period.ALL);
             selected.setManaged(value != Period.ALL);
             plot.getChildren().setAll(chart(report, YearMonth.from(shell.today()), shell.forms()::monthRevenue));
@@ -75,11 +80,11 @@ final class Revenue {
             if (value != null) update.accept(value);
         });
         update.accept(shell.revenuePeriod());
-        HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("All-time revenue", "section-title"),
-                Ui.space(), period, expand);
-        HBox amounts = Ui.row(18, total, selected);
-        amounts.setAlignment(Pos.CENTER_LEFT);
-        return Ui.panel("chart-panel", 2, heading, amounts, plot);
+        HBox toolbar = Ui.row(9, new VBox(1, heading, allTime), Ui.space(), selected, period, expand);
+        VBox panel = Ui.panel("chart-panel", 7, toolbar, plot);
+        panel.setId("dashboard-revenue-chart");
+        panel.setMinWidth(0);
+        return panel;
     }
 
     private static RevenueReport report(Shell shell) {
