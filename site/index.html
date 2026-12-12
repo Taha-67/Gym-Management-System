@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="GymStack keeps members, renewals and collections together on a single Windows workstation. Explore the interactive browser demo.">
+  <meta name="theme-color" content="#101313">
+  <link rel="canonical" href="https://taha-67.github.io/Gym-Management-System/">
+  <meta property="og:title" content="GymStack — The gym, in view">
+  <meta property="og:description" content="Local operations for a single-branch gym.">
+  <meta property="og:image" content="https://taha-67.github.io/Gym-Management-System/assets/dashboard.webp">
+  <title>GymStack — The gym, in view</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="showcase.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-head wrap">
+    <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="28" height="28">GymStack</a>
+    <nav aria-label="Primary"><a href="#workflow">Workflow</a><a href="#download">Download</a><a href="demo/">Browser demo ↗</a></nav>
+  </header>
+  <main id="content">
+    <section class="hero wrap" aria-labelledby="hero-heading">
+      <div class="hero-art"></div>
+      <div class="hero-copy">
+        <p class="eyebrow">Windows desktop · v1.1.0</p>
+        <h1 id="hero-heading">The gym,<br>in view.</h1>
+        <p>Members, renewals and collections on one workstation. Built for the day-to-day operations of a single-branch gym.</p>
+        <div class="actions"><a class="button primary" href="#download">Download for Windows <span aria-hidden="true">↓</span></a><a class="button" href="demo/">Explore the browser demo <span aria-hidden="true">↗</span></a></div>
+      </div>
+      <figure class="hero-screen">
+        <img src="assets/dashboard.webp" alt="GymStack’s native dashboard with membership summaries, revenue bars, five renewals and recent activity" width="1600" height="862" fetchpriority="high">
+        <figcaption>Gym overview <span>Native JavaFX · Demo workspace</span></figcaption>
+      </figure>
+    </section>
+    <section id="workflow" class="wrap workflow" aria-labelledby="workflow-title">
+      <header class="section-head"><p class="eyebrow">The front desk workflow</p><h2 id="workflow-title">From overview<br>to the record.</h2><p>Explore the native screens for the work that comes up every day.</p></header>
+      <div class="walkthrough" id="walkthrough">
+        <div class="steps" role="group" aria-label="Choose a workflow">
+          <button type="button" aria-pressed="true" data-screen="revenue-month" data-caption="Select a revenue bar to see that month’s payments and exact total."><b>Collections</b><span>Review a period and open the month.</span></button>
+          <button type="button" aria-pressed="false" data-screen="members" data-caption="Find a member, review status and assign a trainer with available capacity."><b>Members and trainers</b><span>Manage records and allocations.</span></button>
+          <button type="button" aria-pressed="false" data-screen="memberships" data-caption="Filter subscriptions by status and keep the account’s renewal history together."><b>Subscriptions</b><span>Follow membership status and renewals.</span></button>
+          <button type="button" aria-pressed="false" data-screen="daily-schedule" data-caption="Choose a day to review business hours, subscriptions and payments."><b>Daily operations</b><span>Open the calendar and plan the day.</span></button>
+        </div>
+        <figure class="walk-screen"><img id="walk-image" src="assets/revenue-month.webp" alt="Native monthly collections view" loading="lazy" width="1100" height="650"><figcaption id="walk-caption" aria-live="polite">Select a revenue bar to see that month’s payments and exact total.</figcaption></figure>
+      </div>
+    </section>
+    <section class="wrap demo-callout" aria-labelledby="demo-title">
+      <div><p class="eyebrow">Hands-on preview</p><h2 id="demo-title">Try a shift.</h2><p>Register a fictional member, allocate a trainer, record a fee and watch the dashboard respond. The browser demo keeps its own fictional workspace on this device.</p><a class="button primary" href="demo/">Open the interactive demo ↗</a></div>
+      <img src="assets/renewal.png" alt="Five native renewal entries with Paid and Pay states" width="532" height="482" loading="lazy">
+    </section>
+    <section class="wrap architecture" aria-labelledby="architecture-title">
+      <header class="section-head"><p class="eyebrow">Local by design</p><h2 id="architecture-title">One workstation.<br>One workspace at a time.</h2></header>
+      <dl><div><dt>JavaFX desktop</dt><dd>Native Windows layouts with a bundled Java 21 runtime and JavaFX dependencies.</dd></div><div><dt>Domain services</dt><dd>Gym rules govern trainer capacity, subscription periods, collected fees and receipt generation.</dd></div><div><dt>Local storage</dt><dd>Separate Demo and Live files under <code>%LOCALAPPDATA%\GymStack\data</code>. Export records or receipts as text.</dd></div></dl>
+    </section>
+    <section id="download" class="wrap download" aria-labelledby="download-title">
+      <p class="eyebrow">Portable Windows distribution</p><h2 id="download-title">Extract. Open GymStack.</h2>
+      <p>Download the complete ZIP, extract it, and double-click <code>GymStack.exe</code>. The bundled runtime handles ordinary offline operation.</p>
+      <div class="actions"><a class="button primary" href="https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip">Windows x64 ZIP ↓</a><a class="button" href="https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip.sha256">SHA-256</a></div>
+      <p class="note">Verified on Windows 11 x64. <a href="https://github.com/Taha-67/Gym-Management-System/releases/tag/v1.1.0">Release notes</a> · <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Install guide</a></p>
+    </section>
+  </main>
+  <footer class="site-foot wrap"><a class="brand" href="./"><img src="assets/mark.svg" alt="" width="24" height="24">GymStack</a><a href="https://github.com/Taha-67/Gym-Management-System">Source on GitHub ↗</a></footer>
+</body>
+</html>

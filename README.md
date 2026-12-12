@@ -1,48 +1,95 @@
-# GymStack
+<p align="center"><img src="docs/gymstack-logo.svg" width="52" height="52" alt="GymStack mark"></p>
 
-<img src="docs/gymstack-logo.svg" width="44" height="44" alt="GymStack">
+<h1 align="center">GymStack</h1>
+<p align="center"><strong>The gym, in view.</strong><br>Local operations for a single-branch gym, on one Windows workstation.</p>
 
-GymStack is a local Windows desktop app for managing gym members, trainers, subscriptions and payments. Keep operational records in **Live** and explore the workflow using fictional records in **Demo**.
+<p align="center">
+  <a href="https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip"><strong>Download for Windows x64</strong></a>
+  · <a href="https://taha-67.github.io/Gym-Management-System/">Product website</a>
+  · <a href="https://taha-67.github.io/Gym-Management-System/demo/">Interactive browser demo</a>
+</p>
 
-## Download and run
+<a href="https://taha-67.github.io/Gym-Management-System/"><img src="site/assets/dashboard.webp" width="1600" alt="Native GymStack dashboard showing member totals, revenue, a five-entry renewal queue and recent activity"></a>
 
-Download `GymStack-Local-Setup.zip`, extract it, then open **`GymStack.exe`** in the extracted `GymStack` folder. The Windows x64 archive includes Java 21, JavaFX and the complete project source. [Releases](https://github.com/Taha-67/Gym-Management-System/releases) · [Installation and data storage](INSTALL.md)
+<p align="center"><sub>Native JavaFX application · Fictional Demo workspace</sub></p>
 
-## Workflows
+## From overview to the record
 
-| Screen | Tasks |
+The overview brings together membership status, collections, upcoming expirations and recent activity. Select a revenue period to compare three, six or twelve months, or all history. Select an individual bar to open the exact amount, recorded payments and corresponding receipt details.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="site/assets/revenue-month.webp">
+  <img src="site/assets/workflow.webp" width="820" alt="Native GymStack workflow showing navigation, revenue period selection and monthly drill-down">
+</picture>
+
+[Open the original workflow recording](docs/final-desktop/interaction.mp4) · [See the latest native renewal checks](docs/final-desktop/exact-dashboard/VERIFICATION.md)
+
+## Run the front desk
+
+| Workflow | What you can do |
 | --- | --- |
-| Dashboard | Review fees collected, membership status, activity and upcoming renewals. Open unpaid subscriptions directly. |
-| Members | Register and manage members, find their subscription and allocate trainers. |
-| Trainers | Review capacity and rosters, manage staff records and allocate members. |
-| Memberships and Plans | Set monthly, quarterly or annual plans, start or renew subscriptions, and filter expiring or unpaid terms. |
-| Payments | Record fees, filter payment history and save text receipts. |
+| **Members and trainers** | Register and edit members, search the directory and assign a trainer. View trainer rosters, specialties and remaining capacity. |
+| **Plans and subscriptions** | Define plan fees and durations, control availability and add subscriptions. Filter by membership status or unpaid fees. |
+| **Renewals** | Open upcoming expirations, record outstanding fees and renew subscriptions. Paid and Pay share the same column. The outlook shows later expirations when the queue is short. |
+| **Payments and receipts** | Record a fee using cash, UPI, card or bank transfer. Open the payment record and save its receipt as a text file. |
+| **Daily schedule and activity** | Open the date control to review starts, expirations and collections for a chosen day. Recent activity and full history link to the related records when available. |
+| **Settings** | Edit the local gym profile, branch details, business hours, default payment method and renewal notification preference. |
+| **Navigation and exports** | Use global search and Back or Forward to move across records. Export workspace records as text from the toolbar. |
 
-Press **Ctrl+K** to find a record, **Ctrl+F** to search the current list, **Enter** to open the selected row and **Shift+F10** for row actions. Use **Export** to save a text report of the active workspace.
+## Native gallery
 
-![GymStack dashboard](docs/screenshots/dashboard.png)
+| Members and training | Memberships and collections |
+| --- | --- |
+| [![Members directory](site/assets/members.webp)](site/assets/members.webp) | [![Memberships directory](site/assets/memberships.webp)](site/assets/memberships.webp) |
+| [![Trainer directory](site/assets/trainers.webp)](site/assets/trainers.webp) | [![Payments ledger](site/assets/payments.webp)](site/assets/payments.webp) |
 
-[Members](docs/screenshots/members.png) · [Trainers](docs/screenshots/trainers.png) · [Memberships](docs/screenshots/memberships.png) · [Plans](docs/screenshots/plans.png) · [Payments](docs/screenshots/payments.png) · [Design notes](DESIGN.md)
+<details>
+<summary>Open plans, schedule, settings and receipt captures</summary>
 
-## Developer build
+| Plans and schedule | Preferences and receipt |
+| --- | --- |
+| [![Plan catalog](site/assets/plans.webp)](site/assets/plans.webp) | [![Workspace settings](site/assets/workspace-settings.webp)](site/assets/workspace-settings.webp) |
+| [![Daily schedule](site/assets/daily-schedule.webp)](site/assets/daily-schedule.webp) | [![Payment receipt details](site/assets/receipt-details.webp)](site/assets/receipt-details.webp) |
 
-Use Eclipse Temurin JDK 21. The Maven Wrapper downloads dependencies on the first build.
+[Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp)
+
+</details>
+
+## Choose a workspace
+
+- **Demo** starts with fictional records so you can explore operational workflows. The Workspace menu can reset those records.
+- **Live** keeps the gym’s own records in a separate local file. Both workspaces have independent settings.
+- The [browser demo](https://taha-67.github.io/Gym-Management-System/demo/) uses fictional browser-local records and representative workflows. The Windows download runs the native JavaFX application.
+
+| Shortcut | Native action |
+| --- | --- |
+| `Ctrl+K` | Open global search |
+| `Ctrl+F` | Focus the current record filter or search |
+| `Alt+Left` / `Alt+Right` | Navigate Back / Forward |
+| `Esc` | Dismiss the current menu, popup or dialog |
+
+## Install on Windows
+
+1. Download [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip). Compare its SHA-256 with the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/download/v1.1.0/GymStack-Local-Setup.zip.sha256).
+2. Extract the complete ZIP. Open the extracted **GymStack** folder and double-click **GymStack.exe**.
+3. Start with Demo or switch to Live from **Workspace**.
+
+The portable package supplies Java 21 and JavaFX. Ordinary operation and exports run locally. See [INSTALL.md](INSTALL.md) for requirements, saved data and troubleshooting.
+
+## Under the hood
+
+**JavaFX views → domain services → local files.** JavaFX renders the dashboard, dialogs and management screens. Domain services validate memberships, trainer capacity and payment records. The file store validates save data, stages replacements atomically and locks the active data directory. The portable launcher uses `%LOCALAPPDATA%\GymStack\data` for Demo, Live, preferences and window state.
+
+For development, use a Java 21 JDK on Windows. Run `launch.cmd` to start the project. The Maven Wrapper resolves dependencies for developer builds.
 
 ```powershell
-.\mvnw.cmd -B verify
-.\mvnw.cmd javafx:run
-```
-
-On an interactive Windows desktop, include the native workflow test and save scene captures.
-
-```powershell
-.\mvnw.cmd -B '-Dgymstack.desktopTest=true' '-Dgymstack.desktopScreenshots=true' verify
-```
-
-Run the packaging script from PowerShell on Windows x64 with Temurin JDK 21. It writes the ZIP and checksum into `dist`.
-
-```powershell
+.\mvnw.cmd verify
+.\mvnw.cmd '-Dgymstack.desktopTest=true' verify
 .\scripts\package-local-setup.ps1
 ```
 
-The developer launcher uses `data` in the project directory. The portable launcher uses `%LOCALAPPDATA%\GymStack\data`. Demo and Live are saved separately. Close the application before copying the data folder. [Third-party notices](licenses/README.md)
+[Design and structure](DESIGN.md) · [Windows builds](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Release notes](docs/releases/v1.1.0.md)
+
+## License and assets
+
+GymStack’s project material is published in this repository. Third-party notices cover Temurin, JavaFX, Maven Wrapper, Inter, JNA and the bundled visual assets. The dashboard scene is a crop supplied as a project reference, and the record-screen photo is credited separately. [Third-party notices and provenance](licenses/README.md)

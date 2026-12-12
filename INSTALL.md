@@ -1,6 +1,6 @@
 # Install GymStack
 
-1. Download `GymStack-Local-Setup.zip` from the [GymStack release](https://github.com/Taha-67/Gym-Management-System/releases) or transfer it by USB.
+1. Download `GymStack-Local-Setup.zip` from the [GymStack 1.1.0 release](https://github.com/Taha-67/Gym-Management-System/releases/tag/v1.1.0) or transfer it by USB. Compare `Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip` with the published `.sha256` file.
 2. Right-click the ZIP in File Explorer and choose **Extract All**. Open the extracted `GymStack` folder.
 3. Double-click **`GymStack.exe`**. Keep it beside the bundled `app` and `runtime` folders.
 4. GymStack starts in **Demo** on first launch with fictional members, trainers, subscriptions and fees. Use **Workspace** to switch between Demo and Live or reset the fictional records.

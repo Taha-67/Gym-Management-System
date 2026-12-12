@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore GymStack workflows with fictional records in an interactive browser demo.">
+<title>GymStack — Interactive browser demo</title>
+<link rel="icon" href="../assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css"><link rel="stylesheet" href="demo.css">
+<script type="module" src="demo.js"></script>
+</head>
+<body>
+<a class="skip" href="#screen">Skip to workspace</a>
+<header class="toolbar">
+  <a class="brand" href="../"><img src="../assets/mark.svg" width="26" height="26" alt="">GymStack</a>
+  <div class="history"><button id="back" type="button" aria-label="Go back">←</button><button id="forward" type="button" aria-label="Go forward">→</button></div>
+  <search><label class="sr-only" for="search">Search records</label><input id="search" type="search" placeholder="Find a member, trainer, plan or payment…"></search>
+  <button id="renewal-alert" type="button" data-action="filter-subscriptions" data-id="Expiring" hidden></button>
+  <button id="reset" type="button">Reset Demo</button>
+</header>
+<div class="demo-shell">
+  <aside><nav id="navigation" aria-label="Workspace"></nav><button id="settings" type="button">Settings</button></aside>
+  <main id="screen" tabindex="-1" aria-label="Demo workspace"></main>
+</div>
+<footer class="demo-foot"><span>Browser demo · Fictional records stored in this browser</span><a href="../#download">Get the Windows application ↗</a></footer>
+<p class="sr-only" id="announcement" role="status"></p>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-inner"><header><h2 id="dialog-title"></h2><button id="close" type="button" aria-label="Close dialog">×</button></header><div id="dialog-body"></div></div></dialog>
+</body>
+</html>
