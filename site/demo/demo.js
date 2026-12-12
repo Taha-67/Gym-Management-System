@@ -12,7 +12,7 @@ let back = [], forward = [], period = '6';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 })[ch]);
-const byId = (collection,id) => state[collection].find(record => record.id===id);
+const byId = (collection,id,workspace=state) => workspace[collection].find(record => record.id===id);
 const name = id => byId('members',id)?.name ?? 'Archived member';
 const plan = id => byId('plans',id)?.name ?? 'Archived plan';
 const paid = id => state.payments.find(record => record.subscription===id);
@@ -55,15 +55,11 @@ function travel(from,to) {
   screen.focus();
 }
 function change(message,view,id,operation) {
-  const previous=structuredClone(state);
-  try {
-    operation();
-    state.activity.unshift({message,date:today(),view,id});
-    persist(state);
-  } catch(error) {
-    state=previous;
-    throw error;
-  }
+  const draft=structuredClone(state);
+  operation(draft);
+  draft.activity.unshift({message,date:today(),view,id});
+  persist(draft);
+  state=draft;
   dialog.close();
   render();
   screen.focus();
@@ -184,9 +180,10 @@ function memberForm(id) {
     const memberId=id||crypto.randomUUID();
     const label=data.get('name').trim();
     if(!label) throw Error('Enter a fictional member name.');
-    change((member?'Member updated':'Member registered')+' · '+label,'Members',memberId,()=>{
-      if(member) Object.assign(member,{name:label,contact:data.get('contact')});
-      else state.members.push({id:memberId,name:label,contact:data.get('contact'),trainer:''});
+    change((member?'Member updated':'Member registered')+' · '+label,'Members',memberId,draft=>{
+      const fields={name:label,contact:data.get('contact')};
+      if(member) Object.assign(byId('members',memberId,draft),fields);
+      else draft.members.push({id:memberId,...fields,trainer:''});
     });
   });
 }
@@ -200,9 +197,9 @@ function trainerForm(id) {
     if(capacity<assigned(trainerId)) throw Error('Capacity must cover the currently assigned members.');
     const name=data.get('name').trim(),specialty=data.get('specialty').trim();
     if(!name||!specialty) throw Error('Enter a fictional name and specialty.');
-    change('Trainer saved · '+name,'Trainers',trainerId,()=>{
-      if(trainer) Object.assign(trainer,{name,specialty,capacity});
-      else state.trainers.push({id:trainerId,name,specialty,capacity});
+    change('Trainer saved · '+name,'Trainers',trainerId,draft=>{
+      if(trainer) Object.assign(byId('trainers',trainerId,draft),{name,specialty,capacity});
+      else draft.trainers.push({id:trainerId,name,specialty,capacity});
     });
   });
 }
@@ -212,7 +209,9 @@ function allocate(id) {
     [t.id,t.name+' · '+assigned(t.id)+' / '+t.capacity])],member.trainer),'Save allocation',data=>{
     const trainer=byId('trainers',data.get('trainer'));
     if(trainer&&trainer.id!==member.trainer&&assigned(trainer.id)>=trainer.capacity) throw Error('That trainer is at capacity.');
-    change('Trainer allocation updated · '+member.name,'Members',id,()=>{member.trainer=trainer?.id??'';});
+    change('Trainer allocation updated · '+member.name,'Members',id,draft=>{
+      byId('members',id,draft).trainer=trainer?.id??'';
+    });
   });
 }
 function planForm(id) {
@@ -224,9 +223,9 @@ function planForm(id) {
     const planId=id||crypto.randomUUID();
     const fields={name:data.get('name').trim(),months:Number(data.get('months')),fee:Number(data.get('fee')),offered:data.has('offered')};
     if(!fields.name) throw Error('Enter a plan name.');
-    change('Plan saved · '+fields.name,'Plans',planId,()=>{
-      if(current) Object.assign(current,fields);
-      else state.plans.push({id:planId,...fields});
+    change('Plan saved · '+fields.name,'Plans',planId,draft=>{
+      if(current) Object.assign(byId('plans',planId,draft),fields);
+      else draft.plans.push({id:planId,...fields});
     });
   });
 }
@@ -248,8 +247,8 @@ function subscriptionForm(old) {
     if(state.subscriptions.some(s=>s.member===member&&s.start<=end&&s.end>=begins)) throw Error('This term overlaps an existing subscription.');
     if(old&&begins<start) throw Error('Select a date on or after the next available start.');
     const id=crypto.randomUUID();
-    change((old?'Subscription renewed':'Subscription added')+' · '+name(member),'Memberships',id,()=>{
-      state.subscriptions.push({id,member,plan:selected.id,start:begins,end,fee:selected.fee});
+    change((old?'Subscription renewed':'Subscription added')+' · '+name(member),'Memberships',id,draft=>{
+      draft.subscriptions.push({id,member,plan:selected.id,start:begins,end,fee:selected.fee});
     });
   });
 }
@@ -262,7 +261,7 @@ function recordPayment(id) {
     const subscription=byId('subscriptions',data.get('subscription'));
     if(paid(subscription.id)) throw Error('A payment is already recorded.');
     const record={id:crypto.randomUUID(),subscription:subscription.id,amount:subscription.fee,date:data.get('date'),method:data.get('method')};
-    change('Payment recorded · '+name(subscription.member),'Payments',record.id,()=>state.payments.push(record));
+    change('Payment recorded · '+name(subscription.member),'Payments',record.id,draft=>draft.payments.push(record));
   });
 }
 function previewReceipt(record) {
@@ -301,8 +300,8 @@ function settings() {
       if(data.get('opens')>=data.get('closes')) throw Error('Closing time must be after opening time.');
       const days=data.get('days').split(',').map(day=>day.trim()).filter(Boolean);
       if(days.some(day=>!['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].includes(day))) throw Error('Use weekday names such as Mon, Tue and Sat.');
-      change('Workspace preferences saved','Settings','',()=>{
-        state.settings={...Object.fromEntries(data),days:days.join(', '),notifications:data.has('notifications')};
+      change('Workspace preferences saved','Settings','',draft=>{
+        draft.settings={...Object.fromEntries(data),days:days.join(', '),notifications:data.has('notifications')};
       });
     });
 }
