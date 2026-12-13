@@ -22,7 +22,7 @@ The overview brings together membership status, collections, upcoming expiration
   <img src="site/assets/workflow.webp" width="820" alt="Native GymStack workflow showing navigation, revenue period selection and monthly drill-down">
 </picture>
 
-[Open the original workflow recording](docs/final-desktop/interaction.mp4) · [See the latest native renewal checks](docs/final-desktop/exact-dashboard/VERIFICATION.md)
+[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [See the latest native renewal checks](docs/final-desktop/exact-dashboard/VERIFICATION.md)
 
 ## Run the front desk
 

@@ -11,9 +11,9 @@ The maximized captures and recording use the laptop’s 1920 × 1080 physical di
 - [Empty dashboard](details/dashboard-empty.png), [compact memberships with expanded sidebar](details/subscriptions-compact-expanded.png)
 - [Native Maximize button](window/maximized.png), [restored](window/restored.png), [edge resize](window/resized.png), [title-bar double-click](window/title-bar-maximized.png), [reopened maximized](window/reopened.png), [restored after reopening](window/restored-after-resize.png), [reopened restored](window/reopened-restored.png)
 
-The 19-second recording visits all six pages, changes the revenue period, inspects and opens a month, navigates to the filtered ledger and back, opens a record from activity, and toggles the sidebar. [Interaction recording](interaction.mp4)
+The v1.1.0 recording uses an isolated Demo profile. It visits all six pages, changes the revenue period, opens a month, continues to the filtered ledger and toggles the sidebar. [Interaction recording](interaction.mp4)
 
-The locally bundled gym photograph is by Ambitious Studio* | Rick Barrett. Its wide crop shows the weight-training floor through the dashboard’s dark scrim and the same photograph carries through the record screens. [Original photograph](https://unsplash.com/id/foto/gym-besar-dengan-banyak-mesin-w7jYaN7GqyA) · [Unsplash License](https://unsplash.com/license)
+The stills above document earlier native verification. The v1.1.0 showcase shows the approved ChatGPT-generated gym scene across all management pages. [Current native gallery](../../README.md#native-gallery) · [Visual provenance](../../licenses/README.md)
 
 ## Data and window behavior
 
