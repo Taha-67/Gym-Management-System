@@ -40,7 +40,7 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 
 ## Linux (x64 & ARM64)
 
-*Verification: built on Ubuntu 22.04 LTS (`ubuntu-22.04` / `ubuntu-22.04-arm`) and smoke-tested under Xvfb CI; not yet verified on a physical Linux desktop.*
+*Verification: x64 built and smoke-tested on Ubuntu 22.04 LTS (`ubuntu-22.04` Xvfb); ARM64 built and smoke-tested on Ubuntu 24.04 LTS ARM64 (`ubuntu-24.04-arm` Xvfb). Neither has been physically tested on a Linux desktop yet.*
 
 ### Option A — Debian / Ubuntu `.deb`
 ```sh
@@ -56,7 +56,9 @@ tar -xzf GymStack-1.2.0-linux-x64.tar.gz
 ./GymStack/bin/GymStack
 ```
 
-- **Requirements:** GTK 3 (`libgtk-3-0` / `libgtk-3-0t64`), X11/OpenGL (`libgl1`, `libxtst6`, `libxrender1`, `libxi6`), and `xdg-utils`. Built on Ubuntu 22.04 LTS for compatibility across Ubuntu 22.04, Ubuntu 24.04, Debian 12, and portable Fedora/Arch installations.
+- **Requirements:**
+  - **Linux x64:** Built on Ubuntu 22.04 LTS (`libgtk-3-0` / `libasound2`) for compatibility across Ubuntu 22.04, Ubuntu 24.04, Debian 12, and portable Fedora/Arch installs.
+  - **Linux ARM64:** Requires **glibc 2.38+** (Ubuntu 24.04 LTS or newer) because upstream OpenJFX `21.0.13.1` `linux-aarch64` links against `GLIBC_2.38`, alongside GTK 3 (`libgtk-3-0t64`), X11, and OpenGL (`libgl1`, `libxtst6`, `libxrender1`, `libxi6`).
 - **Local data folder:** `$XDG_DATA_HOME/GymStack/data` (defaults to `~/.local/share/GymStack/data`)
 
 ---

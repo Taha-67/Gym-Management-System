@@ -144,10 +144,10 @@ const PLATFORMS = {
     shaFile: 'GymStack-1.2.0-linux-arm64.tar.gz.sha256',
     verification: 'Xvfb CI tested · No real Linux',
     verified: false,
-    os: 'Ubuntu 22.04+ ARM64 (aarch64 · GTK3 / X11)',
+    os: 'Ubuntu 24.04+ ARM64 / glibc 2.38+ (GTK3 / X11)',
     dataDir: '$XDG_DATA_HOME/GymStack/data (~/.local/share)',
     cmd: 'sha256sum -c GymStack-1.2.0-linux-arm64.tar.gz.sha256',
-    note: 'Built on Ubuntu 22.04 LTS ARM64. Verify GTK3 and GL runtime libraries are installed on minimal images.',
+    note: 'OpenJFX 21 aarch64 requires glibc 2.38+ (Ubuntu 24.04 LTS or newer). Verify GTK3 and GL runtime libraries on minimal images.',
   },
 };
 

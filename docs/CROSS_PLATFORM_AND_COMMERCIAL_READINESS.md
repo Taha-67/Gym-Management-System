@@ -23,7 +23,7 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
    - Automated `jlink` + `jpackage` packaging and startup verification across:
      - **Windows x64** (`windows-latest`): portable `GymStack-Local-Setup.zip` + `.sha256`
      - **Linux x64** (`ubuntu-22.04`): `.tar.gz` portable bundle + `.deb` Debian/Ubuntu package + `.sha256`
-     - **Linux ARM64** (`ubuntu-22.04-arm`): `.tar.gz` portable bundle + `.deb` package + `.sha256`
+     - **Linux ARM64** (`ubuntu-24.04-arm`): `.tar.gz` portable bundle + `.deb` package + `.sha256`
      - **macOS Apple Silicon arm64** (`macos-latest`): ad-hoc signed `GymStack.app` packaged in `.dmg` + `.sha256`
      - **macOS Intel x64** (`macos-15-intel`): ad-hoc signed `GymStack.app` packaged in `.dmg` + `.sha256`
 
@@ -37,7 +37,7 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 | **macOS Apple Silicon (arm64)** | `mac-aarch64` (Maven Central verified) | `.dmg` (`GymStack.app`, ad-hoc `codesign -`) | GitHub Actions `macos-latest` CI (no physical Mac verified) | Unsigned/ad-hoc app requires Gatekeeper right-click -> Open until Apple notarized |
 | **macOS Intel (x64)** | `mac` (Maven Central verified) | `.dmg` (`GymStack.app`, ad-hoc `codesign -`) | GitHub Actions `macos-15-intel` CI (no physical Mac verified) | Same Gatekeeper requirement without Developer ID signing |
 | **Linux x64** | `linux` (Maven Central verified) | `.tar.gz` portable + `.deb` | GitHub Actions `ubuntu-22.04` Xvfb CI (no physical Linux desktop verified) | Built on Ubuntu 22.04 LTS (`libasound2`) for 22.04/Debian 12 &amp; 24.04 compatibility; Fedora/Arch users should use `.tar.gz` |
-| **Linux ARM64** | `linux-aarch64` (Maven Central verified) | `.tar.gz` portable + `.deb` | GitHub Actions `ubuntu-22.04-arm` Xvfb CI (no physical ARM64 Linux verified) | Built on Ubuntu 22.04 LTS ARM64; requires GTK3/X11/GL runtime libs (`libgtk-3-0`, `libgl1`, etc.) |
+| **Linux ARM64** | `linux-aarch64` (Maven Central verified) | `.tar.gz` portable + `.deb` | GitHub Actions `ubuntu-24.04-arm` Xvfb CI (no physical ARM64 Linux verified) | Verified that OpenJFX `21.0.13.1` `linux-aarch64` requires `GLIBC_2.38+` (`ubuntu-24.04-arm` passes; `ubuntu-22.04-arm` fails with `GLIBC_2.38 not found`) |
 | **Windows ARM64** | **None on Maven Central (`404 Not Found`); BellSoft Liberica JDK 21 Full has no Windows ARM64 build** | **Not natively packaged** | **Unverified / Unsupported natively** | Windows 11 ARM64 lacks upstream OpenJFX 21 native binaries; x64 package runs only via Windows ARM x64 emulation (untested) |
 
 ---

@@ -40,7 +40,7 @@ jobs:
             os: linux
             artifact: GymStack-Linux-x64
           - name: Linux ARM64
-            runs-on: ubuntu-22.04-arm
+            runs-on: ubuntu-24.04-arm
             os: linux
             artifact: GymStack-Linux-arm64
           - name: macOS Apple Silicon (arm64)
@@ -63,11 +63,18 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Install Linux desktop & packaging libraries
-        if: matrix.os == 'linux'
+      - name: Install Linux x64 desktop & packaging libraries
+        if: matrix.runs-on == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb openbox fakeroot dpkg-dev xdg-utils desktop-file-utils libgtk-3-0 libgl1 libxtst6 libxrender1 libxi6
+          sudo mkdir -p /usr/share/desktop-directories
+
+      - name: Install Linux ARM64 desktop & packaging libraries
+        if: matrix.runs-on == 'ubuntu-24.04-arm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev xdg-utils desktop-file-utils libgtk-3-0t64 libgl1 libxtst6 libxrender1 libxi6
           sudo mkdir -p /usr/share/desktop-directories
 
       - name: Run unit tests and native desktop smoke suite (Windows)

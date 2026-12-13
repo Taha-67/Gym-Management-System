@@ -235,7 +235,7 @@ JavaFX views call local domain services for trainer capacity, membership and fee
 | **macOS Silicon (arm64)** | `GymStack-1.2.0-macos-arm64.dmg` + `.sha256` | **CI VM only** (`macos-latest`) | macOS 11+; ad-hoc signed, Right-click → Open for Gatekeeper |
 | **macOS Intel (x64)** | `GymStack-1.2.0-macos-x64.dmg` + `.sha256` | **CI VM only** (`macos-15-intel`) | macOS 11+; ad-hoc signed, Right-click → Open for Gatekeeper |
 | **Linux x64** | `GymStack-1.2.0-linux-x64.tar.gz` / `.deb` + `.sha256` | **Xvfb CI only** (`ubuntu-22.04`) | Built on Ubuntu 22.04 LTS for GTK3 / glibc compatibility |
-| **Linux ARM64** | `GymStack-1.2.0-linux-arm64.tar.gz` / `.deb` + `.sha256` | **Xvfb CI only** (`ubuntu-22.04-arm`) | Built on Ubuntu 22.04 LTS ARM64 (`tar.gz` &amp; `.deb`) |
+| **Linux ARM64** | `GymStack-1.2.0-linux-arm64.tar.gz` / `.deb` + `.sha256` | **Xvfb CI only** (`ubuntu-24.04-arm`) | Requires Ubuntu 24.04+ / glibc 2.38+ (`OpenJFX 21` aarch64) |
 
 2. Open **Workspace** inside GymStack at any time to switch between fictional **Demo** data and operational **Live** records. Native Windows ARM64 builds are not published because OpenJFX 21 lacks Windows ARM64 upstream artifacts. See the [installation guide](INSTALL.md) for OS-specific steps, data directories and troubleshooting.
 
