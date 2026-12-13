@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="GymStack keeps members, renewals and collections together on a single Windows workstation. Explore the interactive browser demo.">
-  <meta name="theme-color" content="#101313">
+  <meta name="description" content="GymStack keeps members, trainers, renewals and fee collections together on a single Windows workstation. Explore native workflows or try the interactive browser demo.">
+  <meta name="theme-color" content="#070a09">
   <link rel="canonical" href="https://taha-67.github.io/Gym-Management-System/">
   <meta property="og:title" content="GymStack — The gym, in view">
-  <meta property="og:description" content="Local operations for a single-branch gym.">
+  <meta property="og:description" content="Local front-desk operations for a single-branch gym on Windows.">
   <meta property="og:image" content="https://taha-67.github.io/Gym-Management-System/assets/dashboard.webp">
   <title>GymStack — The gym, in view</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
@@ -16,51 +16,358 @@
 </head>
 <body>
   <a class="skip" href="#content">Skip to content</a>
-  <header class="site-head wrap">
-    <a class="brand" href="./"><img src="assets/mark.svg" alt="" width="28" height="28">GymStack</a>
-    <nav aria-label="Primary"><a href="#workflow">Workflow</a><a href="#download">Download</a><a href="demo/">Browser demo ↗</a></nav>
+
+  <header class="site-head">
+    <div class="wrap head-bar">
+      <a class="brand" href="./">
+        <img src="assets/mark.svg" alt="" width="26" height="26">
+        <span>GymStack</span>
+        <span class="version-pill">v1.1.0</span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="#workflow">Workflow</a>
+        <a class="nav-hide-sm" href="#architecture">Architecture</a>
+        <a href="#download">Download</a>
+        <a class="nav-cta" href="demo/">Browser demo <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
   </header>
+
   <main id="content" tabindex="-1">
     <section class="hero wrap" aria-labelledby="hero-heading">
-      <div class="hero-art"></div>
-      <div class="hero-copy">
-        <p class="eyebrow">Windows desktop</p>
-        <h1 id="hero-heading">The gym,<br><span>in view.</span></h1>
-        <p>Members, renewals and collections on one workstation. Built for the day-to-day operations of a single-branch gym.</p>
-        <div class="actions"><a class="button primary" href="#download">Download for Windows <span aria-hidden="true">↓</span></a><a class="button" href="demo/">Explore the browser demo <span aria-hidden="true">↗</span></a></div>
-      </div>
-      <figure class="hero-screen">
-        <img src="assets/dashboard.webp" alt="GymStack’s native dashboard with membership summaries, revenue bars, five renewals and recent activity" width="1600" height="865" fetchpriority="high">
-        <figcaption>Gym overview <span>Native JavaFX · Demo workspace</span></figcaption>
-      </figure>
-    </section>
-    <section id="workflow" class="wrap workflow" aria-labelledby="workflow-title">
-      <header class="section-head"><p class="eyebrow">The front desk workflow</p><h2 id="workflow-title">From overview<br>to the record.</h2><p>Explore the native screens for the work that comes up every day.</p></header>
-      <div class="walkthrough" id="walkthrough">
-        <div class="steps" role="group" aria-label="Choose a workflow">
-          <button type="button" aria-pressed="true" data-screen="revenue-month" data-caption="Select a revenue bar to see that month’s payments and exact total."><b>Collections</b><span>Review a period and open the month.</span></button>
-          <button type="button" aria-pressed="false" data-screen="members" data-caption="Find a member, review status and assign a trainer with available capacity."><b>Members and trainers</b><span>Manage records and allocations.</span></button>
-          <button type="button" aria-pressed="false" data-screen="memberships" data-caption="Filter subscriptions by status and keep the account’s renewal history together."><b>Subscriptions</b><span>Follow membership status and renewals.</span></button>
-          <button type="button" aria-pressed="false" data-screen="daily-schedule" data-caption="Choose a day to review business hours, subscriptions and payments."><b>Daily operations</b><span>Open the calendar and plan the day.</span></button>
+      <div class="hero-surface trace-card">
+        <div class="hero-backdrop" aria-hidden="true"></div>
+        <div class="hero-grid">
+          <div class="hero-copy">
+            <p class="eyebrow">Windows desktop · Local-first</p>
+            <h1 id="hero-heading">The gym, <span>in view.</span></h1>
+            <p class="lead">Members, trainers, subscriptions and fee collections on one workstation. Built for fast, offline front-desk operations in a single-branch gym.</p>
+            <div class="actions">
+              <a class="button primary" href="#download">Download for Windows <span aria-hidden="true">↓</span></a>
+              <a class="button" href="demo/">Explore the browser demo <span aria-hidden="true">↗</span></a>
+            </div>
+            <ul class="hero-facts" aria-label="Key desktop attributes">
+              <li><span>Screens</span><strong>6 shared-hero views</strong></li>
+              <li><span>Runtime</span><strong>Bundled Java 21 + JavaFX</strong></li>
+              <li><span>Workspaces</span><strong>Demo &amp; Live isolated</strong></li>
+            </ul>
+          </div>
+
+          <figure class="hero-stage">
+            <div class="stage-bar">
+              <span class="stage-dot" aria-hidden="true"></span>
+              <span>Gym overview</span>
+              <span class="stage-badge">Native JavaFX · Demo workspace</span>
+            </div>
+            <img src="assets/dashboard.webp" alt="GymStack’s native dashboard with shared gym banner, membership summaries, revenue bars, renewal queue and recent activity" width="1280" height="701" fetchpriority="high" decoding="sync">
+            <figcaption>Daily floor metrics, monthly collections, pending renewals and recent activity in one view.</figcaption>
+          </figure>
         </div>
-        <figure class="walk-screen"><img id="walk-image" src="assets/revenue-month.webp" alt="Native monthly collections view" loading="lazy" width="863" height="660"><figcaption id="walk-caption" aria-live="polite">Select a revenue bar to see that month’s payments and exact total.</figcaption></figure>
       </div>
     </section>
-    <section class="wrap demo-callout" aria-labelledby="demo-title">
-      <div><p class="eyebrow">Hands-on preview</p><h2 id="demo-title">Try a shift.</h2><p>Register a fictional member, allocate a trainer, record a fee and watch the dashboard respond. The browser demo keeps its own fictional workspace on this device.</p><a class="button primary" href="demo/">Open the interactive demo ↗</a></div>
-      <img src="assets/renewal.png" alt="Five native renewal entries with Paid and Pay states" width="453" height="428" loading="lazy">
+
+    <section id="workflow" class="wrap section" aria-labelledby="workflow-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">The front desk workflow</p>
+          <h2 id="workflow-title">From overview to the record.</h2>
+        </div>
+        <p class="section-copy">Switch between native JavaFX views and inspect how daily collections, member allocation, trainer capacity and renewal scheduling stay linked.</p>
+      </header>
+
+      <div class="walkthrough trace-card" id="walkthrough">
+        <div class="steps" role="group" aria-label="Choose a workflow">
+          <button type="button" aria-pressed="true" data-screen="revenue-month" data-meta="Revenue drill-down · Dialog" data-caption="Select a revenue bar to see that month’s payments and exact total.">
+            <b>Collections</b>
+            <span>Review a period and open the month.</span>
+          </button>
+          <button type="button" aria-pressed="false" data-screen="members" data-meta="Fixed-lane table · Shared hero" data-caption="Find a member, review status and assign a trainer with available capacity.">
+            <b>Members and trainers</b>
+            <span>Manage records and allocations.</span>
+          </button>
+          <button type="button" aria-pressed="false" data-screen="memberships" data-meta="Status filter · Renewal history" data-caption="Filter subscriptions by status and keep the account’s renewal history together.">
+            <b>Subscriptions</b>
+            <span>Follow membership status and renewals.</span>
+          </button>
+          <button type="button" aria-pressed="false" data-screen="daily-schedule" data-meta="Calendar dialog · Branch hours" data-caption="Choose a day to review business hours, subscriptions and payments.">
+            <b>Daily operations</b>
+            <span>Open the calendar and plan the day.</span>
+          </button>
+          <button type="button" aria-pressed="false" data-screen="trainers" data-meta="Load meters · Roster spots" data-caption="Check remaining trainer spots and load ratios before assigning a member.">
+            <b>Trainer capacity</b>
+            <span>Balance coaching load across staff.</span>
+          </button>
+          <button type="button" aria-pressed="false" data-screen="payments" data-meta="Receipt ledger · Audit trail" data-caption="Inspect recorded fees, payment methods and printable text receipts.">
+            <b>Payments ledger</b>
+            <span>Track receipts and collected totals.</span>
+          </button>
+        </div>
+
+        <figure class="walk-stage">
+          <div class="stage-bar">
+            <span class="stage-dot" aria-hidden="true"></span>
+            <span id="walk-title">Collections</span>
+            <span id="walk-meta" class="stage-badge">Revenue drill-down · Dialog</span>
+          </div>
+          <div class="walk-canvas">
+            <img id="walk-image" src="assets/revenue-month.webp" alt="Native GymStack screen for collections" width="863" height="660">
+          </div>
+          <figcaption class="walk-foot">
+            <span id="walk-caption" aria-live="polite">Select a revenue bar to see that month’s payments and exact total.</span>
+            <a href="demo/">Try live in demo <span aria-hidden="true">↗</span></a>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="capability-grid">
+        <article class="glass-card">
+          <p class="eyebrow">Navigation &amp; speed</p>
+          <h3>Ctrl+K across every record</h3>
+          <p>Jump straight to any member, trainer, subscription or receipt with Back/Forward history and zero modal clutter.</p>
+        </article>
+        <article class="glass-card">
+          <p class="eyebrow">Collections accuracy</p>
+          <h3>Period bars to exact receipts</h3>
+          <p>Compare 3-, 6-, 12-month or all-history fee trends and click any bar to audit every recorded receipt inside that month.</p>
+        </article>
+        <article class="glass-card">
+          <p class="eyebrow">Capacity &amp; overlap guards</p>
+          <h3>Validated domain rules</h3>
+          <p>Prevent overbooked trainer rosters, overlapping active subscription terms and unpaid renewals from slipping past desk checks.</p>
+        </article>
+      </div>
     </section>
-    <section class="wrap architecture" aria-labelledby="architecture-title">
-      <header class="section-head"><p class="eyebrow">Local by design</p><h2 id="architecture-title">One workstation.<br>One workspace at a time.</h2></header>
-      <dl><div><dt>JavaFX desktop</dt><dd>Native Windows layouts with a bundled Java 21 runtime and JavaFX dependencies.</dd></div><div><dt>Domain services</dt><dd>Gym rules govern trainer capacity, subscription periods, collected fees and receipt generation.</dd></div><div><dt>Local storage</dt><dd>Separate Demo and Live files under <code>%LOCALAPPDATA%\GymStack\data</code>. Export records or receipts as text.</dd></div></dl>
+
+    <section class="wrap section" aria-labelledby="demo-title">
+      <div class="demo-callout trace-card">
+        <div class="demo-copy">
+          <p class="eyebrow">Hands-on preview</p>
+          <h2 id="demo-title">Try a full shift in your browser.</h2>
+          <p class="lead">Register a fictional member, allocate a trainer, handle an expiring subscription in the renewal queue and watch revenue totals update instantly.</p>
+          <ul class="check-list">
+            <li>Mirrors the six-tab shared hero and fixed table lanes of the Windows build.</li>
+            <li>Persists changes in your browser’s local storage with one-click Reset Demo.</li>
+            <li>Includes <code>Ctrl+K</code> record search, business hours calendar and text exports.</li>
+          </ul>
+          <div class="actions">
+            <a class="button primary" href="demo/">Open the interactive demo <span aria-hidden="true">↗</span></a>
+          </div>
+        </div>
+
+        <div class="demo-visual">
+          <figure class="preview-shot primary-shot">
+            <img src="assets/memberships.webp" alt="GymStack memberships table showing member subscriptions, plans, payment statuses and renewal actions" width="1280" height="701">
+            <figcaption>Shared-hero Memberships view matched across desktop and browser demo.</figcaption>
+          </figure>
+          <figure class="preview-shot inset-shot">
+            <img src="assets/renewal.png" alt="Five native renewal entries showing Paid and Pay status badges alongside Renew actions" width="453" height="428">
+            <figcaption>Queue controls: Pay, Paid &amp; Renew states</figcaption>
+          </figure>
+        </div>
+      </div>
     </section>
-    <section id="download" class="wrap download" aria-labelledby="download-title">
-      <p class="eyebrow">Portable Windows distribution</p><h2 id="download-title">Extract. Open GymStack.</h2>
-      <p>Download the complete ZIP, extract it, and double-click <code>GymStack.exe</code>. The bundled runtime handles ordinary offline operation.</p>
-      <div class="actions"><a class="button primary" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP ↓</a><a class="button" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a></div>
-      <p class="note">The portable package targets Windows 11 x64. <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Latest release</a> · <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Install guide</a></p>
+
+    <section id="architecture" class="wrap section" aria-labelledby="architecture-title">
+      <header class="section-head">
+        <div>
+          <p class="eyebrow">Local by design</p>
+          <h2 id="architecture-title">One workstation. Zero external dependencies.</h2>
+        </div>
+        <p class="section-copy">Everything runs directly on the front-desk PC with validated local file storage and clean separation between fictional Demo records and real Live operations.</p>
+      </header>
+
+      <div class="arch-panel glass-card">
+        <svg class="arch-svg arch-svg-desktop" viewBox="0 0 960 250" role="img" aria-labelledby="arch-svg-title arch-svg-desc">
+          <title id="arch-svg-title">GymStack local desktop runtime architecture</title>
+          <desc id="arch-svg-desc">Flow from Portable launcher (GymStack.exe with bundled Java 21) to JavaFX presentation across six screens, into domain services governing rules and fees, to isolated local storage files demo.ser and gym.ser.</desc>
+          <defs>
+            <pattern id="arch-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M32 0H0V32" fill="none" stroke="#62806e" stroke-opacity=".13" stroke-width="1"/>
+            </pattern>
+            <radialGradient id="arch-glow" cx="52%" cy="46%" r="54%">
+              <stop offset="0" stop-color="#4e6d5a" stop-opacity=".28"/>
+              <stop offset="1" stop-color="#070a09" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <rect width="960" height="250" rx="14" fill="#090d0c"/>
+          <rect width="960" height="250" rx="14" fill="url(#arch-grid)"/>
+          <ellipse cx="490" cy="118" rx="410" ry="120" fill="url(#arch-glow)"/>
+
+          <text x="28" y="34" fill="#c6d7ad" font-size="11" letter-spacing="1.6" font-family="ui-monospace,Consolas,monospace">DESKTOP RUNTIME · VALIDATED READS · ATOMIC LOCAL SAVES</text>
+
+          <path class="wire-base" d="M236 112 H276 M496 112 H536 M756 112 H812 M812 112 V82 H838 M812 112 V154 H838" fill="none" stroke="#36463d" stroke-width="2" stroke-linecap="round"/>
+          <path class="wire-pulse" d="M236 112 H276 M496 112 H536 M756 112 H812" fill="none" stroke="#dce8cb" stroke-width="2" stroke-linecap="round"/>
+
+          <circle class="signal-dot" cx="0" cy="0" r="3.4" fill="#eff2ea">
+            <animateMotion path="M236 112 H276 H496 H536 H756 H812 V82 H838" dur="4.6s" repeatCount="indefinite"/>
+          </circle>
+          <circle class="signal-dot" cx="0" cy="0" r="3.4" fill="#c6d7ad">
+            <animateMotion path="M536 112 H756 H812 V154 H838" dur="3.6s" begin="-1.6s" repeatCount="indefinite"/>
+          </circle>
+
+          <g>
+            <rect x="28" y="64" width="208" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
+            <circle cx="218" cy="82" r="3.5" fill="#c6d7ad"/>
+            <text x="46" y="96" fill="#eff2ea" font-size="16" font-weight="650">Portable launcher</text>
+            <text x="46" y="119" fill="#a6b4a9" font-size="13">GymStack.exe · Java 21</text>
+            <text x="46" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">No admin or PATH setup</text>
+          </g>
+
+          <g>
+            <rect x="276" y="64" width="220" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
+            <circle cx="478" cy="82" r="3.5" fill="#c6d7ad"/>
+            <text x="294" y="96" fill="#eff2ea" font-size="16" font-weight="650">JavaFX presentation</text>
+            <text x="294" y="119" fill="#a6b4a9" font-size="13">Dashboard &amp; 5 record tabs</text>
+            <text x="294" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Shared hero · Fixed lanes</text>
+          </g>
+
+          <g>
+            <rect x="536" y="64" width="220" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
+            <circle cx="738" cy="82" r="3.5" fill="#c6d7ad"/>
+            <text x="554" y="96" fill="#eff2ea" font-size="16" font-weight="650">Domain services</text>
+            <text x="554" y="119" fill="#a6b4a9" font-size="13">Capacity, fees &amp; renewals</text>
+            <text x="554" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Receipts &amp; text exports</text>
+          </g>
+
+          <g>
+            <rect x="838" y="48" width="98" height="66" rx="10" fill="#131c18" stroke="#485d52"/>
+            <circle cx="922" cy="64" r="3" fill="#efce91"/>
+            <text x="852" y="76" fill="#eff2ea" font-size="15" font-weight="650">Demo</text>
+            <text x="852" y="97" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">demo.ser</text>
+          </g>
+
+          <g>
+            <rect x="838" y="124" width="98" height="66" rx="10" fill="#131c18" stroke="#485d52"/>
+            <circle cx="922" cy="140" r="3" fill="#c6d7ad"/>
+            <text x="852" y="152" fill="#eff2ea" font-size="15" font-weight="650">Live</text>
+            <text x="852" y="173" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">gym.ser</text>
+          </g>
+
+          <text x="28" y="224" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">Storage folder: %LOCALAPPDATA%\GymStack\data · Back up or transfer safely when closed</text>
+        </svg>
+
+        <svg class="arch-svg arch-svg-mobile" viewBox="0 0 420 470" role="img" aria-labelledby="arch-mob-title arch-mob-desc">
+          <title id="arch-mob-title">GymStack local desktop runtime architecture</title>
+          <desc id="arch-mob-desc">Vertical flow from Portable launcher through JavaFX presentation and Domain services to isolated Demo and Live local files.</desc>
+          <rect width="420" height="470" rx="14" fill="#090d0c"/>
+          <rect width="420" height="470" rx="14" fill="url(#arch-grid)"/>
+          <text x="20" y="28" fill="#c6d7ad" font-size="11" letter-spacing="1.2" font-family="ui-monospace,Consolas,monospace">DESKTOP RUNTIME · ATOMIC SAVES</text>
+          <path d="M210 112 V136 M210 202 V226 M210 292 V326 M210 314 H108 V338 M210 314 H312 V338" fill="none" stroke="#36463d" stroke-width="2" stroke-linecap="round"/>
+          <circle class="signal-dot" cx="0" cy="0" r="3.4" fill="#eff2ea">
+            <animateMotion path="M210 112 V314 H108 V338" dur="4.2s" repeatCount="indefinite"/>
+          </circle>
+          <circle class="signal-dot" cx="0" cy="0" r="3.4" fill="#c6d7ad">
+            <animateMotion path="M210 202 V314 H312 V338" dur="3.6s" begin="-1.5s" repeatCount="indefinite"/>
+          </circle>
+          <g>
+            <rect x="24" y="46" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
+            <text x="40" y="74" fill="#eff2ea" font-size="16" font-weight="650">Portable launcher</text>
+            <text x="40" y="96" fill="#a6b4a9" font-size="13">GymStack.exe · Bundled Java 21</text>
+          </g>
+          <g>
+            <rect x="24" y="136" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
+            <text x="40" y="164" fill="#eff2ea" font-size="16" font-weight="650">JavaFX presentation</text>
+            <text x="40" y="186" fill="#a6b4a9" font-size="13">6 shared-hero screens · Fixed lanes</text>
+          </g>
+          <g>
+            <rect x="24" y="226" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
+            <text x="40" y="254" fill="#eff2ea" font-size="16" font-weight="650">Domain services</text>
+            <text x="40" y="276" fill="#a6b4a9" font-size="13">Capacity, renewals, fees &amp; receipts</text>
+          </g>
+          <g>
+            <rect x="24" y="338" width="174" height="68" rx="10" fill="#131c18" stroke="#485d52"/>
+            <circle cx="182" cy="354" r="3" fill="#efce91"/>
+            <text x="38" y="366" fill="#eff2ea" font-size="15" font-weight="650">Demo</text>
+            <text x="38" y="388" fill="#a6b4a9" font-size="13" font-family="ui-monospace,Consolas,monospace">demo.ser</text>
+          </g>
+          <g>
+            <rect x="222" y="338" width="174" height="68" rx="10" fill="#131c18" stroke="#485d52"/>
+            <circle cx="380" cy="354" r="3" fill="#c6d7ad"/>
+            <text x="236" y="366" fill="#eff2ea" font-size="15" font-weight="650">Live</text>
+            <text x="236" y="388" fill="#a6b4a9" font-size="13" font-family="ui-monospace,Consolas,monospace">gym.ser</text>
+          </g>
+          <text x="24" y="438" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">%LOCALAPPDATA%\GymStack\data</text>
+        </svg>
+
+        <dl class="arch-dl">
+          <div>
+            <dt>JavaFX desktop</dt>
+            <dd>Native Windows layouts with a bundled Java 21 runtime and JavaFX dependencies—launches cleanly without installing extra runtimes.</dd>
+          </div>
+          <div>
+            <dt>Domain services</dt>
+            <dd>Strict business rules govern trainer allocation capacity, subscription term overlap, collected fees and receipt numbers.</dd>
+          </div>
+          <div>
+            <dt>Local storage</dt>
+            <dd>Separate Demo and Live files under <code>%LOCALAPPDATA%\GymStack\data</code> with workspace locks and plain-text export.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="download" class="wrap section" aria-labelledby="download-title">
+      <div class="download-box trace-card">
+        <div class="download-copy">
+          <p class="eyebrow">Portable Windows distribution</p>
+          <h2 id="download-title">Extract. Open GymStack.</h2>
+          <p class="lead">Download the portable archive, extract all folders together and double-click <code>GymStack.exe</code>. Demo mode initializes immediately with zero setup.</p>
+          <div class="actions">
+            <a class="button primary" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP <span aria-hidden="true">↓</span></a>
+            <a class="button" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a>
+          </div>
+          <p class="note">
+            <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Release notes (v1.1.0)</a> ·
+            <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Installation guide</a>
+          </p>
+        </div>
+
+        <aside class="spec-panel" aria-label="Package specifications">
+          <h3>Package details</h3>
+          <dl class="spec-list">
+            <div><dt>Target platform</dt><dd>Windows 11 x64</dd></div>
+            <div><dt>Bundled runtime</dt><dd>Java 21 + JavaFX (offline)</dd></div>
+            <div><dt>Archive file</dt><dd><code>GymStack-Local-Setup.zip</code></dd></div>
+            <div><dt>Verify checksum</dt><dd><code>Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip</code></dd></div>
+          </dl>
+        </aside>
+      </div>
     </section>
   </main>
-  <footer class="site-foot wrap"><a class="brand" href="./"><img src="assets/mark.svg" alt="" width="24" height="24">GymStack</a><a href="https://github.com/Taha-67/Gym-Management-System">Source on GitHub ↗</a></footer>
+
+  <footer class="site-foot">
+    <div class="wrap foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="./">
+          <img src="assets/mark.svg" alt="" width="24" height="24">
+          <span>GymStack</span>
+        </a>
+        <p>Local single-branch gym operations on Windows. Demo and Live records stay on your workstation.</p>
+      </div>
+      <nav class="foot-nav" aria-label="Product links">
+        <div class="foot-col">
+          <p class="foot-heading">Product</p>
+          <a href="#workflow">Workflow</a>
+          <a href="#architecture">Architecture</a>
+          <a href="demo/">Interactive demo ↗</a>
+        </div>
+        <div class="foot-col">
+          <p class="foot-heading">Distribution</p>
+          <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP</a>
+          <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Latest release</a>
+          <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Install guide</a>
+        </div>
+        <div class="foot-col">
+          <p class="foot-heading">Project</p>
+          <a href="https://github.com/Taha-67/Gym-Management-System">GitHub repository ↗</a>
+          <a href="https://github.com/Taha-67/Gym-Management-System#readme">Animated README ↗</a>
+        </div>
+      </nav>
+    </div>
+    <div class="wrap foot-bottom">
+      <p>GymStack v1.1.0 · Single-workstation desktop ledger &amp; fictional browser demo.</p>
+      <button type="button" id="motion-toggle" class="motion-toggle">Pause motion</button>
+    </div>
+  </footer>
 </body>
 </html>
