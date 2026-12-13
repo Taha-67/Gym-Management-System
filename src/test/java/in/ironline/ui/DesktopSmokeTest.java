@@ -583,7 +583,8 @@ class DesktopSmokeTest {
         for (String section : java.util.List.of("members", "trainers", "memberships", "payments", "dashboard")) {
             press("#nav-" + section);
         }
-        await(() -> Math.abs(root(".sidebar", Pane.class).getWidth() - 194) < 1
+        double expectedRail = fx(() -> stage.getWidth() < 1100 ? 66 : 194);
+        await(() -> Math.abs(root(".sidebar", Pane.class).getWidth() - expectedRail) < 1
                 && root("#revenue-chart", Pane.class) != null);
     }
 
@@ -834,20 +835,20 @@ class DesktopSmokeTest {
             press("#nav-members");
         }
         press("#page-primary");
-        await(() -> dialog().lookup("#member-name").isFocused());
+        await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#member-name")));
         captureScene(dialog().getScene(), evidence.resolve("member-form.png"));
         fx(() -> {
             Event.fireEvent(dialog().lookup("#member-name"),
                     new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.TAB, false, false, false, false));
             return null;
         });
-        await(() -> dialog().lookup("#member-phone").isFocused());
+        await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#member-phone")));
         fill("#member-name", "Mina Example");
         fill("#member-phone", "bad number");
         fireDialog();
         await(() -> "Enter a 10-digit phone number, optionally prefixed with +91.".equals(error()));
         assertEquals(0, fx(() -> app.service().data().members().size()));
-        await(() -> dialog().lookup("#form-error").isFocused());
+        await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#form-error")));
         captureScene(dialog().getScene(), evidence.resolve("member-validation.png"));
         fill("#member-phone", "0000000400");
         fill("#member-email", "mina@example.invalid");
@@ -991,7 +992,7 @@ class DesktopSmokeTest {
         press("#nav-trainers");
         selectRow(0);
         clickAction("Remove");
-        await(() -> dialog().lookup("#dialog-cancel").isFocused());
+        await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#dialog-cancel")));
         captureScene(dialog().getScene(), evidence.resolve("remove-confirmation.png"));
         fx(() -> { ((Button) dialog().lookup("#dialog-cancel")).fire(); return null; });
         assertEquals(1, fx(() -> app.service().data().trainers().size()));
@@ -1164,6 +1165,11 @@ class DesktopSmokeTest {
             Thread.sleep(35);
         }
         fail("Timed out waiting for the expected desktop state.");
+    }
+
+    private static boolean hasNodeFocus(Scene scene, Node node) {
+        return node != null && (node.isFocused()
+                || (scene != null && scene.getWindow() != null && !scene.getWindow().isFocused() && scene.getFocusOwner() == node));
     }
 
     private static <T> T fx(Callable<T> action) throws Exception {

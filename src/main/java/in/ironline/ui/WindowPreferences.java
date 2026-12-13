@@ -53,7 +53,13 @@ final class WindowPreferences {
         stage.setY(y);
         stage.show();
         // The decorated Windows frame chooses its own maximized work-area bounds at the monitor's DPI.
-        if (maximized) stage.setMaximized(true);
+        if (maximized) {
+            stage.setMaximized(true);
+        } else {
+            // Re-applying restored dimensions after show() ensures GTK honors saved size beyond minWidth.
+            stage.setWidth(width);
+            stage.setHeight(height);
+        }
 
         // Glass can report position and size before it reports the native maximize/restore transition.
         settle.setOnFinished(event -> remember());
