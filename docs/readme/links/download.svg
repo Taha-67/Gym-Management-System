@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="230" height="41" viewBox="0 0 230 41" role="img" aria-labelledby="title description">
+<title id="title">Windows x64 ZIP</title>
+<desc id="description">Windows x64 ZIP</desc>
+<defs><clipPath id="frame"><rect x="0" y="0" width="230" height="41" rx="8" fill="white" stroke="none" /></clipPath></defs>
+<style>
+  svg { font-family: Inter, "Segoe UI", Arial, sans-serif; font-weight: 400; }
+  .heavy { font-weight: 650; letter-spacing: -.025em; }
+  .label { font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; letter-spacing: .065em; font-weight: 500; }
+  .reveal { animation: settle .66s cubic-bezier(.18,.8,.22,1) var(--delay,0s) both; }
+  .trace { stroke-dasharray: 100; animation: trace .84s ease-out var(--delay,0s) both; }
+  .focus { animation: focus .86s ease-out var(--delay,0s) both; }
+  .bar { transform-box: fill-box; transform-origin: bottom; animation: bar .88s cubic-bezier(.18,.75,.3,1) var(--delay,0s) both; }
+  .signal { animation: signal 2.6s linear both; }
+  @keyframes settle { from { opacity: .12; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes trace { from { stroke-dashoffset: 100; opacity: 0; } to { stroke-dashoffset: 0; opacity: .85; } }
+  @keyframes focus { from { opacity: .26; } 52% { opacity: 1; } to { opacity: .74; } }
+  @keyframes bar { from { transform: scaleY(.08); } to { transform: scaleY(1); } }
+  @keyframes signal { 0%,8%,89%,100% { opacity: 0; } 20%,76% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal,.trace,.focus,.bar,.signal { animation: none !important; }
+    .signal { display: none; }
+  }
+</style>
+<g clip-path="url(#frame)">
+<rect x="0" y="0" width="230" height="41" rx="0" fill="#c6d7ad" stroke="none" />
+<text x="12" y="27" font-size="24" fill="#162014" class="heavy" >Windows x64 ZIP</text><path d="M212 11V24M207 19l5 5 5-5M204 29h16" fill="none" stroke="#162014" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<rect x="0.5" y="0.5" width="229" height="40" rx="8" fill="none" stroke="#c6d7ad" />
+</svg>
