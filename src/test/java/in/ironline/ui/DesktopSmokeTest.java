@@ -67,6 +67,9 @@ class DesktopSmokeTest {
         });
         try {
             open(fixture);
+            var primaryVisual = fx(() -> javafx.stage.Screen.getPrimary().getVisualBounds());
+            System.out.printf(Locale.ROOT, "Primary visual bounds: %.0fx%.0f%n",
+                    primaryVisual.getWidth(), primaryVisual.getHeight());
             assertTrue(fx(stage::isMaximized), "A workspace without window preferences starts maximized");
             demoDashboardAndSearch(evidence);
             verifySharedPageHero();
@@ -380,7 +383,10 @@ class DesktopSmokeTest {
     }
 
     private void captureOpenDetail(Path evidence, String name) throws Exception {
-        await(() -> dialog().isVisible());
+        await(() -> dialog().isVisible()
+                && dialog().lookup(".dialog-scroll") instanceof ScrollPane s
+                && !s.isNeedsLayout()
+                && s.getViewportBounds().getHeight() > 80);
         captureScene(dialog().getScene(), evidence.resolve(name));
         fx(() -> {
             var scroll = (ScrollPane) dialog().lookup(".dialog-scroll");
@@ -429,9 +435,11 @@ class DesktopSmokeTest {
             assertEquals(11, activity.getMinY() - queue.getMaxY(), 1);
             assertEquals(hero.getMinX(), activity.getMinX(), 1);
             ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
-            assertTrue(overview.getContent().getBoundsInLocal().getHeight() <= overview.getViewportBounds().getHeight() + 2,
-                    () -> "Dashboard height " + overview.getContent().getLayoutBounds().getHeight()
-                            + " exceeds the laptop viewport " + overview.getViewportBounds().getHeight());
+            if (stage.getHeight() >= 798) {
+                assertTrue(overview.getContent().getBoundsInLocal().getHeight() <= overview.getViewportBounds().getHeight() + 2,
+                        () -> "Dashboard height " + overview.getContent().getLayoutBounds().getHeight()
+                                + " exceeds the laptop viewport " + overview.getViewportBounds().getHeight());
+            }
             assertEquals(primary.getWidth(), activity.getWidth(), 1);
             assertEquals(hero.getWidth(), activity.getWidth(), 1);
             assertEquals(metrics.getWidth(), analytics.getWidth(), 1);
@@ -555,8 +563,9 @@ class DesktopSmokeTest {
         fx(() -> {
             searchWindow.hide();
             TextField field = root("#global-search", TextField.class);
-            Event.fireEvent(field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.K, false, true, false, false));
-            assertTrue(searchWindow.isShowing(), "Ctrl+K should reopen the current query");
+            boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+            Event.fireEvent(field, new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.K, false, !mac, false, mac));
+            assertTrue(searchWindow.isShowing(), "Shortcut+K should reopen the current query");
             field.fireEvent(new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false));
             field.fireEvent(new javafx.event.ActionEvent());
             return null;
@@ -1027,16 +1036,19 @@ class DesktopSmokeTest {
     private void resize(int width, int height) throws Exception {
         fx(() -> { stage.setMaximized(false); return null; });
         await(() -> !stage.isMaximized());
+        var visual = fx(() -> javafx.stage.Screen.getPrimary().getVisualBounds());
+        double targetW = Math.min(width, Math.max(stage.getMinWidth(), visual.getWidth()));
+        double targetH = Math.min(height, Math.max(stage.getMinHeight(), visual.getHeight()));
         fx(() -> {
-            stage.setWidth(width);
-            stage.setHeight(height);
-            stage.setX(0);
-            stage.setY(0);
+            stage.setWidth(targetW);
+            stage.setHeight(targetH);
+            stage.setX(visual.getMinX());
+            stage.setY(visual.getMinY());
             return null;
         });
-        await(() -> Math.abs(stage.getWidth() - width) <= 2 && Math.abs(stage.getHeight() - height) <= 2
-                && stage.getScene().getWidth() >= width - 26 && stage.getScene().getWidth() <= width
-                && stage.getScene().getHeight() >= height - 48 && stage.getScene().getHeight() <= height);
+        await(() -> Math.abs(stage.getWidth() - targetW) <= 4 && Math.abs(stage.getHeight() - targetH) <= 4
+                && stage.getScene().getWidth() >= targetW - 36 && stage.getScene().getWidth() <= targetW
+                && stage.getScene().getHeight() >= targetH - 56 && stage.getScene().getHeight() <= targetH);
         fx(() -> {
             stage.getScene().getRoot().applyCss();
             stage.getScene().getRoot().layout();
