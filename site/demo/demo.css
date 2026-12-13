@@ -75,6 +75,17 @@ table{border-collapse:collapse;width:100%}
 .table-wrap :is(th,td){text-align:center;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:.75rem}
 td:last-child button{margin:.1rem}
+.record-identity{display:inline-flex;align-items:center;gap:.55rem;inline-size:10rem;text-align:start}
+.record-avatar{display:grid;place-items:center;flex:0 0 1.9rem;block-size:1.9rem;border-radius:50%;background:#34403b;color:#e4e9df;font-size:.75rem}
+.record-identity>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.record-load{display:inline-flex;align-items:center;gap:.5rem;white-space:nowrap}
+.load-meter{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;inline-size:4.6rem}
+.load-meter>span{block-size:.4rem;border-radius:.25rem;background:#28332e}
+.load-meter>.partial{background:#7d987d}
+.load-meter>.filled{background:var(--sage)}
+.load-ratio{display:inline-grid;grid-template-columns:3ch auto 3ch;gap:.17rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.load-ratio>span:first-child{text-align:end}
+.load-ratio>span:last-child{text-align:start}
 .tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.7rem}
 dialog{padding:0;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:.75rem;width:min(640px,calc(100% - 2rem));max-height:90svh}
 dialog::backdrop{background:#050807cc}

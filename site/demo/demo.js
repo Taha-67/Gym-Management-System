@@ -127,6 +127,25 @@ function dashboard() {
     state.activity.slice(0,4).map(activityRow).join('')+'</section>';
 }
 
+function memberIdentity(memberName) {
+  const words = memberName.trim().split(/\s+/);
+  const initials = words[0][0] + (words.length > 1 ? words.at(-1)[0] : '');
+  return '<span class="record-identity"><span class="record-avatar" aria-hidden="true">'+esc(initials)+
+    '</span><span>'+esc(memberName)+'</span></span>';
+}
+
+function trainerLoad(trainer) {
+  const used = assigned(trainer.id);
+  const scaled = Math.min(1, used / trainer.capacity) * 5;
+  const bars = Array.from({length:5}, (_, index) => {
+    const part = scaled - index;
+    const tone = part >= .7 ? 'filled' : part > .15 ? 'partial' : 'empty';
+    return '<span class="'+tone+'"></span>';
+  }).join('');
+  return '<span class="record-load"><span class="load-meter" aria-hidden="true">'+bars+'</span>'+
+    '<span class="load-ratio"><span>'+used+'</span> / <span>'+trainer.capacity+'</span></span></span>';
+}
+
 function records() {
   switch(route.view) {
     case 'Members': {
@@ -134,13 +153,13 @@ function records() {
       const current=state.members.filter(m=>['Active','Expiring'].includes(currentMemberStatus(state,m.id))).length;
       return hero('Members',state.members.length+' registered members\n'+current+' current memberships',btn('Register member','new-member'))+
         '<div class="tools"><select id="filter" aria-label="Member status filter">'+options([['','All statuses'],...statuses.map(s=>[s,s])],route.filter)+'</select></div>'+
-        panel('Directory',table(['Member','Trainer','Membership status','Actions'],list.map(m=>[esc(m.name),esc(byId('trainers',m.trainer)?.name??'Unassigned'),
+        panel('Directory',table(['Member','Trainer','Membership status','Actions'],list.map(m=>[memberIdentity(m.name),esc(byId('trainers',m.trainer)?.name??'Unassigned'),
           currentMemberStatus(state,m.id),btn('Edit','edit-member',m.id)+btn('Allocate trainer','allocate',m.id)])));
     }
     case 'Trainers':
       return hero('Trainers','Manage trainer capacity\nand see who is assigned to each coach.',btn('Add trainer','new-trainer'))+
         panel('Trainer roster',table(['Trainer','Specialty','Capacity','Actions'],state.trainers.map(t=>[
-          esc(t.name),esc(t.specialty),assigned(t.id)+' / '+t.capacity,btn('Edit','edit-trainer',t.id)+btn('Roster','roster',t.id)])));
+          esc(t.name),esc(t.specialty),trainerLoad(t),btn('Edit','edit-trainer',t.id)+btn('Roster','roster',t.id)])));
     case 'Memberships': {
       const filters=['Active','Expiring','Expired','Upcoming','Unpaid'];
       const list=state.subscriptions.filter(s=>!route.filter || (route.filter==='Unpaid'?!paid(s.id):status(s)===route.filter));
