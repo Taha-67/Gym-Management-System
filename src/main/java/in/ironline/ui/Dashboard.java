@@ -95,12 +95,12 @@ final class Dashboard {
         String date = shell.today().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Formats.INDIA));
         javafx.scene.control.MenuButton actions = new javafx.scene.control.MenuButton("Quick actions");
         actions.setId("dashboard-actions");
-        actions.getStyleClass().add("workspace-menu");
+        actions.getStyleClass().add("hero-action");
         actions.getItems().addAll(action("Register member", () -> shell.forms().member(null)),
                 action("Add subscription", () -> shell.forms().membership(null)),
                 action("Record fee", () -> shell.forms().payment(null)));
         HBox dateLine = Ui.row(8, Glyph.PLANS.draw(16), Ui.label(date, "overview-date"));
-        Button schedule = Ui.button("", null, "overview-calendar", shell.forms()::dailySchedule);
+        Button schedule = Ui.button("", null, "hero-action", shell.forms()::dailySchedule);
         schedule.setId("dashboard-date");
         schedule.setAccessibleText(date + " · Open daily schedule");
         schedule.setTooltip(new Tooltip("Open daily schedule"));

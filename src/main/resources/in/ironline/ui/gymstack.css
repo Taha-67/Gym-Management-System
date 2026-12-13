@@ -621,6 +621,10 @@
 .table-cell.primary-cell { -fx-font-weight: bold; -fx-text-fill: -ink; }
 .table-cell.numeric-cell { -fx-alignment: center-right; -fx-text-fill: -ink; }
 .table-row-cell:selected .table-cell { -fx-text-fill: -ink; }
+.record-table .table-cell, .record-table .table-cell.numeric-cell,
+.record-table .column-header .label, .record-table .column-header.numeric-cell .label {
+    -fx-alignment: center;
+}
 
 .chip {
     -fx-background-radius: 5;
@@ -853,7 +857,6 @@
 .dashboard-page .section-title { -fx-font-size: 17; }
 .dashboard-page .item-title { -fx-font-size: 14; }
 .dashboard-page .chart-rule { -fx-stroke: rgba(210,219,207,.13); -fx-stroke-dash-array: 2 3; }
-.dashboard-page .workspace-menu { -fx-background-color: #1a2020; -fx-border-color: -edge; -fx-background-radius: 7; -fx-border-radius: 7; }
 
 .dashboard-page .headline-amount { -fx-font-size: 36; }
 .dashboard-page .item-title { -fx-font-size: 15; }
@@ -904,18 +907,28 @@
     -fx-background-position: center;
     -fx-background-size: cover;
 }
-.page-hero .page-header { -fx-padding: 12 24; -fx-background-color: transparent; -fx-alignment: center-left; }
+.page-hero .page-header { -fx-padding: 0 24; -fx-background-color: transparent; -fx-alignment: center-left; }
 .page-hero .page-title { -fx-font-size: 33; }
 .page-hero .page-subtitle { -fx-font-size: 15; -fx-text-fill: #d9dcd7; }
-.dashboard-page .workspace-menu { -fx-min-height: 29; -fx-padding: 2 9; -fx-font-size: 12; -fx-background-color: rgba(17,25,24,.9); }
-.dashboard-page .overview-date { -fx-font-size: 13; }
-.dashboard-page .overview-calendar {
-    -fx-min-height: 27; -fx-padding: 2 8;
+.dashboard-page .page-hero .hero-copy-scrim {
+    -fx-background-color: linear-gradient(to right, transparent, rgba(11,17,17,.94) 58%, rgba(11,17,17,.92) 84%, transparent);
+}
+.page-hero .hero-action {
+    -fx-min-height: 27; -fx-pref-height: 27;
+    -fx-padding: 2 8; -fx-font-family: "Inter Medium"; -fx-font-size: 13;
+    -fx-text-fill: -ink; -fx-graphic-text-gap: 8;
     -fx-background-color: rgba(17,25,24,.76); -fx-border-color: -glass-edge;
     -fx-background-radius: 7; -fx-border-radius: 7;
 }
-.dashboard-page .overview-calendar:hover { -fx-background-color: -control; }
-.dashboard-page .overview-calendar:focused { -fx-border-color: -accent; }
+.page-hero .menu-button.hero-action { -fx-padding: 0; }
+.page-hero .menu-button.hero-action > .label {
+    -fx-padding: 2 0 2 8; -fx-font-family: "Inter Medium"; -fx-font-size: 13; -fx-text-fill: -ink;
+}
+.page-hero .menu-button.hero-action > .arrow-button { -fx-padding: 0 8 0 5; }
+.page-hero .hero-action .glyph-path { -fx-stroke: -accent; }
+.page-hero .hero-action:hover { -fx-background-color: -control; -fx-border-color: -edge-light; }
+.page-hero .hero-action:pressed, .page-hero .hero-action:showing { -fx-background-color: -raised; }
+.page-hero .hero-action:focused, .page-hero .hero-action:showing { -fx-border-color: -accent; }
 .dashboard-page .panel, .dashboard-page .summary-button {
     -fx-background-color: -glass-face, -glass-reflection;
     -fx-background-insets: 0, 1;

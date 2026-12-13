@@ -67,6 +67,10 @@ final class RecordPages {
             private final Label initials = Ui.label("", "member-avatar");
             private final Label fullName = Ui.label("", "item-title");
             private final HBox identity = Ui.row(9, initials, fullName);
+            {
+                identity.setAlignment(Pos.CENTER);
+                identity.setMaxWidth(Region.USE_PREF_SIZE);
+            }
             @Override protected void updateItem(String value, boolean empty) {
                 super.updateItem(value, empty);
                 setGraphic(empty || value == null ? null : identity);
@@ -98,8 +102,8 @@ final class RecordPages {
                 rows.action("Allocate", Glyph.ALLOCATION, "", shell.forms()::allocateMember),
                 rows.action("Remove", null, "quiet-danger", shell.forms()::removeMember));
         rows.mount(toolbar, Ui.label("Enter to open · Shift+F10 for actions", "muted"));
-        return page("Members", shell.data().members().size() + " registered members  ·  " + (overview.count(Membership.Status.ACTIVE) + overview.count(Membership.Status.EXPIRING)) + " current memberships",
-                Ui.button("New member", Glyph.PLUS, "primary", () -> shell.forms().member(null)), null, rows);
+        return page("Members", shell.data().members().size() + " registered members\n" + (overview.count(Membership.Status.ACTIVE) + overview.count(Membership.Status.EXPIRING)) + " current memberships",
+                PageHero.action("New member", Glyph.PLUS, () -> shell.forms().member(null)), null, rows);
     }
 
     Node trainers(GymOverview overview) {
@@ -152,8 +156,8 @@ final class RecordPages {
         int totalAssigned = shell.data().trainers().stream().mapToInt(t -> overview.roster(t.id()).size()).sum();
         int totalCapacity = shell.data().trainers().stream().mapToInt(Trainer::capacity).sum();
         rows.mount(toolbar, Ui.label(totalAssigned + " of " + totalCapacity + " spots allocated", "emphasis"));
-        return page("Trainers", "Manage trainer capacity and see who is assigned to each coach.",
-                Ui.button("New trainer", Glyph.PLUS, "primary", () -> shell.forms().trainer(null)), null, rows);
+        return page("Trainers", "Manage trainer capacity\nand see who is assigned to each coach.",
+                PageHero.action("New trainer", Glyph.PLUS, () -> shell.forms().trainer(null)), null, rows);
     }
 
     Node memberships(GymOverview overview) {
@@ -193,8 +197,8 @@ final class RecordPages {
                 rows.action("Renew", Glyph.RENEW, "", shell.forms()::renew),
                 rows.action("Record payment", Glyph.PAYMENTS, "", shell.forms()::payment));
         rows.mount(toolbar, Ui.label("Expiry alert window: 7 days", "muted"));
-        return page("Memberships", "Start or renew a subscription and review its payment status.",
-                Ui.button("New subscription", Glyph.PLUS, "primary", () -> shell.forms().membership(null)),
+        return page("Memberships", "Start or renew a subscription\nand review its payment status.",
+                PageHero.action("New subscription", Glyph.PLUS, () -> shell.forms().membership(null)),
                 planTabs(false), rows);
     }
 
@@ -214,8 +218,8 @@ final class RecordPages {
                         && (state.unfiltered() || (plan.offered() == "Offered".equals(state.selection))),
                 rows.action("Edit plan", Glyph.EDIT, "", shell.forms()::plan));
         rows.mount(toolbar, null);
-        return page("Plans", "Set the fee and duration for plans available to members.",
-                Ui.button("New plan", Glyph.PLUS, "primary", () -> shell.forms().plan(null)), planTabs(true), rows);
+        return page("Plans", "Set the fee and duration\nfor plans available to members.",
+                PageHero.action("New plan", Glyph.PLUS, () -> shell.forms().plan(null)), planTabs(true), rows);
     }
 
     Node payments() {
@@ -248,8 +252,8 @@ final class RecordPages {
         }
         rows.mount(toolbar, Ui.label((paymentRange == null ? "All-time collected  " : "Collected in period  ")
                 + money(GymOverview.total(source)), "emphasis"));
-        return page("Payments", "Review recorded fees, payment methods and receipts.",
-                Ui.button("Record payment", Glyph.PLUS, "primary", () -> shell.forms().payment(null)), period, rows);
+        return page("Payments", "Review recorded fees,\npayment methods and receipts.",
+                PageHero.action("Record payment", Glyph.PLUS, () -> shell.forms().payment(null)), period, rows);
     }
 
     private static boolean available(GymOverview view, Trainer trainer) {

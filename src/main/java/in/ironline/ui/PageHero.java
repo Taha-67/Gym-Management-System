@@ -3,8 +3,9 @@ package in.ironline.ui;
 import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -21,16 +22,31 @@ final class PageHero extends StackPane {
     PageHero(String title, String subtitle, Node actions, Region viewport, VBox page) {
         this.viewport = viewport;
         this.page = page;
-        VBox words = new VBox(4, Ui.label(title, "page-title"), Ui.wrapped(subtitle, "page-subtitle"));
+        Label caption = Ui.wrapped(subtitle, "page-subtitle");
+        caption.setAlignment(Pos.TOP_LEFT);
+        VBox words = new VBox(4, Ui.label(title, "page-title"), caption);
         words.setMinWidth(0);
-        HBox.setHgrow(words, Priority.ALWAYS);
+        var copyWidth = widthProperty().multiply(.42).subtract(24).map(width -> Math.clamp(width.doubleValue(), 0, 312));
+        words.prefWidthProperty().bind(copyWidth);
+        words.setMaxWidth(USE_PREF_SIZE);
+        var captionHeight = copyWidth.map(width -> width < 285 ? 54.0 : 40.0);
+        caption.minHeightProperty().bind(captionHeight);
+        caption.prefHeightProperty().bind(captionHeight);
+        caption.setMaxHeight(USE_PREF_SIZE);
+        caption.setLineSpacing(-1);
+
+        Region scrim = new Region();
+        scrim.getStyleClass().add("hero-copy-scrim");
+        scrim.setMouseTransparent(true);
+        scrim.maxWidthProperty().bind(copyWidth.map(width -> width + 76));
+        StackPane.setAlignment(scrim, Pos.CENTER_LEFT);
         if (actions instanceof Region region) region.setMinWidth(Region.USE_PREF_SIZE);
 
-        HBox header = Ui.row(16, words, actions);
+        HBox header = Ui.row(16, words, Ui.space(), actions);
         header.getStyleClass().add("page-header");
         header.setFillHeight(false);
         header.setAlignment(Pos.CENTER_LEFT);
-        getChildren().add(header);
+        getChildren().addAll(scrim, header);
         getStyleClass().add("page-hero");
 
         Rectangle rounded = new Rectangle();
@@ -44,6 +60,12 @@ final class PageHero extends StackPane {
                 () -> Math.clamp(102 + (viewport.getHeight() - 650) * .43, 96, 175),
                 viewport.heightProperty()));
         setMinHeight(USE_PREF_SIZE);
+    }
+
+    static Button action(String title, Glyph icon, Runnable run) {
+        Button button = Ui.button(title, null, "hero-action", run);
+        button.setGraphic(icon.draw(16));
+        return button;
     }
 
     @Override public void resize(double width, double height) {

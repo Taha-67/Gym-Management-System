@@ -267,6 +267,9 @@ class DesktopSmokeTest {
             var background = fx(() -> root(".page-hero", PageHero.class).getBackground());
             var titleFont = fx(() -> root(".page-title", Label.class).getFont());
             var subtitleFont = fx(() -> root(".page-subtitle", Label.class).getFont());
+            double titleTop = fx(() -> bounds(root(".page-title", Label.class)).getMinY());
+            double subtitleTop = fx(() -> bounds(root(".page-subtitle", Label.class)).getMinY());
+            var calendarBackground = fx(() -> root("#dashboard-date", Button.class).getBackground());
             for (String page : List.of("members", "trainers", "memberships", "payments", "plans")) {
                 press("#nav-" + page);
                 await(() -> root("#page-" + page, Pane.class) != null
@@ -283,7 +286,14 @@ class DesktopSmokeTest {
                     assertEquals(subtitleFont, root(".page-subtitle", Label.class).getFont(), page);
                     Pane content = root("#page-" + page, Pane.class);
                     assertEquals(11, bounds(content.getChildren().get(1)).getMinY() - actual.getMaxY(), 1, page);
-                    var table = bounds(root("#records-table", TableView.class));
+                    assertEquals(titleTop, bounds(root(".page-title", Label.class)).getMinY(), 1, page);
+                    assertEquals(subtitleTop, bounds(root(".page-subtitle", Label.class)).getMinY(), 1, page);
+                    assertEquals(calendarBackground, root("#page-primary", Button.class).getBackground(), page);
+                    var records = root("#records-table", TableView.class);
+                    for (Node cell : records.lookupAll(".table-cell")) {
+                        assertEquals(javafx.geometry.Pos.CENTER, ((javafx.scene.control.TableCell<?, ?>) cell).getAlignment(), page);
+                    }
+                    var table = bounds(records);
                     assertTrue(table.getHeight() >= 149 && table.getMaxY() < stage.getScene().getHeight(), page);
                     return null;
                 });

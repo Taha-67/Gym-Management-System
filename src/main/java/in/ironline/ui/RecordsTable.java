@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 final class RecordsTable<T> extends VBox {
-    private final TableView<T> table = new TableView<>();
+    private final TableView<T> table = new CenteredRecordTable<>();
     private final FilteredList<T> filtered;
     private final Label count = Ui.label("", "muted");
     private final String noun;
@@ -38,6 +38,7 @@ final class RecordsTable<T> extends VBox {
         table.setMinHeight(150);
         table.setAccessibleText(noun + " records");
         table.setId("records-table");
+        table.getStyleClass().add("record-table");
         table.setPlaceholder(rows.isEmpty() ? Ui.empty(emptyTitle, emptyDescription)
                 : Ui.empty("No matching " + noun, "Try a different search or filter."));
         VBox.setVgrow(table, Priority.ALWAYS);
