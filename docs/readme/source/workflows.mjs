@@ -53,7 +53,7 @@ function renewals() {
   }).join('');
   return tray('MEMBERSHIP LIFECYCLE') +
     flow('M50 101H490', .17, sage, 12) + points +
-    flow('M338 108V146H374', 1.05, amber) +
+    flow('M338 108V146H374', 1.05, amber, 8) +
     reveal(badge(374, 129, 150, 'Renewal queue', amber), 1.35) + note('VIEW LATER EXPIRATIONS');
 }
 function payments() {

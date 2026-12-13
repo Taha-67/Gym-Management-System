@@ -26,7 +26,7 @@ function architecture(mobile) {
     reveal(box(459, 257, 340, 68, 'Domain models & services', 'Rules, capacity and fee validation'), .81) +
     flow('M799 291H842', .97, sage, 12) +
     reveal(box(844, 257, 320, 68, 'Local file store', 'Validated reads · Atomic saves'), 1.18) +
-    flow('M1004 325V354H921V382M1004 354H1090V382', 1.38) +
+    flow('M1004 325V354H921V382', 1.38, sage, 9) + flow('M1004 354H1090V382', 1.72, sage, 11) +
     reveal(box(844, 383, 150, 63, 'Demo', 'Fictional data') + box(1010, 383, 154, 63, 'Live', 'Gym records'), 1.6) +
     text(35, 273, 'The launcher opens the same JavaFX', 22, muted) +
     text(35, 305, 'application from the portable ZIP.', 22, muted) +
