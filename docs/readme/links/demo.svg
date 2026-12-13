@@ -5,25 +5,21 @@
 <style>
   svg { font-family: Inter, "Segoe UI", Arial, sans-serif; font-weight: 400; }
   .heavy { font-weight: 650; letter-spacing: -.025em; }
-  .label { font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; letter-spacing: .065em; font-weight: 500; }
-  .reveal { animation: settle .66s cubic-bezier(.18,.8,.22,1) var(--delay,0s) both; }
-  .trace { stroke-dasharray: 100; animation: trace .84s ease-out var(--delay,0s) both; }
-  .focus { animation: focus .86s ease-out var(--delay,0s) both; }
+  .label { font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; letter-spacing: .075em; font-weight: 500; }
+  .reveal { animation: settle .68s cubic-bezier(.16,1,.3,1) var(--delay,0s) both; }
+  .trace { stroke-dasharray: 100; animation: trace 1.1s cubic-bezier(.65,0,.35,1) var(--delay,0s) both; }
   .bar { transform-box: fill-box; transform-origin: bottom; animation: bar .88s cubic-bezier(.18,.75,.3,1) var(--delay,0s) both; }
-  .signal { animation: signal 2.6s linear both; }
-  @keyframes settle { from { opacity: .12; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  @keyframes trace { from { stroke-dashoffset: 100; opacity: 0; } to { stroke-dashoffset: 0; opacity: .85; } }
-  @keyframes focus { from { opacity: .26; } 52% { opacity: 1; } to { opacity: .74; } }
-  @keyframes bar { from { transform: scaleY(.08); } to { transform: scaleY(1); } }
-  @keyframes signal { 0%,8%,89%,100% { opacity: 0; } 20%,76% { opacity: 1; } }
+  @keyframes settle { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes trace { from { stroke-dashoffset: 100; opacity: .2; } to { stroke-dashoffset: 0; opacity: .88; } }
+  @keyframes bar { from { transform: scaleY(.12); } to { transform: scaleY(1); } }
   @media (prefers-reduced-motion: reduce) {
-    .reveal,.trace,.focus,.bar,.signal { animation: none !important; }
-    .signal { display: none; }
+    .reveal,.trace,.bar { animation: none !important; }
+    .anim-only,.path-light { display: none; }
   }
 </style>
 <g clip-path="url(#frame)">
-<rect x="0" y="0" width="230" height="50" rx="0" fill="#151d1b" stroke="none" />
+<rect x="0" y="0" width="230" height="50" rx="0" fill="#111917" stroke="none" />
 <text x="14" y="32" font-size="22" fill="#eff2e9" class="heavy" >Browser demo</text><g transform="translate(0 4) scale(1)"><path d="M208 13l10 7-10 7Z" fill="none" stroke="#c6d7ad" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></g>
 </g>
-<rect x="0.5" y="0.5" width="229" height="49" rx="8" fill="none" stroke="#40514a" />
+<rect x="0.6" y="0.6" width="228.8" height="48.8" rx="7.6" fill="none" stroke="#3a4b44" stroke-opacity=".65"/>
 </svg>
