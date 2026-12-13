@@ -1,6 +1,6 @@
 # Install GymStack
 
-GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **Windows x64**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)**. Every package opens in the fictional **Demo** workspace first; open **Workspace** inside the app to switch to operational **Live** records.
+GymStack 1.3.0 runs offline with a bundled Java 21, OpenJFX 21, and SQLite persistence engine on **Windows x64**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)**. Every package opens in the fictional **Demo** workspace first; open **Workspace** inside the app to switch to operational **Live** records or manage backups.
 
 ---
 
@@ -18,8 +18,8 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 3. Right-click the ZIP in File Explorer and choose **Extract All**, keeping `GymStack.exe` beside its `app` and `runtime` folders.
 4. Double-click **`GymStack.exe`**. Because the portable executable is unsigned, Microsoft Defender SmartScreen may prompt before first launch—verify the SHA-256 checksum first, then choose **More info → Run anyway** if trusted.
 
-- **Local data folder:** `%LOCALAPPDATA%\GymStack\data` (`demo.ser`, `gym.ser`, `workspace.txt`)
-- **Windows ARM64 note:** Native OpenJFX 21 artifacts are not published for `win-aarch64`. Windows 11 on ARM is not natively packaged in 1.2.0 (x64 emulation is untested).
+- **Local data folder:** `%LOCALAPPDATA%\GymStack\data` (`demo.db`, `gym.db`, `backups/`, `legacy/`, `workspace.txt`)
+- **Windows ARM64 note:** Native OpenJFX 21 artifacts are not published for `win-aarch64`. Windows 11 on ARM is not natively packaged in 1.3.0 (x64 emulation is untested).
 
 ---
 
@@ -31,7 +31,7 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 1. Download the matching `.dmg` (`macos-arm64` for Apple Silicon or `macos-x64` for Intel) and its `.sha256` file.
 2. Verify in Terminal:
    ```sh
-   shasum -a 256 -c GymStack-1.2.0-macos-arm64.dmg.sha256
+   shasum -a 256 -c GymStack-1.3.0-macos-arm64.dmg.sha256
    ```
    *(Replace `macos-arm64` with `macos-x64` for Intel Macs.)*
 3. Open the `.dmg` and drag **`GymStack.app`** into **Applications**.
@@ -51,15 +51,15 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 
 ### Option A — Debian / Ubuntu `.deb`
 ```sh
-sha256sum -c GymStack-1.2.0-linux-x64.deb.sha256
-sudo apt install ./GymStack-1.2.0-linux-x64.deb
+sha256sum -c GymStack-1.3.0-linux-x64.deb.sha256
+sudo apt install ./GymStack-1.3.0-linux-x64.deb
 ```
 *(Replace `x64` with `arm64` on 64-bit ARM Linux systems.)* Launch **GymStack** from your desktop menu or `/opt/gymstack/bin/GymStack`.
 
 ### Option B — Portable `.tar.gz`
 ```sh
-sha256sum -c GymStack-1.2.0-linux-x64.tar.gz.sha256
-tar -xzf GymStack-1.2.0-linux-x64.tar.gz
+sha256sum -c GymStack-1.3.0-linux-x64.tar.gz.sha256
+tar -xzf GymStack-1.3.0-linux-x64.tar.gz
 ./GymStack/bin/GymStack
 ```
 
@@ -74,5 +74,6 @@ tar -xzf GymStack-1.2.0-linux-x64.tar.gz
 
 - **Extract complete folders:** Do not move `GymStack.exe` or `bin/GymStack` away from their sibling `app` / `lib` and `runtime` directories.
 - **Workspace already open:** GymStack locks the active workspace directory with `application.lock`. Close any existing GymStack window before relaunching or backing up files.
-- **Unreadable workspace notice:** Back up the data folder intact before modifying or restoring files, then choose **Try again**.
+- **Unreadable workspace notice:** Leave the data folder intact (unreadable `.db` files are preserved under `backups/<workspace>/preserved-corrupt/` before recovery). Use **Restore backup…** or **Workspace → Backups & restore…** to recover a SHA-256 verified snapshot, then choose **Try again**.
+- **Upgrading from v1.2.0:** Legacy `.ser` archives migrate automatically into `demo.db` / `gym.db` on first launch and are preserved read-only inside `legacy/`.
 - **Developer builds:** Run `launch.cmd` on Windows or `./launch.sh` on macOS/Linux with Java 21 installed. See `licenses/` and `runtime/legal/` for third-party notices.

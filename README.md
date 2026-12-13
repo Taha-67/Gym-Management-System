@@ -8,7 +8,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://taha-67.github.io/Gym-Management-System/#download"><img src="docs/readme/links/download.svg" width="146" alt="Download GymStack v1.2.0"></a>
+  <a href="https://taha-67.github.io/Gym-Management-System/#download"><img src="docs/readme/links/download.svg" width="146" alt="Download GymStack v1.3.0"></a>
   <a href="https://taha-67.github.io/Gym-Management-System/"><img src="docs/readme/links/website.svg" width="146" alt="Product website"></a>
   <a href="https://taha-67.github.io/Gym-Management-System/demo/"><img src="docs/readme/links/demo.svg" width="146" alt="Interactive browser demo"></a>
   <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest"><img src="docs/readme/links/release.svg" width="146" alt="Latest release"></a>
@@ -167,7 +167,7 @@ A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the 
   <img src="site/assets/workflow.webp" width="820" alt="Native workflow showing navigation, revenue period selection and monthly drill-down" loading="lazy">
 </picture>
 
-[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp) · [Daily schedule](site/assets/daily-schedule.webp) · [Workspace settings](site/assets/workspace-settings.webp)
+[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [Workspace backups](site/assets/workspace-backups.webp) · [Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp) · [Daily schedule](site/assets/daily-schedule.webp) · [Workspace settings](site/assets/workspace-settings.webp)
 
 </details>
 
@@ -189,7 +189,7 @@ A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the 
 </picture>
 </a>
 
-JavaFX views call local domain services for trainer capacity, membership and fee validation. The file store validates data, locks the active directory and stages replacements atomically. Each workspace has independent preferences and stores records in OS-native user directories (`%LOCALAPPDATA%\GymStack\data` on Windows, `~/Library/Application Support/GymStack/data` on macOS, and `$XDG_DATA_HOME/GymStack/data` or `~/.local/share/GymStack/data` on Linux).
+JavaFX views call local domain services for trainer capacity, membership and fee validation. The local store persists records and workspace preferences inside transactional **SQLite Schema v2** databases (`demo.db` and `gym.db`), maintains SHA-256 verified rolling and manual backups in OS-native directories (`%LOCALAPPDATA%\GymStack\data` on Windows, `~/Library/Application Support/GymStack/data` on macOS, and `$XDG_DATA_HOME/GymStack/data` or `~/.local/share/GymStack/data` on Linux), and archives migrated legacy `.ser` files safely into `legacy/`.
 
 <a href="docs/readme/system/technology.svg">
 <picture>
@@ -232,12 +232,12 @@ JavaFX views call local domain services for trainer capacity, membership and fee
 | Platform &amp; Arch | Distribution | Verified Environment | Minimum / Untested Bounds &amp; Signing |
 | --- | --- | --- | --- |
 | **Windows x64** | [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256) | **Physical Windows 11 x64 + CI** (`windows-latest`) | Windows 10 untested min; unsigned EXE (SmartScreen prompt) |
-| **macOS Silicon (arm64)** | [GymStack-1.2.0-macos-arm64.dmg](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-arm64.dmg) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-arm64.dmg.sha256) | **CI VM only** (`macos-latest`, **no physical Mac**) | macOS 11+ untested min; ad-hoc signed, use **System Settings → Privacy &amp; Security → Open Anyway** |
-| **macOS Intel (x64)** | [GymStack-1.2.0-macos-x64.dmg](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-x64.dmg) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-x64.dmg.sha256) | **CI VM only** (`macos-15-intel`, **no physical Mac**) | macOS 11+ untested min; ad-hoc signed, use **System Settings → Privacy &amp; Security → Open Anyway** |
-| **Linux x64** | [tar.gz](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.tar.gz) · [deb](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.deb) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.tar.gz.sha256) | **CI Xvfb only** (`ubuntu-22.04`, **no physical Linux**) | Built on Ubuntu 22.04 LTS; Ubuntu 24.04 / Debian 12 / other distros untested |
-| **Linux ARM64** | [tar.gz](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.tar.gz) · [deb](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.deb) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.tar.gz.sha256) | **CI Xvfb only** (`ubuntu-24.04-arm`, **no physical Linux**) | Requires glibc 2.38+ (`OpenJFX 21` aarch64); other ARM64 distros untested |
+| **macOS Silicon (arm64)** | [GymStack-1.3.0-macos-arm64.dmg](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-arm64.dmg) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-arm64.dmg.sha256) | **CI VM only** (`macos-latest`, **no physical Mac**) | macOS 11+ untested min; ad-hoc signed, use **System Settings → Privacy &amp; Security → Open Anyway** |
+| **macOS Intel (x64)** | [GymStack-1.3.0-macos-x64.dmg](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-x64.dmg) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-x64.dmg.sha256) | **CI VM only** (`macos-15-intel`, **no physical Mac**) | macOS 11+ untested min; ad-hoc signed, use **System Settings → Privacy &amp; Security → Open Anyway** |
+| **Linux x64** | [tar.gz](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.tar.gz) · [deb](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.deb) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.tar.gz.sha256) | **CI Xvfb only** (`ubuntu-22.04`, **no physical Linux**) | Built on Ubuntu 22.04 LTS; Ubuntu 24.04 / Debian 12 / other distros untested |
+| **Linux ARM64** | [tar.gz](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.tar.gz) · [deb](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.deb) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.tar.gz.sha256) | **CI Xvfb only** (`ubuntu-24.04-arm`, **no physical Linux**) | Requires glibc 2.38+ (`OpenJFX 21` aarch64); other ARM64 distros untested |
 
-2. Open **Workspace** inside GymStack at any time to switch between fictional **Demo** data and operational **Live** records. Native Windows ARM64 builds are not published because OpenJFX 21 lacks Windows ARM64 upstream artifacts. See the [installation guide](INSTALL.md) for OS-specific steps, data directories and troubleshooting.
+2. Open **Workspace** inside GymStack at any time to switch between fictional **Demo** data and operational **Live** records, or open **Backups &amp; restore…** to take manual SHA-256 snapshots, export copies to another drive, and recover safely. Native Windows ARM64 builds are not published because OpenJFX 21 lacks Windows ARM64 upstream artifacts. See the [installation guide](INSTALL.md) for OS-specific steps, data directories and troubleshooting.
 
 <h2 id="project-documentation">
 <picture>
@@ -257,7 +257,7 @@ JavaFX views call local domain services for trainer capacity, membership and fee
 </picture>
 </a>
 
-[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.2.0 release notes](docs/releases/v1.2.0.md) · [Cross-platform readiness](docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md) · [Third-party notices and visual provenance](licenses/README.md)
+[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.3.0 release notes](docs/releases/v1.3.0.md) · [Cross-platform readiness](docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md) · [Third-party notices and visual provenance](licenses/README.md)
 
 <details>
 <summary>Build and verify locally</summary>

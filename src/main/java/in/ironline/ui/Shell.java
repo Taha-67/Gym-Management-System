@@ -726,8 +726,8 @@ final class Shell {
     private void saveText(Window owner, String title, String name, java.util.function.Supplier<String> body) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
-        Path dataDir = app.dataDirectory();
-        if (Files.isDirectory(dataDir)) chooser.setInitialDirectory(dataDir.toFile());
+        Path defaultDir = Path.of(System.getProperty("user.home", "."));
+        if (Files.isDirectory(defaultDir)) chooser.setInitialDirectory(defaultDir.toFile());
         chooser.setInitialFileName(name);
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text documents (*.txt)", "*.txt"));
         File destination = chooser.showSaveDialog(owner);

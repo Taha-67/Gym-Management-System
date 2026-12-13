@@ -73,17 +73,18 @@ public final class FileGymStore implements GymStore {
         cleanupStaleTempFiles();
         if (Files.exists(dbFile)) {
             var snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
+            String statusWarning = null;
             if (Files.exists(legacyFile)) {
-                reconcileStrayLegacyFile(snapshot);
+                statusWarning = reconcileStrayLegacyFile(snapshot);
             }
             if (snapshot.schemaVersion() < SCHEMA_VERSION) {
                 writeBackup(BackupEntry.Kind.SAFETY, "safety");
                 SettingsLoadResult imported = readSettingsFallback();
                 SqliteDatabase.upgradeV1ToV2(dbFile, demo, imported.settings());
                 snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-                return new WorkspaceState(snapshot.data(), snapshot.settings(), imported.unreadableFallback());
+                return new WorkspaceState(snapshot.data(), snapshot.settings(), imported.unreadableFallback(), statusWarning);
             }
-            return new WorkspaceState(snapshot.data(), snapshot.settings(), false);
+            return new WorkspaceState(snapshot.data(), snapshot.settings(), false, statusWarning);
         }
         if (Files.exists(legacyFile)) {
             return migrateLegacyArchive();
@@ -100,14 +101,16 @@ public final class FileGymStore implements GymStore {
         SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
     }
 
-    public synchronized void saveWithSettings(GymData data, WorkspaceSettings settings) throws IOException {
+    /** Commits records and settings atomically in SQLite, then syncs the .properties mirror non-fatally. */
+    public synchronized String saveWithSettings(GymData data, WorkspaceSettings settings) throws IOException {
         SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
-        settings.save(settingsFile);
+        return trySyncSettingsMirror(settings);
     }
 
-    public synchronized void saveSettings(WorkspaceSettings settings) throws IOException {
+    /** Commits settings atomically in SQLite, then syncs the .properties mirror non-fatally. */
+    public synchronized String saveSettings(WorkspaceSettings settings) throws IOException {
         SqliteDatabase.saveSettingsOnly(dbFile, settings, demo);
-        settings.save(settingsFile);
+        return trySyncSettingsMirror(settings);
     }
 
     /** Ensures at least one automatic backup matches the current workspace content digest (records + settings). */
@@ -241,14 +244,19 @@ public final class FileGymStore implements GymStore {
                                 + safetyFailure.getMessage(), safetyFailure);
                     }
                 } else {
+                    // Stage a verified copy in preserved-corrupt/ while keeping dbFile on disk until atomic swap succeeds.
                     preserveCorruptDatabase(dbFile);
                 }
             }
 
-            Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(staged, dbFile, StandardCopyOption.REPLACE_EXISTING);
+            }
             var restoredSnap = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-            restoredSnap.settings().save(settingsFile);
-            return new WorkspaceState(restoredSnap.data(), restoredSnap.settings(), false);
+            String mirrorWarning = trySyncSettingsMirror(restoredSnap.settings());
+            return new WorkspaceState(restoredSnap.data(), restoredSnap.settings(), false, mirrorWarning);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -299,39 +307,74 @@ public final class FileGymStore implements GymStore {
 
         // Only after the new SQLite database is safely committed and verified, archive legacy .ser out of top-level
         // data/ into legacy/ so older GymStack binaries cannot unknowingly resume stale .ser records on downgrade.
-        archiveLegacyFile(legacyHash);
+        archiveLegacyFile(legacyHash, legacyFile.getFileName().toString());
 
         var verified = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-        return new WorkspaceState(verified.data(), verified.settings(), settingsLoad.unreadableFallback());
+        return new WorkspaceState(verified.data(), verified.settings(), settingsLoad.unreadableFallback(), null);
     }
 
-    private void reconcileStrayLegacyFile(SqliteDatabase.WorkspaceSnapshot snapshot) throws IOException {
+    private String reconcileStrayLegacyFile(SqliteDatabase.WorkspaceSnapshot snapshot) throws IOException {
         String recordedHash = snapshot.metadata().get("legacy_sha256");
         String currentHash = sha256Hex(legacyFile);
         if (recordedHash != null && recordedHash.equalsIgnoreCase(currentHash)) {
-            archiveLegacyFile(currentHash);
-            return;
+            archiveLegacyFile(currentHash, legacyFile.getFileName().toString());
+            return null;
+        }
+        GymData strayData;
+        try {
+            strayData = LegacySerializer.read(legacyFile);
+        } catch (IOException unreadable) {
+            throw new IOException("Detected an unexpected or unreadable legacy file (" + legacyFile.getFileName()
+                    + ") alongside " + dbFile.getFileName() + ". Both files have been preserved untouched in "
+                    + directory + ". " + unreadable.getMessage(), unreadable);
+        }
+        if (strayData != null && SqliteDatabase.equivalent(strayData, snapshot.data())) {
+            archiveLegacyFile(currentHash, legacyFile.getFileName().toString());
+            return null;
+        }
+        if (demo || (isEmptyWorkspace(strayData) && !isEmptyWorkspace(snapshot.data()))) {
+            String stem = legacyFile.getFileName().toString().replace(".ser", "");
+            String uniqueName = stem + "-downgrade-" + BACKUP_STAMP.format(Instant.now()) + ".ser";
+            archiveLegacyFile(currentHash, uniqueName);
+            return "An earlier GymStack version wrote " + legacyFile.getFileName()
+                    + "; it was moved safely to legacy/" + uniqueName + " while keeping your database.";
         }
         throw new IOException("Detected an unexpected or modified legacy file (" + legacyFile.getFileName()
                 + ") alongside " + dbFile.getFileName()
-                + ". An older version of GymStack may have written stale records. Both files have been preserved untouched in "
+                + ". An older version of GymStack may have written records here. Both files have been preserved untouched in "
                 + directory + ".");
     }
 
-    private void archiveLegacyFile(String hash) throws IOException {
+    private static boolean isEmptyWorkspace(GymData data) {
+        return data == null || (data.members().isEmpty() && data.trainers().isEmpty()
+                && data.plans().isEmpty() && data.memberships().isEmpty()
+                && data.payments().isEmpty() && data.activity().isEmpty());
+    }
+
+    private void archiveLegacyFile(String hash, String preferredName) throws IOException {
         Files.createDirectories(legacyArchiveDir);
-        Path dest = legacyArchiveDir.resolve(legacyFile.getFileName());
+        Path dest = legacyArchiveDir.resolve(preferredName);
         if (Files.exists(dest)) {
             if (sha256Hex(dest).equalsIgnoreCase(hash)) {
                 // Exact identical archive copy already stored safely in legacy/; remove duplicate top-level pointer.
                 Files.deleteIfExists(legacyFile);
                 return;
             }
-            String stem = legacyFile.getFileName().toString().replace(".ser", "");
+            String stem = preferredName.replace(".ser", "");
             dest = legacyArchiveDir.resolve(stem + "-" + BACKUP_STAMP.format(Instant.now()) + ".ser");
         }
         Path shaDest = dest.resolveSibling(dest.getFileName() + ".sha256");
-        Files.writeString(shaDest, hash + "  " + dest.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
+        Path stagedSha = Files.createTempFile(legacyArchiveDir, "legacy-sha-", ".tmp");
+        try {
+            Files.writeString(stagedSha, hash + "  " + dest.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
+            try {
+                Files.move(stagedSha, shaDest, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(stagedSha, shaDest, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(stagedSha);
+        }
         try {
             Files.move(legacyFile, dest, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException unsupported) {
@@ -341,15 +384,50 @@ public final class FileGymStore implements GymStore {
 
     private void preserveCorruptDatabase(Path corruptDb) throws IOException {
         Files.createDirectories(corruptArchiveDir);
+        long sourceSize = Files.size(corruptDb);
+        String hash = sourceSize > 0 ? sha256Hex(corruptDb) : null;
+        if (hash != null) {
+            try (var existing = Files.list(corruptArchiveDir)) {
+                for (Path p : existing.toList()) {
+                    if (Files.isRegularFile(p) && p.getFileName().toString().endsWith(".db")
+                            && sha256Hex(p).equalsIgnoreCase(hash)) {
+                        return;
+                    }
+                }
+            }
+        }
         String stamp = BACKUP_STAMP.format(Instant.now());
         String baseName = (demo ? "demo" : "gym") + "-corrupt-" + stamp + ".db";
         Path preserved = corruptArchiveDir.resolve(baseName);
-        if (Files.size(corruptDb) > 0) {
-            String hash = sha256Hex(corruptDb);
-            Files.writeString(preserved.resolveSibling(baseName + ".sha256"),
-                    hash + "  " + baseName + System.lineSeparator(), StandardCharsets.UTF_8);
+        Path shaTarget = preserved.resolveSibling(baseName + ".sha256");
+        Path stagedCopy = Files.createTempFile(corruptArchiveDir, (demo ? "demo" : "gym") + "-corrupt-", ".tmp");
+        Path stagedSha = corruptArchiveDir.resolve(stagedCopy.getFileName() + ".sha256");
+        try {
+            Files.copy(corruptDb, stagedCopy, StandardCopyOption.REPLACE_EXISTING);
+            if (Files.size(stagedCopy) != sourceSize) {
+                throw new IOException("Preserved corrupt database copy size mismatch.");
+            }
+            if (hash != null) {
+                String copiedHash = sha256Hex(stagedCopy);
+                if (!copiedHash.equalsIgnoreCase(hash)) {
+                    throw new IOException("Preserved corrupt database checksum mismatch.");
+                }
+                Files.writeString(stagedSha, hash + "  " + baseName + System.lineSeparator(), StandardCharsets.UTF_8);
+                try {
+                    Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(stagedSha, shaTarget, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            try {
+                Files.move(stagedCopy, preserved, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(stagedCopy, preserved, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(stagedCopy);
+            Files.deleteIfExists(stagedSha);
         }
-        Files.move(corruptDb, preserved, StandardCopyOption.REPLACE_EXISTING);
     }
 
     private Path validateExportDestination(Path destination) throws IOException {
@@ -441,6 +519,17 @@ public final class FileGymStore implements GymStore {
         return c.equals(a) || c.startsWith(a + java.io.File.separator);
     }
 
+    private String trySyncSettingsMirror(WorkspaceSettings settings) {
+        if (settings == null) return null;
+        try {
+            settings.save(settingsFile);
+            return null;
+        } catch (IOException failure) {
+            return "Saved in database, but could not update " + settingsFile.getFileName()
+                    + ": " + failure.getMessage();
+        }
+    }
+
     private SettingsLoadResult readSettingsFallback() {
         WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
         try {
@@ -490,7 +579,9 @@ public final class FileGymStore implements GymStore {
                     for (Path p : stream.toList()) {
                         String name = p.getFileName().toString();
                         if ((name.startsWith("demo-migrating-") || name.startsWith("gym-migrating-")
-                                || name.startsWith("gymdb-") || name.contains("-restore-")) && name.endsWith(".tmp")) {
+                                || name.startsWith("gymdb-") || name.contains("-restore-")
+                                || name.startsWith("settings-") || name.startsWith("workspace-")
+                                || name.startsWith("window-")) && name.endsWith(".tmp")) {
                             Files.deleteIfExists(p);
                         }
                     }
@@ -501,6 +592,26 @@ public final class FileGymStore implements GymStore {
                     for (Path p : stream.toList()) {
                         String name = p.getFileName().toString();
                         if (name.startsWith("backup-") && (name.endsWith(".tmp") || name.endsWith(".tmp.sha256"))) {
+                            Files.deleteIfExists(p);
+                        }
+                    }
+                }
+            }
+            if (Files.isDirectory(corruptArchiveDir)) {
+                try (var stream = Files.list(corruptArchiveDir)) {
+                    for (Path p : stream.toList()) {
+                        String name = p.getFileName().toString();
+                        if (name.endsWith(".tmp") || name.endsWith(".tmp.sha256")) {
+                            Files.deleteIfExists(p);
+                        }
+                    }
+                }
+            }
+            if (Files.isDirectory(legacyArchiveDir)) {
+                try (var stream = Files.list(legacyArchiveDir)) {
+                    for (Path p : stream.toList()) {
+                        String name = p.getFileName().toString();
+                        if (name.startsWith("legacy-sha-") && name.endsWith(".tmp")) {
                             Files.deleteIfExists(p);
                         }
                     }
@@ -546,6 +657,11 @@ public final class FileGymStore implements GymStore {
         }
     }
 
-    public record WorkspaceState(GymData data, WorkspaceSettings settings, boolean settingsFallbackWarning) {}
+    public record WorkspaceState(GymData data, WorkspaceSettings settings,
+                                 boolean settingsFallbackWarning, String statusWarning) {
+        public WorkspaceState(GymData data, WorkspaceSettings settings, boolean settingsFallbackWarning) {
+            this(data, settings, settingsFallbackWarning, null);
+        }
+    }
     private record SettingsLoadResult(WorkspaceSettings settings, boolean unreadableFallback) {}
 }

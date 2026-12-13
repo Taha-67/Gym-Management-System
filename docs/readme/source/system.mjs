@@ -8,7 +8,7 @@ function architecture(mobile) {
     const launch = box(23, 58, 434, 69, 'Native launcher', 'Win, macOS, Linux · Java 21', sage, 0);
     const app = box(23, 158, 434, 68, 'JavaFX presentation', 'Views, inputs and navigation', sage, 1.1);
     const domain = box(23, 257, 434, 68, 'Domain models & services', 'Membership, capacity and fee validation', sage, 2.2);
-    const store = box(23, 356, 434, 68, 'File store', 'Validated reads · Atomic save replacement', sageBright, 3.3);
+    const store = box(23, 356, 434, 68, 'SQLite v2 store', 'Verified migrations · Rolling backups', sageBright, 3.3);
     const branches = box(23, 480, 208, 67, 'Demo', 'Fictional records', amber, 4.1) +
       box(249, 480, 208, 67, 'Live', 'Operational records', sageBright, 4.1);
     return label(23, 34, 'DESKTOP RUNTIME · LOCAL DATA', 16) +
@@ -29,7 +29,7 @@ function architecture(mobile) {
     flow('M629 213V255', .45, sage, 4.4) +
     reveal(box(459, 257, 340, 68, 'Domain models & services', 'Rules, capacity and fee validation', sage, 2.2), .3) +
     flow('M799 291H842', .75, sageBright, 4.4) +
-    reveal(box(844, 257, 320, 68, 'Local file store', 'Validated reads · Atomic saves', sageBright, 3.2), .42) +
+    reveal(box(844, 257, 320, 68, 'Local SQLite store', 'Schema v2 · Rolling backups', sageBright, 3.2), .42) +
     flow('M1004 325V354H921V382', 1.0, amber, 4.8, amber) +
     flow('M1004 325V354H1090V382', 1.3, sageBright, 5.0) +
     reveal(box(844, 383, 150, 63, 'Demo', 'Fictional data', amber, 4.0) +
@@ -42,7 +42,7 @@ function architecture(mobile) {
 }
 
 const stack = [
-  { title: 'Desktop runtime', tools: ['Java 21', 'JavaFX', 'JNA'] },
+  { title: 'Desktop runtime', tools: ['Java 21', 'JavaFX', 'SQLite · JNA'] },
   { title: 'Build and package', tools: ['Maven Wrapper', 'jpackage CI', 'GitHub Actions'] },
   { title: 'Showcase and checks', tools: ['JavaScript', 'Playwright', 'GitHub Pages'] }
 ];
@@ -138,8 +138,8 @@ function documentation(mobile) {
 }
 
 const systems = [
-  ['architecture', 'System architecture', 'The native launcher starts JavaFX. Domain models and services validate operations and persist separate Demo and Live data locally.', [1200, 476], [480, 607], architecture],
-  ['technology', 'Technology showcase', 'Java 21, JavaFX and JNA; Maven Wrapper, jpackage CI and GitHub Actions; JavaScript, Playwright and GitHub Pages.', [1200, 385], [480, 479], technology],
+  ['architecture', 'System architecture', 'The native launcher starts JavaFX. Domain models and services validate operations and persist separate Demo and Live SQLite databases with rolling verified backups.', [1200, 476], [480, 607], architecture],
+  ['technology', 'Technology showcase', 'Java 21, JavaFX, SQLite JDBC and JNA; Maven Wrapper, jpackage CI and GitHub Actions; JavaScript, Playwright and GitHub Pages.', [1200, 385], [480, 479], technology],
   ['capabilities', 'Capabilities', 'Manage members and plans, review operations, record fees and keep local workspace data.', [1200, 255], [480, 332], capabilityMatrix],
   ['installation', 'Cross-platform installation', 'Download the build for Windows, macOS or Linux, verify SHA-256, install or extract it and launch GymStack.', [1200, 330], [480, 486], installation],
   ['documentation', 'Documentation', 'Installation, design, verification and asset attribution guides.', [1200, 277], [480, 408], documentation]

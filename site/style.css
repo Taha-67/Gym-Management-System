@@ -541,6 +541,18 @@ body.motion-paused .wire-pulse { display: none; }
   padding-top: 1.25rem;
   border-top: 1px solid var(--edge);
 }
+.arch-reliability {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  gap: clamp(1.35rem, 3.2vw, 2.5rem);
+  align-items: center;
+  margin-top: 1.35rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--edge);
+}
+.arch-reliability-copy h3 { margin-top: 0.35rem; }
+.arch-reliability-copy .lead { margin-top: 0.65rem; font-size: 0.94rem; }
+.arch-backup-shot { max-width: 460px; justify-self: center; }
 dt { font-weight: 650; font-size: 0.98rem; color: var(--ink); }
 dd { margin-top: 0.35rem; font-size: 0.91rem; color: var(--muted); line-height: 1.52; }
 
@@ -805,7 +817,7 @@ dd { margin-top: 0.35rem; font-size: 0.91rem; color: var(--muted); line-height: 
   .hero-facts { max-width: 620px; }
   .walkthrough { grid-template-columns: 1fr; }
   .steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .demo-callout, .download-box { grid-template-columns: 1fr; }
+  .demo-callout, .download-box, .arch-reliability { grid-template-columns: 1fr; }
   .capability-grid, .arch-dl { grid-template-columns: 1fr; }
 }
 

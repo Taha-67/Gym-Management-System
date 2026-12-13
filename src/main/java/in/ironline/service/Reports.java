@@ -3,20 +3,47 @@ package in.ironline.service;
 import in.ironline.model.*;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 import static in.ironline.service.Formats.date;
 import static in.ironline.service.Formats.money;
 
 public final class Reports {
+    private static final Set<String> PROTECTED_WORKSPACE_NAMES = Set.of(
+            "demo.db", "gym.db", "demo.ser", "gym.ser",
+            "demo-settings.properties", "live-settings.properties",
+            "workspace.txt", "window.properties", "application.lock"
+    );
+
     private Reports() {}
 
     public static void write(Path file, String body) throws IOException {
-        Files.writeString(file, body, StandardCharsets.UTF_8);
+        Path normalized = file.toAbsolutePath().normalize();
+        String name = normalized.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (PROTECTED_WORKSPACE_NAMES.contains(name)
+                || (name.endsWith(".sha256") && PROTECTED_WORKSPACE_NAMES.contains(name.substring(0, name.length() - 7)))) {
+            throw new IOException("Export destination cannot overwrite protected workspace file " + normalized.getFileName() + ".");
+        }
+        Files.createDirectories(normalized.getParent());
+        Path staged = Files.createTempFile(normalized.getParent(), "report-", ".tmp");
+        try {
+            Files.writeString(staged, body, StandardCharsets.UTF_8);
+            try {
+                Files.move(staged, normalized, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(staged, normalized, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(staged);
+        }
     }
 
     public static String receipt(Payment payment, Membership term, boolean demo) {

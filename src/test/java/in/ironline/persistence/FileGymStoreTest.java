@@ -3,6 +3,7 @@ package in.ironline.persistence;
 import in.ironline.model.*;
 import in.ironline.service.DemoData;
 import in.ironline.service.GymService;
+import in.ironline.service.Reports;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -417,5 +418,97 @@ class FileGymStoreTest {
         IOException newerVersion = assertThrows(IOException.class, store::load);
         assertTrue(newerVersion.getMessage().contains("schema v99"));
         assertThrows(IOException.class, () -> store.save(new GymData()));
+    }
+
+    @Test
+    void settingsMirrorFailureDoesNotAbortCommittedSqliteSaveOrRestore() throws Exception {
+        FileGymStore store = new FileGymStore(dir, false);
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Mirror Test", "9800000001", "");
+        WorkspaceSettings initial = new WorkspaceSettings("Original Studio", "West", "",
+                LocalTime.of(6, 0), LocalTime.of(22, 0), EnumSet.allOf(DayOfWeek.class), Payment.Method.CASH, true);
+        assertNull(store.saveSettings(initial));
+        BackupEntry snapshot = store.createBackup(BackupEntry.Kind.MANUAL);
+
+        // Replace live-settings.properties with a directory so mirror file write fails after SQLite commit.
+        Files.deleteIfExists(store.settingsFile());
+        Files.createDirectory(store.settingsFile());
+
+        WorkspaceSettings updated = new WorkspaceSettings("Updated Studio", "North", "",
+                LocalTime.of(5, 30), LocalTime.of(21, 30), EnumSet.allOf(DayOfWeek.class), Payment.Method.UPI, false);
+        String saveWarning = store.saveSettings(updated);
+        assertNotNull(saveWarning);
+        assertEquals("Updated Studio", new FileGymStore(dir, false).loadWorkspace().settings().gymName());
+
+        FileGymStore.WorkspaceState restored = store.restoreBackup(snapshot.file());
+        assertNotNull(restored.statusWarning());
+        assertEquals("Original Studio", restored.settings().gymName());
+        assertEquals("Original Studio", new FileGymStore(dir, false).loadWorkspace().settings().gymName());
+    }
+
+    @Test
+    void interruptedCorruptionRecoveryKeepsCorruptFileIntactAndCleansStaleTempFiles() throws Exception {
+        FileGymStore store = new FileGymStore(dir, false);
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Recovery Guard", "9810000001", "");
+        BackupEntry goodBackup = store.createBackup(BackupEntry.Kind.MANUAL);
+
+        // Disrupt corrupt database + place stale interrupted temp artifacts.
+        Files.writeString(store.databaseFile(), "corrupt-bytes-v1", StandardCharsets.UTF_8);
+        Files.createDirectories(store.preservedCorruptDirectory());
+        Path staleCorruptTmp = store.preservedCorruptDirectory().resolve("gym-corrupt-123.tmp");
+        Path staleSettingsTmp = dir.resolve("settings-999.tmp");
+        Files.writeString(staleCorruptTmp, "partial", StandardCharsets.UTF_8);
+        Files.writeString(staleSettingsTmp, "partial", StandardCharsets.UTF_8);
+
+        // If validation of chosen backup fails, active corrupt DB stays on disk (never silently cleared).
+        Path badBackup = dir.resolve("external").resolve("empty.db");
+        Files.createDirectories(badBackup.getParent());
+        Files.write(badBackup, new byte[0]);
+        assertThrows(IOException.class, () -> store.restoreBackup(badBackup));
+        assertEquals("corrupt-bytes-v1", Files.readString(store.databaseFile()));
+
+        // Valid recovery preserves corrupt copy with SHA-256, restores verified DB, and loadWorkspace cleans stale .tmp.
+        FileGymStore.WorkspaceState recovered = store.restoreBackup(goodBackup.file());
+        assertEquals("Recovery Guard", recovered.data().members().getFirst().name());
+        new FileGymStore(dir, false).loadWorkspace();
+        assertFalse(Files.exists(staleCorruptTmp));
+        assertFalse(Files.exists(staleSettingsTmp));
+        try (var preserved = Files.list(store.preservedCorruptDirectory())) {
+            List<Path> dbCopies = preserved.filter(p -> p.getFileName().toString().endsWith(".db")).toList();
+            assertEquals(1, dbCopies.size());
+        }
+    }
+
+    @Test
+    void downgradeSafeHandlingForEmptyV120LiveResurgenceAndDemoResurgence() throws Exception {
+        FileGymStore liveStore = new FileGymStore(dir, false);
+        new GymService(liveStore, CLOCK, new GymData()).saveMember("Existing Live Member", "9820000001", "");
+
+        // Simulate accidental v1.2.0 launch writing an empty gym.ser alongside non-empty gym.db.
+        writeLegacySer(liveStore.legacyFile(), new GymData());
+        FileGymStore.WorkspaceState recoveredLive = liveStore.loadWorkspace();
+        assertNotNull(recoveredLive.statusWarning());
+        assertEquals(1, recoveredLive.data().members().size());
+        assertFalse(Files.exists(liveStore.legacyFile()));
+        try (var archived = Files.list(liveStore.legacyArchiveDirectory())) {
+            assertTrue(archived.anyMatch(p -> p.getFileName().toString().startsWith("gym-downgrade-")
+                    && p.getFileName().toString().endsWith(".ser")));
+        }
+
+        // Simulate accidental v1.2.0 Demo launch writing demo.ser alongside existing demo.db.
+        FileGymStore demoStore = new FileGymStore(dir, true);
+        new GymService(demoStore, CLOCK, DemoData.create(TODAY));
+        writeLegacySer(demoStore.legacyFile(), DemoData.create(TODAY.plusDays(1)));
+        FileGymStore.WorkspaceState recoveredDemo = demoStore.loadWorkspace();
+        assertNotNull(recoveredDemo.statusWarning());
+        assertFalse(Files.exists(demoStore.legacyFile()));
+    }
+
+    @Test
+    void reportsWriteProtectsWorkspaceFiles() {
+        assertThrows(IOException.class, () -> Reports.write(dir.resolve("gym.db"), "overwrite"));
+        assertThrows(IOException.class, () -> Reports.write(dir.resolve("live-settings.properties"), "overwrite"));
+        assertThrows(IOException.class, () -> Reports.write(dir.resolve("application.lock"), "overwrite"));
     }
 }

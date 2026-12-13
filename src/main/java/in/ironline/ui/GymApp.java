@@ -160,11 +160,12 @@ public final class GymApp extends Application {
                 // SQLite holds the authoritative settings copy.
             }
         }
-        String backupWarning = null;
+        String backupWarning = loaded != null ? loaded.statusWarning() : null;
         try {
             nextStore.ensureRollingBackup();
         } catch (IOException backupFailure) {
-            backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
+            String backupMsg = "Automatic backup warning: " + backupFailure.getMessage();
+            backupWarning = backupWarning == null ? backupMsg : backupWarning + " · " + backupMsg;
         }
         return new Workspace(demo, nextStore, service, resolvedSettings, settingsFallbackWarning, backupWarning);
     }
@@ -184,9 +185,20 @@ public final class GymApp extends Application {
     FileGymStore store() { return store; }
 
     void saveSettings(WorkspaceSettings updated) throws IOException {
-        store.saveSettings(updated);
+        String mirrorWarning = store.saveSettings(updated);
         settings = updated;
-        store.ensureRollingBackup();
+        String backupWarning = null;
+        try {
+            store.ensureRollingBackup();
+        } catch (IOException backupFailure) {
+            backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
+        }
+        String nonFatalWarning = mirrorWarning != null ? mirrorWarning : backupWarning;
+        if (nonFatalWarning != null) {
+            Platform.runLater(() -> {
+                if (shell != null) shell.notice(nonFatalWarning, true);
+            });
+        }
     }
 
     void restoreWorkspaceBackup(Path source) throws IOException {
@@ -195,7 +207,18 @@ public final class GymApp extends Application {
         if (restored.settings() != null) {
             settings = restored.settings();
         }
-        store.ensureRollingBackup();
+        String backupWarning = null;
+        try {
+            store.ensureRollingBackup();
+        } catch (IOException backupFailure) {
+            backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
+        }
+        String nonFatalWarning = restored.statusWarning() != null ? restored.statusWarning() : backupWarning;
+        if (nonFatalWarning != null) {
+            Platform.runLater(() -> {
+                if (shell != null) shell.notice(nonFatalWarning, true);
+            });
+        }
     }
 
     void restoreStartupBackup(boolean targetDemo, Path source, Runnable onSuccess, Consumer<String> onFailure) {

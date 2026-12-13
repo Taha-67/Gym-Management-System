@@ -59,9 +59,8 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 - **Linux:** Publish GPG-signed APT/RPM repositories, Flatpak (Flathub, sandboxed portal permissions for `FileChooser` & storage), or signed AppImage releases alongside `.tar.gz` / `.deb`.
 
 ### C. Data Reliability & Storage Evolution
-- **Current mechanism (`FileGymStore`):** Uses Java Object Serialization (`ObjectInputStream` with a strict `ObjectInputFilter` allowlist) to `demo.ser` and `gym.ser` with atomic file swap (`ATOMIC_MOVE` + `FileChannel.tryLock()`).
-- **Commercial risk:** Java Serialization is brittle across long-term domain model refactoring (`serialVersionUID`, package/class renames, field additions) and hard for external reporting/migration tools to inspect.
-- **Mitigation before paid v2.0:** Migrate storage to **SQLite** (or versioned UTF-8 JSON with schema version + automatic pre-upgrade backup snapshots + one-time migration importer from `v1` `demo.ser`/`gym.ser`) while preserving strict zero-corruption atomic saves and workspace locking.
+- **Current mechanism (`v1.3.0` `FileGymStore` + `SqliteDatabase`):** Stores all domain records and workspace preferences inside integrity-checked **SQLite Schema v2** databases (`demo.db`, `gym.db`) with `PRAGMA integrity_check`, strict workspace identity checks (`demo`/`live`), atomic `VACUUM INTO` rolling/manual/safety backups with `.sha256` sidecars, external backup export checks, and automatic `v1.x` `.ser` → `legacy/` migration with downgrade conflict protection.
+- **Commercial consideration:** Encrypted-at-rest local archives (e.g. SQLCipher or passphrase-protected external exports) remain a future commercial enhancement if multi-staff workstation access control is added later.
 
 ### D. Commercial Packaging & Operational Gaps (Not Implemented Yet)
 - Automated silent/in-app update checks and signed differential updates.
@@ -75,7 +74,7 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 
 | Priority | Workstream | Scope & Rationale |
 |---|---|---|
-| **P0 (Pre-Commercial Must-Have)** | **Storage Migration & Backup Safety** | Replace `.ser` Java serialization with versioned SQLite or schema-versioned JSON + automatic `.ser` v1 migration and rotating local backups |
+| **P0 (Completed in v1.3.0)** | **Storage Migration & Backup Safety** | Implemented SQLite Schema v2 persistence (`demo.db` / `gym.db`), atomic `.ser` → `legacy/` migration, rolling SHA-256 backups, and in-app restore UI |
 | **P0 (Pre-Commercial Must-Have)** | **Code Signing & Notarization** | Obtain Windows Trusted Signing / Authenticode + Apple Developer ID + `notarytool` stapling; publish GPG-signed `.deb`/`.rpm` checksums |
 | **P0 (Pre-Commercial Must-Have)** | **Root Licensing & EULA** | Add top-level `LICENSE` / EULA and in-app Third-Party Notices viewer matching `licenses/README.md` |
 | **P1 (Next Release Quality)** | **Real-Device macOS & Linux QA** | Verify HiDPI scaling, Cocoa/GTK native file dialogs, Sleep/Wake locking, and dark appearance on physical Mac & Linux machines |

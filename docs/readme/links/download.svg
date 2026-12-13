@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="230" height="50" viewBox="0 0 230 50" role="img" aria-labelledby="title description">
-<title id="title">Download v1.2.0</title>
-<desc id="description">Download v1.2.0</desc>
+<title id="title">Download v1.3.0</title>
+<desc id="description">Download v1.3.0</desc>
 <defs><clipPath id="frame"><rect x="0" y="0" width="230" height="50" rx="8" fill="white" stroke="none" /></clipPath></defs>
 <style>
   svg { font-family: Inter, "Segoe UI", Arial, sans-serif; font-weight: 400; }
@@ -17,7 +17,7 @@
 </style>
 <g clip-path="url(#frame)">
 <rect x="0" y="0" width="230" height="50" rx="0" fill="#c6d7ad" stroke="none" />
-<text x="14" y="32" font-size="22" fill="#162014" class="heavy" >Download v1.2.0</text><g transform="translate(0 4) scale(1)"><path d="M212 11V24M207 19l5 5 5-5M204 29h16" fill="none" stroke="#162014" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></g>
+<text x="14" y="32" font-size="22" fill="#162014" class="heavy" >Download v1.3.0</text><g transform="translate(0 4) scale(1)"><path d="M212 11V24M207 19l5 5 5-5M204 29h16" fill="none" stroke="#162014" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></g>
 
 </g>
 <rect x="0.5" y="0.5" width="229" height="49" rx="8" fill="none" stroke="#c6d7ad" />
