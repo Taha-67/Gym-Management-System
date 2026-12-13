@@ -784,6 +784,8 @@ class DesktopSmokeTest {
             assertEquals(Payment.Method.UPI, app.settings().paymentMethod());
             return null;
         });
+        await(() -> root("#renewal-queue", Pane.class) != null
+                && root("#renewal-queue", Pane.class).lookup(".mini-warning") != null);
         String pay = fx(() -> root("#renewal-queue", Pane.class).lookup(".mini-warning").getId());
         press("#" + pay);
         await(() -> dialog().lookup("#payment-method") != null);
