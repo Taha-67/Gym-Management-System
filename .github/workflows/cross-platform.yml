@@ -70,6 +70,7 @@ jobs:
         if: matrix.os == 'linux'
         run: |
           chmod +x ./mvnw ./launch.sh ./scripts/package-unix.sh ./scripts/verify-unix.sh
+          for i in 1 2 3; do ./mvnw -B --version && break || sleep 3; done
           xvfb-run -a -s "-screen 0 1920x1200x24" bash -c 'openbox & sleep 1; ./mvnw -B -Dgymstack.desktopTest=true test'
 
       - name: Run unit tests and native desktop smoke suite (macOS)
