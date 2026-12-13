@@ -251,7 +251,7 @@ The portable package targets Windows 11 x64 and includes Java 21 and JavaFX. Ord
 </picture>
 </a>
 
-[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [Release verification](docs/releases/v1.1.0-verification.md) · [Third-party notices and visual provenance](licenses/README.md)
+[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.1.1 release notes](docs/releases/v1.1.1.md) · [v1.1.0 verification](docs/releases/v1.1.0-verification.md) · [Third-party notices and visual provenance](licenses/README.md)
 
 <details>
 <summary>Build and verify locally</summary>
