@@ -71,4 +71,13 @@ export function asset(name, width, height, title, description, body, options = {
     '\n' + body + '\n</g>\n' +
     rect(.5, .5, width - 1, height - 1, 'none', options.border ?? edge, options.radius ?? 18) + '\n</svg>\n';
   writeFileSync(new URL(folder + '/' + name + '.svg', directory), document);
+  if (folder === 'links') return;
+
+  // Select still images at the HTML layer so reduced motion also works in isolated image documents.
+  const stillFolder = 'still/' + folder;
+  mkdirSync(new URL(stillFolder + '/', directory), { recursive: true });
+  const still = document
+    .replace(/<circle[^>]*class="signal"><animateMotion[^>]*\/><\/circle>/g, '')
+    .replace(/<style>[\s\S]*?<\/style>/, '<style>svg{font-family:Inter,"Segoe UI",Arial,sans-serif}.heavy{font-weight:650;letter-spacing:-.025em}.label{font-family:"Cascadia Mono",ui-monospace,Consolas,monospace;letter-spacing:.065em;font-weight:500}</style>');
+  writeFileSync(new URL(stillFolder + '/' + name + '.svg', directory), still);
 }

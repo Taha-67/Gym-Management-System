@@ -47,8 +47,8 @@ const actions = [
   ['install','Install guide','M206 14h12v13h-12zM209 18h6m-6 4h6']
 ];
 for (const [name, title, icon, primary] of actions) {
-  asset(name, 230, 41, title, title,
-    heavy(12, 27, title, 24, primary ? '#162014' : ink) + line(icon, primary ? '#162014' : sage, 1.7),
+  asset(name, 230, 50, title, title,
+    heavy(14, 32, title, 22, primary ? '#162014' : ink) + group(0, 4, line(icon, primary ? '#162014' : sage, 1.7)),
     { folder: 'links', background: primary ? sage : panel, border: primary ? sage : edge, radius: 8 });
 }
 
