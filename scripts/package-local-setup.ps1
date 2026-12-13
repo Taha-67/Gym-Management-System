@@ -69,9 +69,11 @@ try {
         'tests/browser/.gitignore', 'tests/browser/package.json', 'tests/browser/package-lock.json',
         'tests/browser/playwright.config.mjs', 'tests/browser/server.mjs', 'tests/browser/showcase.spec.mjs',
         'scripts/package-local-setup.ps1', 'scripts/verify-portable.ps1', 'scripts/gymstack.ico',
+        'scripts/package-unix.sh', 'scripts/verify-unix.sh', 'scripts/gymstack.png',
         'docs/gymstack-logo.svg', 'docs/screenshots', 'docs/design-reference', 'docs/releases',
+        'docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md',
         'docs/final-desktop/interaction.mp4', 'docs/final-desktop/exact-dashboard', 'site', 'licenses',
-        'pom.xml', 'mvnw', 'mvnw.cmd', 'launch.cmd', '.gitignore', '.gitattributes',
+        'pom.xml', 'mvnw', 'mvnw.cmd', 'launch.cmd', 'launch.sh', '.gitignore', '.gitattributes',
         'README.md', 'DESIGN.md', 'INSTALL.md', 'AGENTS.md')
     foreach ($entry in $sourcePaths) {
         $destination = Join-Path $sources $entry

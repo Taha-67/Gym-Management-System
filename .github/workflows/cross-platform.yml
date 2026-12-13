@@ -1,0 +1,109 @@
+name: Cross-platform build and verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feature/cross-platform]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify-and-package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runs-on: windows-latest
+            os: windows
+            artifact: GymStack-Windows-x64-Preview
+          - name: Linux x64
+            runs-on: ubuntu-24.04
+            os: linux
+            artifact: GymStack-Linux-x64
+          - name: Linux ARM64
+            runs-on: ubuntu-24.04-arm
+            os: linux
+            artifact: GymStack-Linux-arm64
+          - name: macOS Apple Silicon (arm64)
+            runs-on: macos-latest
+            os: macos
+            artifact: GymStack-macOS-arm64
+          - name: macOS Intel (x64)
+            runs-on: macos-15-intel
+            os: macos
+            artifact: GymStack-macOS-x64
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Install Linux desktop & packaging libraries
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev libgtk-3-0t64 libgl1 libxtst6 libxrender1 libxi6
+
+      - name: Run unit tests and native desktop smoke suite (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: ./mvnw.cmd -B '-Dgymstack.desktopTest=true' test
+
+      - name: Run unit tests and native desktop smoke suite (Linux Xvfb)
+        if: matrix.os == 'linux'
+        run: |
+          chmod +x ./mvnw ./launch.sh ./scripts/package-unix.sh ./scripts/verify-unix.sh
+          xvfb-run -a -s "-screen 0 1920x1200x24" bash -c 'openbox & sleep 1; ./mvnw -B -Dgymstack.desktopTest=true test'
+
+      - name: Run unit tests and native desktop smoke suite (macOS)
+        if: matrix.os == 'macos'
+        run: |
+          chmod +x ./mvnw ./launch.sh ./scripts/package-unix.sh ./scripts/verify-unix.sh
+          ./mvnw -B -Dgymstack.desktopTest=true test
+
+      - name: Package portable setup (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: ./scripts/package-local-setup.ps1
+
+      - name: Package native bundles (Linux / macOS)
+        if: matrix.os != 'windows'
+        run: GYMSTACK_SKIP_TESTS=1 ./scripts/package-unix.sh
+
+      - name: Verify packaged startup (Windows)
+        if: matrix.os == 'windows'
+        shell: pwsh
+        run: ./scripts/verify-portable.ps1
+
+      - name: Verify packaged startup (Linux / macOS)
+        if: matrix.os != 'windows'
+        run: ./scripts/verify-unix.sh
+
+      - uses: actions/upload-artifact@v7
+        if: vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true'
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.dmg
+            dist/*.sha256
+          if-no-files-found: error

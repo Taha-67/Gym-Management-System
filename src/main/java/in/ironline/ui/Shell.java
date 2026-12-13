@@ -25,6 +25,8 @@ import javafx.stage.Popup;
 import javafx.stage.Window;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -192,7 +194,7 @@ final class Shell {
         });
 
         Pane searchIcon = Glyph.SEARCH.draw(16);
-        Label shortcut = Ui.label("Ctrl + K", "search-shortcut");
+        Label shortcut = Ui.label(isMac() ? "Cmd + K" : "Ctrl + K", "search-shortcut");
         shortcut.setMouseTransparent(true);
         StackPane searchBox = new StackPane(globalSearch, searchIcon, shortcut);
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT);
@@ -240,8 +242,8 @@ final class Shell {
 
         HBox identity = Ui.row(9, brand, railToggle);
         identity.setMinWidth(Region.USE_PREF_SIZE);
-        historyButton(previous, "back", "Back (Alt+Left)", () -> travel(back, forward));
-        historyButton(nextPage, "forward", "Forward (Alt+Right)", () -> travel(forward, back));
+        historyButton(previous, "back", isMac() ? "Back (Option+Left)" : "Back (Alt+Left)", () -> travel(back, forward));
+        historyButton(nextPage, "forward", isMac() ? "Forward (Option+Right)" : "Forward (Alt+Right)", () -> travel(forward, back));
         HBox history = Ui.row(5, previous, nextPage);
         HBox bar = Ui.row(12, identity, history, searchSlot, alertsButton, workspaceMenu, export);
         bar.getStyleClass().add("top-bar");
@@ -719,7 +721,8 @@ final class Shell {
     private void saveText(Window owner, String title, String name, java.util.function.Supplier<String> body) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
-        chooser.setInitialDirectory(app.dataDirectory().toFile());
+        Path dataDir = app.dataDirectory();
+        if (Files.isDirectory(dataDir)) chooser.setInitialDirectory(dataDir.toFile());
         chooser.setInitialFileName(name);
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Text documents (*.txt)", "*.txt"));
         File destination = chooser.showSaveDialog(owner);
@@ -728,6 +731,11 @@ final class Shell {
             Reports.write(destination.toPath(), body.get());
             return destination.getName();
         }, saved -> notice("Saved " + saved, false), error -> notice("Export failed. " + error, true));
+    }
+
+    private static boolean isMac() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        return os.contains("mac") || os.contains("darwin");
     }
 
     private record JumpEntry(String title, String subtitle, String tag, Runnable action) {}

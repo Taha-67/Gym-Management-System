@@ -2,8 +2,9 @@ package in.ironline.ui;
 
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Locale;
 
-/** Entry point for the bundled Windows launcher. The Maven developer launcher uses GymApp directly. */
+/** Entry point for bundled native launchers. Maven developer launches use GymApp directly. */
 public final class PortableLauncher {
     private PortableLauncher() {}
 
@@ -13,12 +14,34 @@ public final class PortableLauncher {
             return;
         }
 
-        String localAppData = System.getenv("LOCALAPPDATA");
-        Path profile = localAppData == null || localAppData.isBlank()
-                ? Path.of(System.getProperty("user.home"), "AppData", "Local")
-                : Path.of(localAppData);
+        Path dataDirectory = defaultDataDirectory(
+                System.getProperty("os.name", ""),
+                System.getProperty("user.home", "."),
+                System.getenv("LOCALAPPDATA"),
+                System.getenv("XDG_DATA_HOME"));
         String[] options = Arrays.copyOf(args, args.length + 1);
-        options[args.length] = "--data-dir=" + profile.resolve("GymStack").resolve("data");
+        options[args.length] = "--data-dir=" + dataDirectory;
         GymApp.main(options);
+    }
+
+    static Path defaultDataDirectory(String osName, String userHome, String localAppData, String xdgDataHome) {
+        String os = osName == null ? "" : osName.toLowerCase(Locale.ROOT);
+        Path home = Path.of(userHome == null || userHome.isBlank() ? "." : userHome);
+        Path base;
+        if (os.startsWith("windows")) {
+            base = localAppData != null && !localAppData.isBlank()
+                    ? Path.of(localAppData)
+                    : home.resolve("AppData").resolve("Local");
+        } else if (os.contains("mac") || os.contains("darwin")) {
+            base = home.resolve("Library").resolve("Application Support");
+        } else {
+            Path baseDir = null;
+            if (xdgDataHome != null && !xdgDataHome.isBlank()) {
+                Path candidate = Path.of(xdgDataHome);
+                if (candidate.isAbsolute() || xdgDataHome.startsWith("/")) baseDir = candidate;
+            }
+            base = baseDir != null ? baseDir : home.resolve(".local").resolve("share");
+        }
+        return base.resolve("GymStack").resolve("data");
     }
 }
