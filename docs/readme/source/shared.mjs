@@ -50,7 +50,7 @@ export const mark = (x, y, size = 40, color = sage) =>
 export const box = (x, y, w, h, title, description, color = sage, pulseDelay = null) => {
   const pulse = pulseDelay === null ? '' :
     '<!-- motion-only -->' + rect(x, y, w, h, 'none', sageBright, 12,
-      'class="node-pulse" style="--delay:' + pulseDelay + 's" stroke-width="1.5"') + '<!-- end motion-only -->';
+      'class="node-pulse anim-only" style="--delay:' + pulseDelay + 's" stroke-width="1.5"') + '<!-- end motion-only -->';
   return rect(x, y, w, h, panel, edge, 12, 'fill-opacity=".92"') +
     heavy(x + 16, y + 29, title, 20, ink) +
     (description ? text(x + 16, y + 53, description, 17, muted) : '') +
@@ -59,8 +59,8 @@ export const box = (x, y, w, h, title, description, color = sage, pulseDelay = n
 
 export function travelingPoint(d, pace = 4.2, phase = 0, color = '#ffffff', halo = sageMid) {
   return '<!-- motion-only --><g class="path-light anim-only" aria-hidden="true">' +
-    '<circle cx="0" cy="0" r="5" fill="' + halo + '" opacity=".38"/>' +
-    '<circle cx="0" cy="0" r="2.5" fill="' + color + '" filter="url(#pt-bloom)"/>' +
+    '<circle cx="0" cy="0" r="5" fill="' + halo + '" opacity=".42"/>' +
+    '<circle cx="0" cy="0" r="2.6" fill="' + color + '" filter="url(#pt-bloom)"/>' +
     '<animateMotion path="' + d + '" dur="' + pace + 's" begin="' + phase + 's" repeatCount="indefinite" calcMode="spline" keyPoints="0;1" keyTimes="0;1" keySplines=".4 0 .2 1"/>' +
     '<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.12;.85;1" dur="' + pace + 's" begin="' + phase + 's" repeatCount="indefinite"/>' +
     '</g><!-- end motion-only -->';
@@ -90,37 +90,79 @@ export const pairs = (collection, build) => {
   for (const mobile of [false, true]) build(mobile, collection + (mobile ? '-mobile' : ''));
 };
 
-const styling = "\n  svg { font-family: Inter, \"Segoe UI\", Arial, sans-serif; font-weight: 400; }\n  .heavy { font-weight: 650; letter-spacing: -.025em; }\n  .label { font-family: \"Cascadia Mono\", ui-monospace, Consolas, monospace; letter-spacing: .075em; font-weight: 500; }\n  .reveal { animation: settle .68s cubic-bezier(.16,1,.3,1) var(--delay,0s) both; }\n  .trace { stroke-dasharray: 100; animation: trace 1.1s cubic-bezier(.65,0,.35,1) var(--delay,0s) both; }\n  .bar { transform-box: fill-box; transform-origin: bottom; animation: bar .88s cubic-bezier(.18,.75,.3,1) var(--delay,0s) both; }\n  @keyframes settle { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }\n  @keyframes trace { from { stroke-dashoffset: 100; opacity: .2; } to { stroke-dashoffset: 0; opacity: .88; } }\n  @keyframes bar { from { transform: scaleY(.12); } to { transform: scaleY(1); } }\n  @media (prefers-reduced-motion: reduce) {\n    .reveal,.trace,.bar { animation: none !important; }\n    .anim-only,.path-light { display: none; }\n  }";
+const baseStyling = "\n  svg { font-family: Inter, \"Segoe UI\", Arial, sans-serif; font-weight: 400; }\n  .heavy { font-weight: 650; letter-spacing: -.025em; }\n  .label { font-family: \"Cascadia Mono\", ui-monospace, Consolas, monospace; letter-spacing: .075em; font-weight: 500; }\n  .reveal { animation: settle .68s cubic-bezier(.16,1,.3,1) var(--delay,0s) both; }\n  .line-draw { stroke-dasharray: 100; animation: line-draw 1.2s cubic-bezier(.65,0,.35,1) var(--delay,0s) both; }\n  .bar { transform-box: fill-box; transform-origin: bottom; animation: bar .88s cubic-bezier(.18,.75,.3,1) var(--delay,0s) both; }\n  @keyframes settle { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }\n  @keyframes line-draw { from { stroke-dashoffset: 100; opacity: .2; } to { stroke-dashoffset: 0; opacity: .9; } }\n  @keyframes bar { from { transform: scaleY(.12); } to { transform: scaleY(1); } }";
 
-const motionStyling = "\n  .rim-halo,.rim-travel,.rim-glint { animation: rim-cycle var(--pace) linear var(--phase) infinite; stroke-linecap: round; }\n  .rim-halo { stroke-width: 5.5; stroke-opacity: .22; }\n  .rim-travel { stroke-width: 1.9; stroke-opacity: .94; }\n  .rim-glint { stroke-width: 2.2; stroke-opacity: .98; }\n  .rim-corners { animation: corner-cycle 7.5s ease-in-out var(--phase) infinite; }\n  .rim-corners-alt { animation: corner-cycle 7.5s ease-in-out calc(var(--phase) - 3.75s) infinite; }\n  .connector-travel { animation: connector-cycle var(--pace) linear var(--phase) infinite; }\n  .focus-pulse { animation: focus-cycle 4.4s ease-in-out var(--delay,0s) infinite; }\n  .node-pulse { animation: node-cycle 5.2s ease-in-out var(--delay,0s) infinite; }\n  .bar-pulse { animation: bar-glow 4.2s ease-in-out infinite; }\n  @keyframes rim-cycle { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }\n  @keyframes corner-cycle { 0%,100% { opacity: .32; } 50% { opacity: .95; } }\n  @keyframes connector-cycle { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }\n  @keyframes focus-cycle { 0%,100% { stroke-opacity: .24; } 50% { stroke-opacity: .92; } }\n  @keyframes node-cycle { 0%,100% { stroke-opacity: .12; } 50% { stroke-opacity: .82; } }\n  @keyframes bar-glow { 0%,100% { fill-opacity: .84; } 50% { fill-opacity: 1; } }\n  @media (prefers-reduced-motion: reduce) {\n    .rim-motion,.connector-travel,.path-light,.focus-pulse,.node-pulse,.anim-only { display: none; }\n    .rim-halo,.rim-travel,.rim-glint,.rim-corners,.rim-corners-alt,.connector-travel,.focus-pulse,.node-pulse,.bar-pulse { animation: none !important; }\n  }\n";
+// Explicit phase offsets so consecutive cards never move in lockstep.
+const cardPhases = new Map([
+  ['hero', -0.4], ['footer', -1.8],
+  ['chapter-01', -0.2], ['chapter-02', -1.5], ['chapter-03', -2.8], ['chapter-04', -4.1], ['chapter-05', -5.4],
+  ['overview', -0.8], ['revenue', -2.2], ['people', -3.6], ['plans', -5.0], ['renewals', -1.4],
+  ['payments', -2.9], ['calendar', -4.3], ['settings', -5.7], ['search', -0.5], ['workspaces', -2.0], ['exports', -3.4],
+  ['architecture', -0.6], ['technology', -2.1], ['capabilities', -3.5], ['installation', -4.9], ['documentation', -6.3]
+]);
 
-function edgeMotion(name, folder, width, height, radius) {
-  if (folder === 'links') return '';
+function perimeterMetrics(name, folder, width, height, radius) {
+  const rw = width - 1.2;
+  const rh = height - 1.2;
+  const rr = Math.max(1, radius - 0.6);
+  // Exact rounded-rectangle perimeter for seamless looping.
+  const perimeter = Number((2 * (rw + rh) - (8 - 2 * Math.PI) * rr).toFixed(2));
+  const dash = Math.round(Math.min(580, Math.max(240, perimeter * 0.18)));
+  const gap = Number((perimeter - dash).toFixed(2));
+  const midDash = Math.round(dash * 0.56);
+  const midGap = Number((perimeter - midDash).toFixed(2));
+  const headDash = Math.round(dash * 0.18);
+  const headGap = Number((perimeter - headDash).toFixed(2));
+  const isMobile = name.endsWith('-mobile');
   const design = name.replace(/-mobile$/, '');
-  const hash = [...design].reduce((sum, char) => sum + char.charCodeAt(0), 0);
-  const pace = (folder === 'brand' || folder === 'chapters' ? 7.6 : 8.2) + (hash % 4) * 0.7;
-  const phase = 'style="--pace:' + pace.toFixed(1) + 's;--phase:-' + ((hash % 6) + 0.6).toFixed(1) + 's"';
-  const rail = 'pathLength="100" ' + phase;
-  const cLen = Math.min(46, Math.round(height * .28));
-  const corner = 'M4.5 ' + (radius + cLen) + 'V' + (radius + 4) +
-    'Q4.5 4.5 ' + (radius + 4) + ' 4.5H' + (radius + cLen + 14);
-  const glow = () => line(corner, sageMid, 4.8, 'stroke-opacity=".24"') +
-    line(corner, sageBright, 1.35, 'stroke-opacity=".9"');
-  const corners = '<g class="rim-corners" ' + phase + '>' + glow() +
-    '<g transform="translate(' + width + ' ' + height + ') rotate(180)">' + glow() + '</g></g>' +
-    '<g class="rim-corners-alt" ' + phase + '>' +
-    '<g transform="translate(' + width + ' 0) scale(-1 1)">' + glow() + '</g>' +
-    '<g transform="translate(0 ' + height + ') scale(1 -1)">' + glow() + '</g></g>';
-  return rect(3.5, 3.5, width - 7, height - 7, 'none', '#879f8b', Math.max(4, radius - 3), 'stroke-opacity=".22"') +
-    '<!-- motion-only --><g class="rim-motion anim-only" aria-hidden="true">' +
-    corners +
-    rect(1.5, 1.5, width - 3, height - 3, 'none', sageMid, Math.max(4, radius - 1),
-      rail + ' class="rim-halo" stroke-dasharray="20 80"') +
-    rect(1.5, 1.5, width - 3, height - 3, 'none', 'url(#rim-trace)', Math.max(4, radius - 1),
-      rail + ' class="rim-travel" stroke-dasharray="22 78"') +
-    rect(1.5, 1.5, width - 3, height - 3, 'none', '#ffffff', Math.max(4, radius - 1),
-      rail + ' class="rim-glint" stroke-dasharray="2.4 97.6"') +
-    '</g><!-- end motion-only -->';
+  const dur = isMobile ? 7.5 : (folder === 'panels' ? 7.2 : 8.0);
+  const phase = cardPhases.get(design) ?? -1.0;
+  return { rw, rh, rr, perimeter, dash, gap, midDash, midGap, headDash, headGap, dur, phase };
+}
+
+function traceStyling(m) {
+  const leadMid = Number((m.dash - m.midDash).toFixed(2));
+  const leadHead = Number((m.dash - m.headDash).toFixed(2));
+  const startMid = Number((m.perimeter - leadMid).toFixed(2));
+  const endMid = Number((-leadMid).toFixed(2));
+  const startHead = Number((m.perimeter - leadHead).toFixed(2));
+  const endHead = Number((-leadHead).toFixed(2));
+  return "\n  .trace-halo { stroke-dasharray: " + m.dash + " " + m.gap + "; stroke-dashoffset: " + m.perimeter + "; animation: tr-main " + m.dur + "s linear " + m.phase + "s infinite; }\n" +
+    "  .trace { stroke-dasharray: " + m.dash + " " + m.gap + "; stroke-dashoffset: " + m.perimeter + "; animation: tr-main " + m.dur + "s linear " + m.phase + "s infinite; }\n" +
+    "  .trace-mid { stroke-dasharray: " + m.midDash + " " + m.midGap + "; stroke-dashoffset: " + startMid + "; animation: tr-mid " + m.dur + "s linear " + m.phase + "s infinite; }\n" +
+    "  .trace-head { stroke-dasharray: " + m.headDash + " " + m.headGap + "; stroke-dashoffset: " + startHead + "; animation: tr-head " + m.dur + "s linear " + m.phase + "s infinite; }\n" +
+    "  .connector-travel { animation: connector-cycle var(--pace) linear var(--phase) infinite; }\n" +
+    "  .focus-pulse { animation: focus-cycle 4.4s ease-in-out var(--delay,0s) infinite; }\n" +
+    "  .node-pulse { animation: node-cycle 5.2s ease-in-out var(--delay,0s) infinite; }\n" +
+    "  .bar-pulse { animation: bar-glow 4.2s ease-in-out infinite; }\n" +
+    "  @keyframes tr-main { from { stroke-dashoffset: " + m.perimeter + "; } to { stroke-dashoffset: 0; } }\n" +
+    "  @keyframes tr-mid { from { stroke-dashoffset: " + startMid + "; } to { stroke-dashoffset: " + endMid + "; } }\n" +
+    "  @keyframes tr-head { from { stroke-dashoffset: " + startHead + "; } to { stroke-dashoffset: " + endHead + "; } }\n" +
+    "  @keyframes connector-cycle { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }\n" +
+    "  @keyframes focus-cycle { 0%,100% { stroke-opacity: .24; } 50% { stroke-opacity: .92; } }\n" +
+    "  @keyframes node-cycle { 0%,100% { stroke-opacity: .14; } 50% { stroke-opacity: .84; } }\n" +
+    "  @keyframes bar-glow { 0%,100% { fill-opacity: .84; } 50% { fill-opacity: 1; } }\n" +
+    "  @media (prefers-reduced-motion: reduce) {\n" +
+    "    .reveal,.line-draw,.bar { animation: none !important; }\n" +
+    "    .line-draw { stroke-dashoffset: 0; }\n" +
+    "    .trace,.trace-halo,.trace-mid,.trace-head,.connector-travel,.path-light,.focus-pulse,.node-pulse,.anim-only { display: none; }\n" +
+    "  }\n";
+}
+
+function perimeterElements(m) {
+  const baseRect = '<rect x=".6" y=".6" width="' + m.rw + '" height="' + m.rh + '" rx="' + m.rr +
+    '" fill="none" stroke="#485e54" stroke-opacity=".42"/>';
+  const trace = '<!-- motion-only -->' +
+    '<rect class="trace-halo anim-only" x=".6" y=".6" width="' + m.rw + '" height="' + m.rh + '" rx="' + m.rr +
+    '" fill="none" stroke="#7aa88a" stroke-opacity=".28" stroke-width="4.4" stroke-linecap="round"/>' +
+    '<rect class="trace anim-only" x=".6" y=".6" width="' + m.rw + '" height="' + m.rh + '" rx="' + m.rr +
+    '" fill="none" stroke="url(#rim-trace)" stroke-width="1.9" stroke-linecap="round"/>' +
+    '<rect class="trace-mid anim-only" x=".6" y=".6" width="' + m.rw + '" height="' + m.rh + '" rx="' + m.rr +
+    '" fill="none" stroke="#d9eccb" stroke-opacity=".88" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<rect class="trace-head anim-only" x=".6" y=".6" width="' + m.rw + '" height="' + m.rh + '" rx="' + m.rr +
+    '" fill="none" stroke="#ffffff" stroke-opacity=".98" stroke-width="2.1" stroke-linecap="round"/>' +
+    '<!-- end motion-only -->';
+  return baseRect + trace;
 }
 
 function sharedDefs(width, height) {
@@ -131,7 +173,7 @@ function sharedDefs(width, height) {
     '<radialGradient id="readme-edge-depth" cx="50%" cy="50%" r="50%">' +
     '<stop offset="0" stop-color="#8bb08d" stop-opacity=".22"/><stop offset="1" stop-color="#0c1512" stop-opacity="0"/></radialGradient>' +
     '<linearGradient id="rim-trace" x1="0" y1="0" x2="1" y2="1">' +
-    '<stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#e5f2d8"/><stop offset=".68" stop-color="#7aa88a"/><stop offset="1" stop-color="#3a4b44" stop-opacity="0"/></linearGradient>' +
+    '<stop offset="0" stop-color="#f2fae8"/><stop offset=".45" stop-color="#c6d7ad"/><stop offset=".85" stop-color="#7aa88a"/><stop offset="1" stop-color="#5d886b" stop-opacity=".7"/></linearGradient>' +
     '<pattern id="bg-grid" width="32" height="32" patternUnits="userSpaceOnUse">' +
     '<path d="M32 0H0V32" fill="none" stroke="#62806e" stroke-opacity=".12" stroke-width="1"/></pattern>' +
     '<radialGradient id="grid-fade" cx="68%" cy="46%" r="62%"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></radialGradient>' +
@@ -158,20 +200,25 @@ function ambientBackdrop(width, height) {
 export function asset(name, width, height, title, description, body, options = {}) {
   const folder = options.folder ?? 'panels';
   const radius = options.radius ?? 18;
-  const decoration = edgeMotion(name, folder, width, height, radius);
+  const framed = folder !== 'links';
+  const metrics = framed ? perimeterMetrics(name, folder, width, height, radius) : null;
   mkdirSync(new URL(folder + '/', directory), { recursive: true });
   const document = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
     '" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-labelledby="title description">\n' +
     '<title id="title">' + escape(title) + '</title>\n<desc id="description">' + escape(description) + '</desc>\n' +
     '<defs><clipPath id="frame">' + rect(0, 0, width, height, 'white', 'none', radius) +
-    '</clipPath>' + (decoration ? sharedDefs(width, height) : '') + (options.defs ?? '') + '</defs>\n' +
-    '<style>' + styling + (decoration ? motionStyling : '') + (options.css ?? '') + '\n</style>\n' +
+    '</clipPath>' + (framed ? sharedDefs(width, height) : '') + (options.defs ?? '') + '</defs>\n' +
+    '<style>' + baseStyling + (framed ? traceStyling(metrics) : '\n  @media (prefers-reduced-motion: reduce) { .reveal { animation: none !important; } }\n') +
+    (options.css ?? '') + '\n</style>\n' +
     '<g clip-path="url(#frame)">\n' +
-    (decoration ? ambientBackdrop(width, height) : rect(0, 0, width, height, options.background ?? base, 'none', 0)) +
-    '\n' + body + '\n</g>\n' + decoration +
-    rect(.6, .6, width - 1.2, height - 1.2, 'none', options.border ?? edge, radius - .4, 'stroke-opacity=".65"') + '\n</svg>\n';
+    (framed ? ambientBackdrop(width, height) : rect(0, 0, width, height, options.background ?? base, 'none', 0)) +
+    '\n' + body + '\n' +
+    (framed ? perimeterElements(metrics) : '') +
+    '\n</g>\n' +
+    (framed ? '' : rect(.5, .5, width - 1, height - 1, 'none', options.border ?? edge, radius) + '\n') +
+    '</svg>\n';
   writeFileSync(new URL(folder + '/' + name + '.svg', directory), document);
-  if (folder === 'links') return;
+  if (!framed) return;
 
   // Select still images at the HTML layer so reduced motion also works in isolated image documents.
   const stillFolder = 'still/' + folder;

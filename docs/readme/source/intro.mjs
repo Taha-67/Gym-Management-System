@@ -53,7 +53,7 @@ pairs('hero', (mobile, name) => {
     '<circle cx="' + (mobile ? 430 : 1110) + '" cy="360" r="1.6"><animate attributeName="opacity" values="0;.9;0" dur="4.8s" begin="2s" repeatCount="indefinite"/><animate attributeName="cy" values="360;330" dur="4.8s" begin="2s" repeatCount="indefinite"/></circle>' +
     '</g><!-- end motion-only -->';
 
-  const desktopRule = line('M48 418H612', 'url(#h-rule)', 1.3, 'class="trace" pathLength="100"') +
+  const desktopRule = line('M48 418H612', 'url(#h-rule)', 1.3, 'class="line-draw" pathLength="100"') +
     '<!-- motion-only --><circle class="anim-only" cx="48" cy="418" r="6" fill="url(#rule-pulse)" opacity="0">' +
     '<animate attributeName="cx" values="48;596" dur="5.4s" begin="0.6s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1"/>' +
     '<animate attributeName="opacity" values="0;1;0" keyTimes="0;.15;1" dur="5.4s" begin="0.6s" repeatCount="indefinite"/></circle><!-- end motion-only -->';
@@ -117,7 +117,7 @@ for (const [index, title, subtitle, tags] of chapters) {
       (mobile ? '' : label(ruleEnd, 32, tags, 11.5, muted, 'text-anchor="end"')) +
       heavy(x, mobile ? 72 : 76, title, mobile ? 30 : 39, ink) +
       (mobile ? '' : text(ruleEnd, 74, subtitle, 19, 'url(#text-sheen)', 'text-anchor="end"')) +
-      line('M' + x + ' ' + ruleY + 'H' + ruleEnd, 'url(#ch-line-' + index + ')', 1.4, 'class="trace" pathLength="100"') +
+      line('M' + x + ' ' + ruleY + 'H' + ruleEnd, 'url(#ch-line-' + index + ')', 1.4, 'class="line-draw" pathLength="100"') +
       '<!-- motion-only --><circle class="anim-only" cx="' + x + '" cy="' + ruleY + '" r="6.5" fill="url(#rule-pulse)" opacity="0">' +
       '<animate attributeName="cx" values="' + x + ';' + (ruleEnd - 12) + '" dur="' + pulseDur + 's" begin="' + pulseBegin + 's" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1"/>' +
       '<animate attributeName="opacity" values="0;1;0" keyTimes="0;.15;1" dur="' + pulseDur + 's" begin="' + pulseBegin + 's" repeatCount="indefinite"/></circle><!-- end motion-only -->';
@@ -141,7 +141,7 @@ pairs('footer', (mobile, name) => {
   const copy = sparks +
     mark(brandLeft, mobile ? 30 : 34, mobile ? 34 : 40) +
     heavy(brandLeft + (mobile ? 46 : 54), mobile ? 59 : 68, 'GymStack', mobile ? 32 : 39) +
-    line('M' + (mobile ? 36 : 120) + ' ' + (mobile ? 98 : 112) + 'H' + (width - (mobile ? 36 : 120)), 'url(#ft-line)', 1.3, 'class="trace" pathLength="100"') +
+    line('M' + (mobile ? 36 : 120) + ' ' + (mobile ? 98 : 112) + 'H' + (width - (mobile ? 36 : 120)), 'url(#ft-line)', 1.3, 'class="line-draw" pathLength="100"') +
     '<circle cx="' + cx + '" cy="' + (mobile ? 98 : 112) + '" r="3.2" fill="#ffffff"><!-- motion-only --><animate attributeName="r" values="2.4;4.6;2.4" dur="3.2s" repeatCount="indefinite"/><!-- end motion-only --></circle>' +
     text(cx, mobile ? 136 : 152, 'The gym, in view.', mobile ? 19 : 22, ink, 'text-anchor="middle"') +
     label(cx, mobile ? 164 : 182, mobile ? 'WINDOWS x64 · LOCAL WORKSPACES' : 'JAVA 21 · JAVAFX · LOCAL WORKSPACES · OBSIDIAN SAGE',
