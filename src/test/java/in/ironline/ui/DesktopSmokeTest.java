@@ -79,6 +79,7 @@ class DesktopSmokeTest {
             addAndAllocateTrainer(evidence);
             createPlanAndRenew(evidence);
             recordAndFilterPayment(evidence);
+            if (fx(stage::isMaximized)) resize(980, 620);
             double restoredWidth = fx(stage::getWidth);
             close();
             open(fixture);
