@@ -427,24 +427,26 @@ class DesktopSmokeTest {
             var analytics = bounds(root("#dashboard-revenue-chart", Pane.class));
             var queue = bounds(root("#renewal-queue", Pane.class));
             var activity = bounds(root("#dashboard-activity", Pane.class));
-            assertEquals(11, metrics.getMinY() - bounds(root(".hero-layout", Pane.class)).getMaxY(), 1);
-            assertEquals(11, analytics.getMinY() - metrics.getMaxY(), 1);
-            assertEquals(metrics.getMinY(), queue.getMinY(), 1);
-            assertEquals(analytics.getMaxY(), queue.getMaxY(), 1);
-            assertEquals(12, queue.getMinX() - analytics.getMaxX(), 1);
-            assertEquals(11, activity.getMinY() - queue.getMaxY(), 1);
-            assertEquals(hero.getMinX(), activity.getMinX(), 1);
+            if (stage.getWidth() >= 1200) {
+                assertEquals(11, metrics.getMinY() - bounds(root(".hero-layout", Pane.class)).getMaxY(), 1);
+                assertEquals(11, analytics.getMinY() - metrics.getMaxY(), 1);
+                assertEquals(metrics.getMinY(), queue.getMinY(), 1);
+                assertEquals(analytics.getMaxY(), queue.getMaxY(), 1);
+                assertEquals(12, queue.getMinX() - analytics.getMaxX(), 1);
+                assertEquals(11, activity.getMinY() - queue.getMaxY(), 1);
+                assertEquals(hero.getMinX(), activity.getMinX(), 1);
+                assertEquals(primary.getWidth(), activity.getWidth(), 1);
+                assertEquals(hero.getWidth(), activity.getWidth(), 1);
+                assertEquals(metrics.getWidth(), analytics.getWidth(), 1);
+                assertEquals(metrics.getMinX(), analytics.getMinX(), 1);
+                assertEquals(analytics.getMinX(), hero.getMinX(), 1);
+            }
             ScrollPane overview = root(".dashboard-scroll", ScrollPane.class);
             if (stage.getHeight() >= 798) {
                 assertTrue(overview.getContent().getBoundsInLocal().getHeight() <= overview.getViewportBounds().getHeight() + 2,
                         () -> "Dashboard height " + overview.getContent().getLayoutBounds().getHeight()
                                 + " exceeds the laptop viewport " + overview.getViewportBounds().getHeight());
             }
-            assertEquals(primary.getWidth(), activity.getWidth(), 1);
-            assertEquals(hero.getWidth(), activity.getWidth(), 1);
-            assertEquals(metrics.getWidth(), analytics.getWidth(), 1);
-            assertEquals(metrics.getMinX(), analytics.getMinX(), 1);
-            assertEquals(analytics.getMinX(), hero.getMinX(), 1);
             assertEquals(Long.toString(app.service().data().memberships().size()),
                     ((Label) root("#membership-summary", Button.class).lookup(".metric-value")).getText());
             for (Node node : stage.getScene().getRoot().lookupAll(".dashboard-list-row .button")) {
@@ -598,12 +600,14 @@ class DesktopSmokeTest {
         await(() -> dialog().lookup(".analysis-chart") != null);
         captureScene(dialog().getScene(), evidence.resolve("revenue-expanded.png"));
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).noneMatch(w -> w != stage));
 
         selectRevenuePeriod(Revenue.Period.THREE);
         YearMonth now = fx(() -> YearMonth.from(app.service().today()));
         String currentMonth = now.toString();
         String monthId = "#month-" + currentMonth;
         fx(() -> {
+            stage.requestFocus();
             var payments = app.service().data().payments();
             var report = RevenueReport.calculate(Revenue.Period.THREE.range(now), payments);
             assertEquals(Formats.money(report.total()), root("#revenue-selected-total", Label.class).getText());

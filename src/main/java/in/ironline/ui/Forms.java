@@ -704,10 +704,18 @@ final class Forms {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
         dialog.setTitle(title + " — GymStack");
-        dialog.setOnShown(event -> WindowsCaption.style(dialog.getTitle()));
         DialogPane pane = dialog.getDialogPane();
+        dialog.setOnShown(event -> {
+            WindowsCaption.style(dialog.getTitle());
+            Platform.runLater(() -> {
+                if (pane.getScene() != null && pane.getScene().getWindow() != null) {
+                    pane.getScene().getWindow().sizeToScene();
+                }
+            });
+        });
         pane.getStylesheets().add(GymApp.STYLESHEET);
         pane.getStyleClass().add("gymstack-dialog");
+        pane.setMinWidth(DIALOG_WIDTH);
         pane.setPrefWidth(DIALOG_WIDTH);
         VBox heading = new VBox(5, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
         heading.getStyleClass().add("header-panel");
@@ -741,6 +749,7 @@ final class Forms {
             }
         };
         scroll.setFitToWidth(true);
+        scroll.setMinHeight(Region.USE_PREF_SIZE);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setFocusTraversable(false);
         scroll.getStyleClass().add("dialog-scroll");
