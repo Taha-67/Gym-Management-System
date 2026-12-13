@@ -822,9 +822,9 @@
 }
 .app-shell:directory {
     -fx-background-color: #070a0a;
-    -fx-background-image: url("gym-interior.jpg");
+    -fx-background-image: url("dashboard-gym.png");
     -fx-background-repeat: no-repeat;
-    -fx-background-position: right 0 top 2px;
+    -fx-background-position: 100% 42px;
     -fx-background-size: 83% auto;
 }
 .app-shell:directory .shell-frame {
