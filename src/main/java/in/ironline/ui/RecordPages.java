@@ -68,16 +68,25 @@ final class RecordPages {
             private final Label fullName = Ui.label("", "item-title");
             private final HBox identity = Ui.row(9, initials, fullName);
             {
-                identity.setAlignment(Pos.CENTER);
+                identity.setMinWidth(0);
+                identity.setPrefWidth(160);
                 identity.setMaxWidth(Region.USE_PREF_SIZE);
+                initials.setPrefWidth(30);
+                initials.setMaxWidth(30);
+                fullName.setMinWidth(0);
             }
             @Override protected void updateItem(String value, boolean empty) {
                 super.updateItem(value, empty);
                 setGraphic(empty || value == null ? null : identity);
-                if (empty || value == null) return;
+                if (empty || value == null) {
+                    setTooltip(null);
+                    setAccessibleText(null);
+                    return;
+                }
                 String[] words = value.strip().split("\\s+");
                 initials.setText(words[0].substring(0, 1) + (words.length > 1 ? words[words.length - 1].substring(0, 1) : ""));
                 fullName.setText(value);
+                setTooltip(new Tooltip(value));
                 setAccessibleText(value);
             }
         });
@@ -114,7 +123,7 @@ final class RecordPages {
 
         TableColumn<Trainer, Trainer> loadCol = new TableColumn<>("LOAD");
         loadCol.setPrefWidth(160);
-        loadCol.setMinWidth(135);
+        loadCol.setMinWidth(160);
         loadCol.setReorderable(false);
         loadCol.setComparator(java.util.Comparator.comparingDouble(trainer ->
                 (double) overview.roster(trainer.id()).size() / Math.max(1, trainer.capacity())));
@@ -124,17 +133,24 @@ final class RecordPages {
                 super.updateItem(trainer, empty);
                 if (empty || trainer == null) {
                     setGraphic(null);
+                    setAccessibleText(null);
                     return;
                 }
                 int assigned = overview.roster(trainer.id()).size();
                 int cap = Math.max(1, trainer.capacity());
-                HBox seg = DashboardCharts.segmentedBar(assigned, cap, 5);
-                seg.setPrefWidth(74);
-                seg.setMaxWidth(74);
-                Label ratio = Ui.label(assigned + " / " + trainer.capacity(), "muted");
-                HBox box = Ui.row(10, seg, ratio);
-                box.setAlignment(Pos.CENTER_LEFT);
-                setGraphic(box);
+                HBox indicator = DashboardCharts.segmentedBar(assigned, cap, 5);
+                indicator.setMinWidth(74);
+                indicator.setPrefWidth(74);
+                indicator.setMaxWidth(74);
+                indicator.getStyleClass().add("trainer-load-indicator");
+                Label used = loadNumber(assigned, Pos.CENTER_RIGHT);
+                Label capacity = loadNumber(trainer.capacity(), Pos.CENTER_LEFT);
+                HBox ratio = Ui.row(2, used, Ui.label("/", "muted"), capacity);
+                ratio.getStyleClass().add("trainer-load-ratio");
+                HBox load = Ui.row(8, indicator, ratio);
+                load.setMaxWidth(Region.USE_PREF_SIZE);
+                setGraphic(load);
+                setAccessibleText(assigned + " / " + trainer.capacity());
             }
         });
 
@@ -254,6 +270,15 @@ final class RecordPages {
                 + money(GymOverview.total(source)), "emphasis"));
         return page("Payments", "Review recorded fees,\npayment methods and receipts.",
                 PageHero.action("Record payment", Glyph.PLUS, () -> shell.forms().payment(null)), period, rows);
+    }
+
+    private static Label loadNumber(int value, Pos alignment) {
+        Label number = Ui.label(Integer.toString(value), "muted");
+        number.setMinWidth(24);
+        number.setPrefWidth(24);
+        number.setMaxWidth(24);
+        number.setAlignment(alignment);
+        return number;
     }
 
     private static boolean available(GymOverview view, Trainer trainer) {
