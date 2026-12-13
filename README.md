@@ -1,86 +1,218 @@
-<p align="center"><img src="docs/gymstack-logo.svg" width="52" height="52" alt="GymStack mark"></p>
-
-<h1 align="center">GymStack</h1>
-<p align="center"><strong>The gym, in view.</strong><br>Local operations for a single-branch gym, on one Windows workstation.</p>
+<h1>
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/brand/hero-mobile.svg">
+  <img src="docs/readme/brand/hero.svg" width="100%" alt="GymStack. The gym, in view. Members, renewals and collections on one Windows workstation.">
+</picture>
+</h1>
 
 <p align="center">
-  <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip"><strong>Download for Windows x64</strong></a>
-  · <a href="https://taha-67.github.io/Gym-Management-System/">Product website</a>
-  · <a href="https://taha-67.github.io/Gym-Management-System/demo/">Interactive browser demo</a>
+  <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip"><img src="docs/readme/links/download.svg" width="158" alt="Download GymStack for Windows x64"></a>
+  <a href="https://taha-67.github.io/Gym-Management-System/"><img src="docs/readme/links/website.svg" width="143" alt="Product website"></a>
+  <a href="https://taha-67.github.io/Gym-Management-System/demo/"><img src="docs/readme/links/demo.svg" width="135" alt="Interactive browser demo"></a>
+  <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest"><img src="docs/readme/links/release.svg" width="132" alt="Latest release"></a>
+  <a href="INSTALL.md"><img src="docs/readme/links/install.svg" width="130" alt="Installation guide"></a>
 </p>
 
-<a href="https://taha-67.github.io/Gym-Management-System/"><img src="site/assets/dashboard.webp" width="1600" alt="Native GymStack dashboard showing member totals, revenue, a five-entry renewal queue and recent activity"></a>
+GymStack is a local Windows desktop application for single-branch gyms. The JavaFX application stores records on the workstation. The interactive browser demo runs representative workflows with fictional, browser-local data.
 
-<p align="center"><sub>Native JavaFX application · Fictional Demo workspace</sub></p>
+[Gym operations](#gym-operations) · [Native gallery](#native-gallery) · [System design](#system-design) · [Install on Windows](#install-on-windows) · [Project documentation](#project-documentation)
 
-## From overview to the record
-
-The overview brings together membership status, collections, upcoming expirations and recent activity. Select a revenue period to compare three, six or twelve months, or all history. Select an individual bar to open the exact amount, recorded payments and corresponding receipt details.
-
+<h2 id="gym-operations">
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="site/assets/revenue-month.webp">
-  <img src="site/assets/workflow.webp" width="820" alt="Native GymStack workflow showing navigation, revenue period selection and monthly drill-down">
+  <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-01-mobile.svg">
+  <img src="docs/readme/chapters/chapter-01.svg" width="100%" loading="lazy" alt="01 / Gym operations">
 </picture>
+</h2>
 
-[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [See the latest native renewal checks](docs/final-desktop/exact-dashboard/VERIFICATION.md)
+The diagrams illustrate application behavior with fictional examples. Open any diagram to view it at full size.
 
-## Run the front desk
+<a href="docs/readme/panels/overview.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/overview-mobile.svg">
+  <img src="docs/readme/panels/overview.svg" width="100%" loading="lazy" alt="Overview. Membership status, collections and recent activity lead to the appropriate records. The queue highlights terms due for renewal.">
+</picture>
+</a>
 
-| Workflow | What you can do |
-| --- | --- |
-| **Members and trainers** | Register and edit members, search the directory and assign a trainer. View trainer rosters, specialties and remaining capacity. |
-| **Plans and subscriptions** | Define plan fees and durations, control availability and add subscriptions. Filter by membership status or unpaid fees. |
-| **Renewals** | Open upcoming expirations, record outstanding fees and renew subscriptions. Paid and Pay share the same column. The outlook shows later expirations when the queue is short. |
-| **Payments and receipts** | Record a fee using cash, UPI, card or bank transfer. Open the payment record and save its receipt as a text file. |
-| **Daily schedule and activity** | Open the date control to review starts, expirations and collections for a chosen day. Recent activity and full history link to the related records when available. |
-| **Settings** | Edit the local gym profile, branch details, business hours, default payment method and renewal notification preference. |
-| **Navigation and exports** | Use global search and Back or Forward to move across records. Export workspace records as text from the toolbar. |
+<a href="docs/readme/panels/revenue.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/revenue-mobile.svg">
+  <img src="docs/readme/panels/revenue.svg" width="100%" loading="lazy" alt="Collections. The revenue chart draws monthly bars, then opens monthly collections with the exact total, payment count and a link to Payments.">
+</picture>
+</a>
 
-## Native gallery
+Choose a three-, six-, or twelve-month period or all history. Open a bar to inspect its exact amount and payment records. Recent activity can open the record behind an event.
 
-| Members and training | Memberships and collections |
-| --- | --- |
-| [![Members directory](site/assets/members.webp)](site/assets/members.webp) | [![Memberships directory](site/assets/memberships.webp)](site/assets/memberships.webp) |
-| [![Trainer directory](site/assets/trainers.webp)](site/assets/trainers.webp) | [![Payments ledger](site/assets/payments.webp)](site/assets/payments.webp) |
+<a href="docs/readme/panels/people.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/people-mobile.svg">
+  <img src="docs/readme/panels/people.svg" width="100%" loading="lazy" alt="Members and trainers. Select Allocate from a member record and check a trainer roster and remaining capacity before assigning the trainer.">
+</picture>
+</a>
 
-<details>
-<summary>Open plans, schedule, settings and receipt captures</summary>
+<a href="docs/readme/panels/plans.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/plans-mobile.svg">
+  <img src="docs/readme/panels/plans.svg" width="100%" loading="lazy" alt="Plans and subscriptions. Choose a plan with a fee and duration, select a member and set a subscription start date.">
+</picture>
+</a>
 
-| Plans and schedule | Preferences and receipt |
-| --- | --- |
-| [![Plan catalog](site/assets/plans.webp)](site/assets/plans.webp) | [![Workspace settings](site/assets/workspace-settings.webp)](site/assets/workspace-settings.webp) |
-| [![Daily schedule](site/assets/daily-schedule.webp)](site/assets/daily-schedule.webp) | [![Payment receipt details](site/assets/receipt-details.webp)](site/assets/receipt-details.webp) |
+<a href="docs/readme/panels/renewals.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/renewals-mobile.svg">
+  <img src="docs/readme/panels/renewals.svg" width="100%" loading="lazy" alt="Membership lifecycle. Upcoming and active terms progress toward expiration. The renewal queue brings expiring subscriptions into view and shows the outlook for later renewals.">
+</picture>
+</a>
 
-[Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp)
+<a href="docs/readme/panels/payments.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/payments-mobile.svg">
+  <img src="docs/readme/panels/payments.svg" width="100%" loading="lazy" alt="Payments and receipts. An unpaid subscription offers Pay; recording a fee changes it to Paid and opens the stored payment and receipt details.">
+</picture>
+</a>
 
-</details>
+A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the selected method locally. Receipts can be saved as text.
 
-## Choose a workspace
+<a href="docs/readme/panels/calendar.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/calendar-mobile.svg">
+  <img src="docs/readme/panels/calendar.svg" width="100%" loading="lazy" alt="Calendar and daily schedule. Select a date to see business hours, subscription starts and expirations, and recorded collections.">
+</picture>
+</a>
 
-- **Demo** starts with fictional records so you can explore operational workflows. The Workspace menu can reset those records.
-- **Live** keeps the gym’s own records in a separate local file. Both workspaces have independent settings.
-- The browser demo uses fictional browser-local records and representative workflows. Use **Reset Demo** to restore the sample workspace. The Windows download runs the native JavaFX application and keeps Demo and Live separate.
+<a href="docs/readme/panels/settings.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/settings-mobile.svg">
+  <img src="docs/readme/panels/settings.svg" width="100%" loading="lazy" alt="Gym settings. Save gym profile details, business hours, the default payment method and renewal notification preferences per workspace.">
+</picture>
+</a>
+
+<a href="docs/readme/panels/search.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/search-mobile.svg">
+  <img src="docs/readme/panels/search.svg" width="100%" loading="lazy" alt="Global search and navigation. Ctrl+K opens quick search. Select a matching record and use Back or Forward to return through history.">
+</picture>
+</a>
+
+<a href="docs/readme/panels/workspaces.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/workspaces-mobile.svg">
+  <img src="docs/readme/panels/workspaces.svg" width="100%" loading="lazy" alt="Demo and Live. Demo contains resettable fictional records and Live holds operational records. Each workspace has its own saves and preferences.">
+</picture>
+</a>
+
+<a href="docs/readme/panels/exports.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/panels/exports-mobile.svg">
+  <img src="docs/readme/panels/exports.svg" width="100%" loading="lazy" alt="Local persistence and exports. Saved records reopen from local storage. Export the workspace or save an individual receipt as text.">
+</picture>
+</a>
 
 | Shortcut | Native action |
 | --- | --- |
 | `Ctrl+K` | Open global search |
 | `Ctrl+F` | Focus the current record filter or search |
-| `Alt+Left` / `Alt+Right` | Navigate Back / Forward |
+| `Alt+Left` / `Alt+Right` | Navigate Back or Forward |
 | `Esc` | Dismiss the current menu, popup or dialog |
 
-## Install on Windows
+<h2 id="native-gallery">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-02-mobile.svg">
+  <img src="docs/readme/chapters/chapter-02.svg" width="100%" loading="lazy" alt="02 / Native gallery">
+</picture>
+</h2>
 
-1. Download the latest published [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip). Compare its SHA-256 with the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256).
-2. Extract the complete ZIP. Open the extracted **GymStack** folder and double-click **GymStack.exe**.
-3. Start with Demo or switch to Live from **Workspace**.
+[![Native GymStack Dashboard with revenue, membership status and five renewal rows](site/assets/dashboard.webp)](site/assets/dashboard.webp)
 
-The portable package supplies Java 21 and JavaFX. Ordinary operation and exports run locally. See [INSTALL.md](INSTALL.md) for requirements, saved data and troubleshooting.
+<sub>Native JavaFX application · Fictional Demo workspace</sub>
 
-## Under the hood
+| People and plans | Subscriptions and collections |
+| --- | --- |
+| [![Members directory](site/assets/members.webp)](site/assets/members.webp) | [![Memberships directory](site/assets/memberships.webp)](site/assets/memberships.webp) |
+| [![Trainer directory](site/assets/trainers.webp)](site/assets/trainers.webp) | [![Payments ledger](site/assets/payments.webp)](site/assets/payments.webp) |
+| [![Plan catalog](site/assets/plans.webp)](site/assets/plans.webp) | [![Payment receipt details](site/assets/receipt-details.webp)](site/assets/receipt-details.webp) |
 
-**JavaFX views → domain services → local files.** JavaFX renders the dashboard, dialogs and management screens. Domain services validate memberships, trainer capacity and payment records. The file store validates save data, stages replacements atomically and locks the active data directory. The portable launcher uses `%LOCALAPPDATA%\GymStack\data` for Demo, Live, preferences and window state.
+<details>
+<summary>View the native walkthrough and operational details</summary>
 
-For development, use a Java 21 JDK on Windows. Run `launch.cmd` to start the project. The Maven Wrapper resolves dependencies for developer builds.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="site/assets/revenue-month.webp">
+  <img src="site/assets/workflow.webp" width="820" alt="Native workflow showing navigation, revenue period selection and monthly drill-down" loading="lazy">
+</picture>
+
+[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp) · [Daily schedule](site/assets/daily-schedule.webp) · [Workspace settings](site/assets/workspace-settings.webp)
+
+</details>
+
+<h2 id="system-design">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-03-mobile.svg">
+  <img src="docs/readme/chapters/chapter-03.svg" width="100%" loading="lazy" alt="03 / System design">
+</picture>
+</h2>
+
+<a href="docs/readme/system/architecture.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/system/architecture-mobile.svg">
+  <img src="docs/readme/system/architecture.svg" width="100%" loading="lazy" alt="System architecture. GymStack.exe starts the bundled Java 21 runtime and JavaFX UI. Domain services validate operations before writing through the local file store to separate Demo and Live saves.">
+</picture>
+</a>
+
+JavaFX views call local domain services for trainer capacity, membership and fee validation. The file store validates data, locks the active directory and stages replacements atomically. Each workspace has independent preferences. The portable launcher uses `%LOCALAPPDATA%\GymStack\data` for local saves, preferences and window state.
+
+<a href="docs/readme/system/technology.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/system/technology-mobile.svg">
+  <img src="docs/readme/system/technology.svg" width="100%" loading="lazy" alt="Technology composition. Desktop uses Java 21, JavaFX and JNA; build and delivery use Maven Wrapper, PowerShell and GitHub Actions; the showcase uses JavaScript, GitHub Pages and Playwright.">
+</picture>
+</a>
+
+<h2 id="install-on-windows">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-04-mobile.svg">
+  <img src="docs/readme/chapters/chapter-04.svg" width="100%" loading="lazy" alt="04 / Install on Windows">
+</picture>
+</h2>
+
+<a href="docs/readme/system/capabilities.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/system/capabilities-mobile.svg">
+  <img src="docs/readme/system/capabilities.svg" width="100%" loading="lazy" alt="GymStack capabilities. Manage members, trainers, plans and subscriptions; review schedules, collections and renewals; record fees and keep Demo and Live data locally.">
+</picture>
+</a>
+
+<a href="docs/readme/system/installation.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/system/installation-mobile.svg">
+  <img src="docs/readme/system/installation.svg" width="100%" loading="lazy" alt="Portable Windows installation. Download the ZIP, verify SHA-256, extract the complete folder, then open GymStack.exe.">
+</picture>
+</a>
+
+1. Download [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip). Compare its SHA-256 against the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256).
+2. Extract the complete ZIP and open **GymStack.exe** from the extracted **GymStack** folder.
+3. Open **Workspace** to switch between Demo and Live.
+
+The portable package targets Windows 11 x64 and includes Java 21 and JavaFX. Ordinary operation and exports run locally. See the [installation guide](INSTALL.md) for requirements, storage and troubleshooting.
+
+<h2 id="project-documentation">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-05-mobile.svg">
+  <img src="docs/readme/chapters/chapter-05.svg" width="100%" loading="lazy" alt="05 / Project documentation">
+</picture>
+</h2>
+
+<a href="docs/readme/system/documentation.svg">
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/system/documentation-mobile.svg">
+  <img src="docs/readme/system/documentation.svg" width="100%" loading="lazy" alt="Project documentation covers installation, desktop design, release verification and visual provenance.">
+</picture>
+</a>
+
+[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [Release verification](docs/releases/v1.1.0-verification.md) · [Third-party notices and visual provenance](licenses/README.md)
+
+<details>
+<summary>Build and verify locally</summary>
+
+Use a Java 21 JDK on Windows. Run `launch.cmd` to start the project. The Maven Wrapper resolves dependencies for developer builds.
 
 ```powershell
 .\mvnw.cmd verify
@@ -88,7 +220,7 @@ For development, use a Java 21 JDK on Windows. Run `launch.cmd` to start the pro
 .\scripts\package-local-setup.ps1
 ```
 
-The showcase and demo can be checked with Chromium and Node.js 22.12 or later.
+The product site and browser demo tests use Node.js 22.12 or later and Chromium.
 
 ```sh
 npm --prefix tests/browser ci
@@ -96,8 +228,15 @@ npm exec --prefix tests/browser -- playwright install chromium
 npm --prefix tests/browser test
 ```
 
-[Design and structure](DESIGN.md) · [Windows builds](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest)
+[Windows build workflow](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Visual asset source](docs/readme/ASSETS.md)
 
-## License and assets
+</details>
 
-The repository currently has no project-wide license. Third-party notices cover Temurin, JavaFX, Maven Wrapper, Inter, JNA and the bundled visual assets. [Third-party notices and provenance](licenses/README.md)
+The repository currently has no project-wide license. The notices provide terms and attribution for bundled third-party software, fonts and visual assets.
+
+<picture>
+  <source media="(max-width: 700px)" srcset="docs/readme/brand/footer-mobile.svg">
+  <img src="docs/readme/brand/footer.svg" width="100%" loading="lazy" alt="GymStack. The gym, in view.">
+</picture>
+
+[Product website](https://taha-67.github.io/Gym-Management-System/) · [Interactive demo](https://taha-67.github.io/Gym-Management-System/demo/) · [Latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest)
