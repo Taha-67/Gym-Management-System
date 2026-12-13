@@ -77,7 +77,7 @@ smoke_launch() {
     local cmd_path="$1"
     local profile_dir="$2"
     local data_subpath="$3"
-    local demo_file="$profile_dir/$data_subpath/demo.ser"
+    local demo_file="$profile_dir/$data_subpath/demo.db"
     local lock_file="$profile_dir/$data_subpath/application.lock"
 
     rm -rf "$profile_dir"

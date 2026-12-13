@@ -22,6 +22,10 @@ public final class Member extends Person {
         this.trainerId = trainerId;
     }
 
+    public static Member restore(UUID id, String name, String phone, String email, LocalDate joinedOn, UUID trainerId) {
+        return new Member(id, name, phone, email, joinedOn, trainerId);
+    }
+
     public String email() { return email; }
     public LocalDate joinedOn() { return joinedOn; }
     public UUID trainerId() { return trainerId; }

@@ -90,6 +90,7 @@ class DesktopSmokeTest {
             switchWorkspace("Switch to demo workspace", "Demo workspace opened.");
             assertEquals("North branch", fx(() -> app.settings().branch()));
             assertFalse(fx(() -> app.settings().renewalBadge()));
+            verifyBackupsDialog(evidence);
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
             captureScene(dialog().getScene(), evidence.resolve("reset-demo-dialog.png"));
             fireDialog();
@@ -1124,6 +1125,36 @@ class DesktopSmokeTest {
 
     private void selectRow(int index) throws Exception {
         fx(() -> { root("#records-table", TableView.class).getSelectionModel().select(index); return null; });
+    }
+
+    private void verifyBackupsDialog(Path evidence) throws Exception {
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().get(1).fire();
+            return null;
+        });
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage));
+        Thread.sleep(150);
+        fx(() -> {
+            DialogPane backupsPane = dialog();
+            TableView<?> table = (TableView<?>) backupsPane.lookup("#records-table");
+            assertNotNull(table);
+            assertTrue(table.getItems().size() >= 1, "Automatic rolling backup should be listed");
+            Button create = (Button) backupsPane.lookup("#create-backup-btn");
+            assertNotNull(create);
+            create.fire();
+            return null;
+        });
+        awaitNotice("Verified backup created.");
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage));
+        Thread.sleep(150);
+        captureScene(dialog().getScene(), evidence.resolve("workspace-backups-dialog.png"));
+        fx(() -> {
+            DialogPane reopened = dialog();
+            TableView<?> table = (TableView<?>) reopened.lookup("#records-table");
+            assertTrue(table.getItems().size() >= 2, "Manual backup should now appear alongside Auto snapshot");
+            reopened.getScene().getWindow().hide();
+            return null;
+        });
     }
 
     private void clickAction(String text) throws Exception {

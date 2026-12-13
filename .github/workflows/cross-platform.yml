@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/cross-platform]
+    branches: [main, feature/cross-platform, feature/data-reliability]
   workflow_dispatch:
     inputs:
       publish:

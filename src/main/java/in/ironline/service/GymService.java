@@ -207,6 +207,12 @@ public final class GymService {
         data = replacement;
     }
 
+    public synchronized void reload() throws IOException {
+        GymData loaded = store.load();
+        if (loaded == null) throw new IOException("No stored workspace data is available to reload.");
+        data = loaded;
+    }
+
     private synchronized void change(Change change) throws GymException, IOException {
         Draft draft = new Draft(data);
         change.apply(draft);

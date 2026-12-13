@@ -33,11 +33,12 @@ $previousJavaHome = $env:JAVA_HOME
 $version = $pom.project.version
 $javafx = $pom.project.properties.'javafx.version'
 $jna = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'jna' }).version
+$sqlite = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'sqlite-jdbc' }).version
 $jar = "$($pom.project.artifactId)-$version.jar"
 $required = @('GymStack.exe', 'runtime/bin/server/jvm.dll', 'runtime/legal/java.base/LICENSE',
     "app/$jar", 'app/GymStack.cfg', 'INSTALL.md', 'Project Source/pom.xml',
     'Project Source/scripts/package-local-setup.ps1', 'licenses/README.md',
-    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/jna-$jna.jar")
+    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/jna-$jna.jar", "app/sqlite-jdbc-$sqlite.jar")
 $required += @('base', 'graphics', 'controls') | ForEach-Object { "app/javafx-$_-$javafx-win.jar" }
 
 New-Item -ItemType Directory -Force -Path $appInput, $payload, $dist | Out-Null
@@ -47,7 +48,7 @@ try {
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'package', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
         '-DincludeScope=runtime', '-DincludeGroupIds=org.openjfx', '-DincludeClassifiers=win', "-DoutputDirectory=$appInput")
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
-        '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna', "-DoutputDirectory=$appInput")
+        '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna,org.xerial', "-DoutputDirectory=$appInput")
     Copy-Item -LiteralPath (Join-Path $target $jar) -Destination $appInput
     foreach ($module in @('base', 'graphics', 'controls')) {
         if (!(Test-Path -LiteralPath (Join-Path $appInput "javafx-$module-$javafx-win.jar") -PathType Leaf)) {
@@ -55,7 +56,7 @@ try {
         }
     }
 
-    Invoke-Checked "$JdkHome\bin\jlink.exe" @('--add-modules', 'java.desktop,java.logging,java.xml,jdk.unsupported,jdk.localedata',
+    Invoke-Checked "$JdkHome\bin\jlink.exe" @('--add-modules', 'java.desktop,java.logging,java.sql,java.xml,jdk.unsupported,jdk.localedata',
         '--include-locales', 'en,hi', '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6', '--output', $runtime)
     Invoke-Checked "$JdkHome\bin\jpackage.exe" @('--type', 'app-image', '--name', 'GymStack', '--app-version', $version,
         '--dest', $payload, '--input', $appInput, '--main-jar', $jar, '--main-class', 'in.ironline.ui.PortableLauncher',

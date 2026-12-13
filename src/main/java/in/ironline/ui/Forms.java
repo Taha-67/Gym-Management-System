@@ -1,6 +1,8 @@
 package in.ironline.ui;
 
 import in.ironline.model.*;
+import in.ironline.persistence.BackupEntry;
+import in.ironline.persistence.FileGymStore;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
 import in.ironline.service.RevenueReport;
@@ -11,14 +13,20 @@ import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
 import javafx.stage.Screen;
 
+import java.io.File;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
@@ -75,7 +83,21 @@ final class Forms {
         VBox hours = settingsSection("Business hours", weekdays,
                 Ui.row(12, field("Opens (24-hour)", opens), field("Closes (24-hour)", closes)));
         VBox operations = settingsSection("Billing and notifications", field("Default payment method", method), renewals);
+        String storageSummary = app.store().databaseFile().getFileName() + " · SQLite v" + FileGymStore.SCHEMA_VERSION
+                + (app.store().hasLegacyArchive() ? " (legacy .ser preserved)" : "");
+        Button openBackups = Ui.button("Backups & restore…", Glyph.DISK, "secondary", () -> {
+            // Close settings after dialog reference is resolved below via lookup or runLater on active window.
+        });
+        openBackups.setId("settings-backups-button");
+        HBox backupSummaryRow = Ui.row(12, Ui.label(storageSummary, "muted"), Ui.space(), openBackups);
+        VBox reliability = settingsSection("Data safety and backups", backupSummaryRow);
         String workspace = app.demo() ? "Demo" : "Live";
+        openBackups.setOnAction(event -> {
+            if (openBackups.getScene() != null && openBackups.getScene().getWindow() != null) {
+                openBackups.getScene().getWindow().hide();
+            }
+            Platform.runLater(this::backups);
+        });
         form("Settings", workspace + " workspace preferences are stored on this device.", "Save settings", name, () -> {
             LocalTime opening;
             LocalTime closing;
@@ -97,7 +119,7 @@ final class Forms {
                 throw new GymException(invalid.getMessage());
             }
             return () -> app.saveSettings(updated);
-        }, "Workspace settings saved.", profile, hours, operations);
+        }, "Workspace settings saved.", profile, hours, operations, reliability);
     }
 
     private static VBox settingsSection(String title, Node... fields) {
@@ -547,6 +569,179 @@ final class Forms {
                 Ui.label(count + (count == 1 ? " payment" : " payments"), "muted"));
     }
 
+    void backups() {
+        FileGymStore store = app.store();
+        String wsLabel = app.demo() ? "Demo" : "Live";
+        Dialog<ButtonType> dialog = dialog("Workspace backups",
+                wsLabel + " workspace SQLite snapshots, integrity verification and restore");
+        DialogPane pane = dialog.getDialogPane();
+        pane.setPrefWidth(740);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+
+        GymData current = shell.data();
+        VBox summary = new VBox(0,
+                fact("Storage engine", "SQLite (Schema v" + FileGymStore.SCHEMA_VERSION + ")"),
+                fact("Database file", store.databaseFile().toString()),
+                fact("Records", current.members().size() + " members · "
+                        + current.memberships().size() + " subscriptions · "
+                        + current.payments().size() + " payments"),
+                fact("Backups folder", store.backupDirectory().toString()));
+        if (store.hasLegacyArchive()) {
+            summary.getChildren().add(fact("Legacy archive", store.legacyFile().getFileName() + " (preserved read-only)"));
+        }
+
+        List<BackupEntry> initialEntries;
+        try {
+            initialEntries = store.listBackups();
+        } catch (IOException failure) {
+            initialEntries = List.of();
+        }
+
+        DateTimeFormatter stampFmt = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss")
+                .withZone(ZoneId.systemDefault());
+        RecordsTable<BackupEntry> table = new RecordsTable<>(initialEntries, "backups",
+                "No local backups yet", "Create a manual backup or export a copy onto another drive.");
+        table.columns(
+                Ui.column("CREATED", 185, BackupEntry::createdAt, stampFmt::format, "primary-cell"),
+                Ui.column("TYPE", 92, e -> e.kind().label(), value -> value, ""),
+                Ui.column("SIZE", 90, e -> formatBytes(e.bytes()), value -> value, "numeric-cell"),
+                Ui.column("VERIFICATION", 180, e -> e.checksum().label(), value -> value, ""));
+        table.setPrefHeight(260);
+
+        Button createBtn = Ui.button("Create backup", Glyph.DISK, "primary", () -> app.run(() -> {
+            store.createBackup(BackupEntry.Kind.MANUAL);
+            return null;
+        }, ignored -> {
+            dialog.close();
+            shell.notice("Verified backup created.", false);
+            Platform.runLater(this::backups);
+        }, message -> shell.notice("Backup failed. " + message, true)));
+        createBtn.setId("create-backup-btn");
+
+        Button exportBtn = Ui.button("Save copy…", Glyph.EXPORT, "secondary", () -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Save verified workspace backup");
+            if (Files.isDirectory(store.backupDirectory())) chooser.setInitialDirectory(store.backupDirectory().toFile());
+            chooser.setInitialFileName("gymstack-" + store.workspaceKind() + "-backup.db");
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("GymStack SQLite backups (*.db)", "*.db"));
+            File chosen = chooser.showSaveDialog(pane.getScene().getWindow());
+            if (chosen == null) return;
+            app.run(() -> store.exportBackupCopy(chosen.toPath()), exported ->
+                    shell.notice("Saved verified backup " + exported.file().getFileName(), false),
+                    message -> shell.notice("Backup export failed. " + message, true));
+        });
+
+        Button fromFileBtn = Ui.button("Restore from file…", Glyph.ARROW_UP_RIGHT, "secondary", () -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose a GymStack backup to restore");
+            if (Files.isDirectory(store.backupDirectory())) chooser.setInitialDirectory(store.backupDirectory().toFile());
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("GymStack SQLite backups (*.db)", "*.db"));
+            File chosen = chooser.showOpenDialog(pane.getScene().getWindow());
+            if (chosen == null) return;
+            confirmRestoreBackup(dialog, chosen.toPath());
+        });
+
+        Button restoreSelected = table.action("Restore selected", Glyph.RENEW, "", entry ->
+                confirmRestoreBackup(dialog, entry.file()));
+        table.details(entry -> confirmRestoreBackup(dialog, entry.file()));
+        table.mount(Ui.row(10, createBtn, exportBtn, fromFileBtn, Ui.space(), restoreSelected), null);
+
+        VBox content = new VBox(12, summary, table);
+        content.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(content));
+        dialog.show();
+    }
+
+    private void confirmRestoreBackup(Dialog<?> ownerDialog, Path source) {
+        GymData preview;
+        try {
+            preview = app.store().validateBackup(source);
+        } catch (IOException invalid) {
+            detail("Backup cannot be restored", source.getFileName().toString(),
+                    Ui.wrapped(invalid.getMessage(), "form-error"));
+            return;
+        }
+        String wsLabel = app.demo() ? "Demo" : "Live";
+        confirm("Restore " + wsLabel + " backup?",
+                "A safety backup of your current " + wsLabel + " workspace will be created before replacing records with:\n"
+                        + source.getFileName() + "\n"
+                        + preview.members().size() + " members · " + preview.memberships().size()
+                        + " subscriptions · " + preview.payments().size() + " payments.",
+                "Restore backup", () -> app.restoreWorkspaceBackup(source),
+                wsLabel + " workspace restored.");
+        if (ownerDialog != null && ownerDialog.isShowing()) ownerDialog.close();
+    }
+
+    static void startupRestoreDialog(GymApp app, boolean targetDemo) {
+        FileGymStore recoveryStore = new FileGymStore(app.dataDirectory(), targetDemo);
+        String wsLabel = targetDemo ? "Demo" : "Live";
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(app.stage());
+        dialog.setTitle("Restore " + wsLabel + " backup — GymStack");
+        DialogPane pane = dialog.getDialogPane();
+        pane.getStylesheets().add(GymApp.STYLESHEET);
+        pane.getStyleClass().add("gymstack-dialog");
+        pane.setPrefWidth(680);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+        VBox header = new VBox(5, Ui.wrapped("Restore " + wsLabel + " workspace", "dialog-title"),
+                Ui.wrapped("Select a verified local snapshot or browse for an exported .db backup file.", "muted"));
+        header.getStyleClass().add("header-panel");
+        pane.setHeader(header);
+
+        List<BackupEntry> entries;
+        try {
+            entries = recoveryStore.listBackups();
+        } catch (IOException failure) {
+            entries = List.of();
+        }
+        Label errorLbl = Ui.wrapped("", "form-error");
+        DateTimeFormatter stampFmt = DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm:ss")
+                .withZone(ZoneId.systemDefault());
+        RecordsTable<BackupEntry> table = new RecordsTable<>(entries, "backups",
+                "No local snapshots found", "Use Choose backup file… to select a saved .db backup.");
+        table.columns(
+                Ui.column("CREATED", 185, BackupEntry::createdAt, stampFmt::format, "primary-cell"),
+                Ui.column("TYPE", 92, e -> e.kind().label(), value -> value, ""),
+                Ui.column("SIZE", 90, e -> formatBytes(e.bytes()), value -> value, "numeric-cell"),
+                Ui.column("VERIFICATION", 180, e -> e.checksum().label(), value -> value, ""));
+        table.setPrefHeight(240);
+
+        java.util.function.Consumer<Path> restoreFile = chosen -> {
+            try {
+                recoveryStore.validateBackup(chosen);
+                dialog.close();
+                app.restoreStartupBackup(targetDemo, chosen, () -> errorLbl.setText("Restore failed."));
+            } catch (IOException invalid) {
+                errorLbl.setText(invalid.getMessage());
+            }
+        };
+        Button browse = Ui.button("Choose backup file…", Glyph.EXPORT, "secondary", () -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose a GymStack backup file");
+            if (Files.isDirectory(recoveryStore.backupDirectory())) {
+                chooser.setInitialDirectory(recoveryStore.backupDirectory().toFile());
+            }
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("GymStack SQLite backups (*.db)", "*.db"));
+            File chosen = chooser.showOpenDialog(pane.getScene().getWindow());
+            if (chosen != null) restoreFile.accept(chosen.toPath());
+        });
+        Button restoreSelected = table.action("Restore selected", Glyph.RENEW, "primary",
+                entry -> restoreFile.accept(entry.file()));
+        table.details(entry -> restoreFile.accept(entry.file()));
+        table.mount(Ui.row(10, browse, Ui.space(), restoreSelected), null);
+        VBox body = new VBox(10, errorLbl, table);
+        body.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(app, body));
+        dialog.setOnShown(e -> WindowsCaption.style(dialog.getTitle()));
+        dialog.show();
+    }
+
+    private static String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0));
+    }
+
     void activityHistory() {
         Dialog<ButtonType> dialog = dialog("Activity history", "Recorded workspace activity");
         DialogPane pane = dialog.getDialogPane();
@@ -739,6 +934,10 @@ final class Forms {
     }
 
     private ScrollPane boundedBody(VBox body) {
+        return boundedBody(app, body);
+    }
+
+    private static ScrollPane boundedBody(GymApp app, VBox body) {
         Rectangle2D bounds = Screen.getScreensForRectangle(app.stage().getX(), app.stage().getY(),
                 app.stage().getWidth(), app.stage().getHeight()).stream().findFirst().orElse(Screen.getPrimary())
                 .getVisualBounds();

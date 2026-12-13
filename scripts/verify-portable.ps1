@@ -28,7 +28,7 @@ try {
     $env:JAVA_HOME = $null
     $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
     $process = Start-Process -FilePath $launcher -WorkingDirectory $image -PassThru
-    $demo = Join-Path $profilePath 'GymStack/data/demo.ser'
+    $demo = Join-Path $profilePath 'GymStack/data/demo.db'
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
     while ([DateTime]::UtcNow -lt $deadline) {
         $process.Refresh()

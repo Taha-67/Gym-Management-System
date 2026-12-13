@@ -11,6 +11,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotParameters;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
@@ -52,6 +53,7 @@ public final class GymApp extends Application {
     private Scene scene;
     private volatile AutoCloseable lock;
     private Shell shell;
+    private FileGymStore store;
     private GymService service;
     private WorkspaceSettings settings;
     private boolean demo;
@@ -102,10 +104,12 @@ public final class GymApp extends Application {
     }
 
     private void load() {
+        Path marker = directory.resolve("workspace.txt");
+        boolean[] startingDemoRef = {true};
         run(() -> {
             if (lock == null) lock = FileGymStore.lockDirectory(directory);
-            Path marker = directory.resolve("workspace.txt");
             boolean startingDemo = !Files.exists(marker) || !"live".equals(Files.readString(marker).strip());
+            startingDemoRef[0] = startingDemo;
             return open(startingDemo);
         }, workspace -> {
             use(workspace);
@@ -113,31 +117,46 @@ public final class GymApp extends Application {
             scene.setRoot(shell.root());
             shell.refresh();
             if (workspace.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
-        }, this::startupError);
+            else if (workspace.backupWarning() != null) shell.notice(workspace.backupWarning(), true);
+        }, message -> startupError(message, startingDemoRef[0]));
     }
 
-    private void startupError(String message) {
+    private void startupError(String message, boolean startingDemo) {
+        HBox buttons = Ui.row(10,
+                Ui.button("Try again", null, "primary", this::load),
+                Ui.button("Restore backup…", null, "secondary", () -> Forms.startupRestoreDialog(this, startingDemo)));
+        if (!startingDemo) {
+            buttons.getChildren().add(Ui.button("Open Demo workspace", null, "secondary", this::switchToDemoFromError));
+        }
+        buttons.getChildren().add(Ui.button("Close", null, "", Platform::exit));
         VBox page = new VBox(14, Glyph.mark(42), Ui.label("Couldn’t open GymStack", "page-title"),
-                Ui.wrapped(message, "form-error"), Ui.wrapped(directory.toString(), "muted"),
-                Ui.row(10, Ui.button("Try again", null, "primary", this::load),
-                        Ui.button("Close", null, "", Platform::exit)));
+                Ui.wrapped(message, "form-error"), Ui.wrapped(directory.toString(), "muted"), buttons);
         page.getStyleClass().add("startup-error");
         scene.setRoot(page);
     }
 
     private Workspace open(boolean demo) throws IOException {
-        GymService service = new GymService(new FileGymStore(directory, demo), clock,
+        FileGymStore nextStore = new FileGymStore(directory, demo);
+        GymService service = new GymService(nextStore, clock,
                 demo ? DemoData.create(LocalDate.now(clock)) : new GymData());
+        String backupWarning = null;
+        try {
+            nextStore.ensureRollingBackup();
+        } catch (IOException backupFailure) {
+            backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
+        }
         WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
         try {
-            return new Workspace(demo, service, WorkspaceSettings.load(settingsPath(demo), defaults), false);
+            return new Workspace(demo, nextStore, service,
+                    WorkspaceSettings.load(settingsPath(demo), defaults), false, backupWarning);
         } catch (IOException unreadable) {
-            return new Workspace(demo, service, defaults, true);
+            return new Workspace(demo, nextStore, service, defaults, true, backupWarning);
         }
     }
 
     private void use(Workspace workspace) {
         demo = workspace.demo();
+        store = workspace.store();
         service = workspace.service();
         settings = workspace.settings();
     }
@@ -147,30 +166,56 @@ public final class GymApp extends Application {
     }
 
     WorkspaceSettings settings() { return settings; }
+    FileGymStore store() { return store; }
 
     void saveSettings(WorkspaceSettings updated) throws IOException {
         updated.save(settingsPath(demo));
         settings = updated;
     }
 
+    void restoreWorkspaceBackup(Path source) throws IOException {
+        store.restoreBackup(source);
+        service.reload();
+        store.ensureRollingBackup();
+    }
+
+    void restoreStartupBackup(boolean targetDemo, Path source, Runnable onFailureNotice) {
+        run(() -> {
+            new FileGymStore(directory, targetDemo).restoreBackup(source);
+            return null;
+        }, ignored -> load(), message -> onFailureNotice.run());
+    }
+
+    private void switchToDemoFromError() {
+        run(() -> {
+            writeWorkspaceMarker(true);
+            return null;
+        }, ignored -> load(), message -> startupError(message, false));
+    }
+
     void switchWorkspace() {
         boolean target = !demo;
         run(() -> {
             Workspace next = open(target);
-            Path marker = directory.resolve("workspace.txt");
-            Path pending = Files.createTempFile(directory, "workspace-", ".tmp");
-            try {
-                Files.writeString(pending, target ? "demo" : "live");
-                Files.move(pending, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(pending);
-            }
+            writeWorkspaceMarker(target);
             return next;
         }, next -> {
             use(next);
             shell.workspaceChanged();
             if (next.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
+            else if (next.backupWarning() != null) shell.notice(next.backupWarning(), true);
         }, message -> shell.notice(message, true));
+    }
+
+    private void writeWorkspaceMarker(boolean targetDemo) throws IOException {
+        Path marker = directory.resolve("workspace.txt");
+        Path pending = Files.createTempFile(directory, "workspace-", ".tmp");
+        try {
+            Files.writeString(pending, targetDemo ? "demo" : "live");
+            Files.move(pending, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(pending);
+        }
     }
 
     <T> void run(Callable<T> action, Consumer<T> success, Consumer<String> failure) {
@@ -208,5 +253,6 @@ public final class GymApp extends Application {
         if (lock != null) lock.close();
     }
 
-    private record Workspace(boolean demo, GymService service, WorkspaceSettings settings, boolean settingsUnreadable) {}
+    private record Workspace(boolean demo, FileGymStore store, GymService service,
+                             WorkspaceSettings settings, boolean settingsUnreadable, String backupWarning) {}
 }

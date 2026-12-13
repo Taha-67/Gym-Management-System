@@ -19,6 +19,10 @@ public final class Trainer extends Person {
         this.capacity = capacity;
     }
 
+    public static Trainer restore(UUID id, String name, String phone, String specialty, int capacity) {
+        return new Trainer(id, name, phone, specialty, capacity);
+    }
+
     public String specialty() { return specialty; }
     public int capacity() { return capacity; }
 

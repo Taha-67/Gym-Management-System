@@ -1,0 +1,612 @@
+package in.ironline.persistence;
+
+import in.ironline.model.*;
+import org.sqlite.SQLiteConfig;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.sql.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.*;
+
+/** SQLite persistence engine, schema validator, and atomic backup helper for a single workspace. */
+final class SqliteDatabase {
+    static final int SCHEMA_VERSION = 1;
+    private static final Set<String> REQUIRED_TABLES = Set.of(
+            "metadata", "trainers", "members", "plans", "memberships", "payments", "activity"
+    );
+
+    private SqliteDatabase() {}
+
+    static Connection open(Path file, boolean readOnly) throws SQLException {
+        SQLiteConfig config = new SQLiteConfig();
+        config.setReadOnly(readOnly);
+        config.setBusyTimeout(5000);
+        config.enforceForeignKeys(true);
+        if (!readOnly) {
+            config.setJournalMode(SQLiteConfig.JournalMode.DELETE);
+            config.setSynchronous(SQLiteConfig.SynchronousMode.FULL);
+        }
+        String url = "jdbc:sqlite:" + file.toAbsolutePath().normalize();
+        return DriverManager.getConnection(url, config.toProperties());
+    }
+
+    static WorkspaceSnapshot readAndVerify(Path file) throws IOException {
+        if (!Files.exists(file)) return null;
+        if (Files.isDirectory(file) || Files.size(file) == 0) {
+            throw new IOException("Could not open " + file.getFileName()
+                    + ". The database file is empty or incomplete, and has been preserved.");
+        }
+        try (Connection conn = open(file, true)) {
+            verifyIntegrity(conn, file);
+            int version = userVersion(conn);
+            if (version <= 0) {
+                throw new IOException("Could not open " + file.getFileName()
+                        + ". The database schema is missing or uninitialized, and the file has been preserved.");
+            }
+            if (version > SCHEMA_VERSION) {
+                throw new IOException(file.getFileName() + " uses schema v" + version
+                        + ", which requires a newer version of GymStack. The existing file has been preserved.");
+            }
+            verifyRequiredTables(conn, file);
+            Map<String, String> meta = readMetadata(conn);
+            GymData data = readEntities(conn);
+            validateDomainIntegrity(data);
+            return new WorkspaceSnapshot(data, meta, version);
+        } catch (SQLException | RuntimeException failure) {
+            if (failure instanceof IOException io) throw io;
+            throw new IOException("Could not open " + file.getFileName()
+                    + ". The original file has been preserved. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void save(Path file, GymData data, boolean demo, Map<String, String> extraMeta) throws IOException {
+        validateDomainIntegrity(data);
+        Files.createDirectories(file.getParent());
+        if (!Files.exists(file)) {
+            Path staged = Files.createTempFile(file.getParent(), "gymdb-", ".tmp");
+            try {
+                Map<String, String> meta = new LinkedHashMap<>(extraMeta);
+                meta.putIfAbsent("created_at", Instant.now().toString());
+                writeBrandNew(staged, data, demo, meta);
+                WorkspaceSnapshot verified = readAndVerify(staged);
+                if (verified == null || !equivalent(data, verified.data())) {
+                    throw new IOException("Staged database verification failed.");
+                }
+                Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(staged);
+            }
+            return;
+        }
+
+        // Verify compatibility before opening read-write so newer schemas or corrupt DBs are never altered.
+        WorkspaceSnapshot current = readAndVerify(file);
+        try (Connection conn = open(file, false)) {
+            if (current != null && current.schemaVersion() < SCHEMA_VERSION) {
+                upgradeInPlace(conn, current.schemaVersion());
+            }
+            conn.setAutoCommit(false);
+            try {
+                writeDataRows(conn, data);
+                upsertMetadata(conn, demo, extraMeta, data);
+                conn.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(conn);
+                throw failure;
+            }
+        } catch (SQLException | RuntimeException failure) {
+            throw new IOException("Could not save workspace changes cleanly. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void stageCopyVerified(GymData data, boolean demo, Path destination, Map<String, String> extraMeta)
+            throws IOException {
+        writeBrandNew(destination, data, demo, extraMeta);
+        WorkspaceSnapshot verified = readAndVerify(destination);
+        if (verified == null || !equivalent(data, verified.data())) {
+            throw new IOException("Database verification failed after writing staged snapshot.");
+        }
+    }
+
+    static void vacuumInto(Path sourceDb, Path destinationFile) throws IOException {
+        Files.deleteIfExists(destinationFile);
+        try (Connection conn = open(sourceDb, true);
+             PreparedStatement stmt = conn.prepareStatement("VACUUM INTO ?")) {
+            stmt.setString(1, destinationFile.toAbsolutePath().normalize().toString());
+            stmt.execute();
+        } catch (SQLException failure) {
+            throw new IOException("Could not create backup snapshot. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void upgradeDatabaseFile(Path file, boolean demo) throws IOException {
+        WorkspaceSnapshot snap = readAndVerify(file);
+        if (snap == null || snap.schemaVersion() == SCHEMA_VERSION) return;
+        try (Connection conn = open(file, false)) {
+            upgradeInPlace(conn, snap.schemaVersion());
+            upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data());
+        } catch (SQLException failure) {
+            throw new IOException("Schema upgrade failed cleanly. Original file was preserved. " + failure.getMessage(), failure);
+        }
+    }
+
+    static boolean equivalent(GymData a, GymData b) {
+        if (a == null || b == null) return false;
+        if (a.trainers().size() != b.trainers().size() || a.members().size() != b.members().size()
+                || a.plans().size() != b.plans().size() || a.memberships().size() != b.memberships().size()
+                || a.payments().size() != b.payments().size() || a.activity().size() != b.activity().size()) {
+            return false;
+        }
+        for (int i = 0; i < a.trainers().size(); i++) {
+            Trainer x = a.trainers().get(i), y = b.trainers().get(i);
+            if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.name(), y.name())
+                    || !Objects.equals(x.phone(), y.phone()) || !Objects.equals(x.specialty(), y.specialty())
+                    || x.capacity() != y.capacity()) return false;
+        }
+        for (int i = 0; i < a.members().size(); i++) {
+            Member x = a.members().get(i), y = b.members().get(i);
+            if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.name(), y.name())
+                    || !Objects.equals(x.phone(), y.phone()) || !Objects.equals(x.email(), y.email())
+                    || !Objects.equals(x.joinedOn(), y.joinedOn()) || !Objects.equals(x.trainerId(), y.trainerId())) {
+                return false;
+            }
+        }
+        for (int i = 0; i < a.plans().size(); i++) {
+            Plan x = a.plans().get(i), y = b.plans().get(i);
+            if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.name(), y.name())
+                    || x.term() != y.term() || x.fee().compareTo(y.fee()) != 0 || x.offered() != y.offered()) {
+                return false;
+            }
+        }
+        for (int i = 0; i < a.memberships().size(); i++) {
+            Membership x = a.memberships().get(i), y = b.memberships().get(i);
+            if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.memberId(), y.memberId())
+                    || !Objects.equals(x.memberName(), y.memberName()) || !Objects.equals(x.planId(), y.planId())
+                    || !Objects.equals(x.planName(), y.planName()) || x.term() != y.term()
+                    || x.fee().compareTo(y.fee()) != 0 || !Objects.equals(x.start(), y.start())
+                    || !Objects.equals(x.end(), y.end())) return false;
+        }
+        for (int i = 0; i < a.payments().size(); i++) {
+            Payment x = a.payments().get(i), y = b.payments().get(i);
+            if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.membershipId(), y.membershipId())
+                    || !Objects.equals(x.memberName(), y.memberName()) || !Objects.equals(x.planName(), y.planName())
+                    || x.amount().compareTo(y.amount()) != 0 || !Objects.equals(x.paidOn(), y.paidOn())
+                    || x.method() != y.method()) return false;
+        }
+        for (int i = 0; i < a.activity().size(); i++) {
+            Activity x = a.activity().get(i), y = b.activity().get(i);
+            if (!Objects.equals(x.date(), y.date()) || x.kind() != y.kind()
+                    || !Objects.equals(x.title(), y.title()) || !Objects.equals(x.detail(), y.detail())
+                    || !Objects.equals(x.recordId(), y.recordId())) return false;
+        }
+        return true;
+    }
+
+    static String contentDigest(GymData data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            StringBuilder sb = new StringBuilder(1024);
+            for (Trainer t : data.trainers()) {
+                sb.append("T|").append(t.id()).append('|').append(t.name()).append('|')
+                        .append(t.phone()).append('|').append(t.specialty()).append('|').append(t.capacity()).append('\n');
+            }
+            for (Member m : data.members()) {
+                sb.append("M|").append(m.id()).append('|').append(m.name()).append('|').append(m.phone()).append('|')
+                        .append(m.email()).append('|').append(m.joinedOn()).append('|').append(m.trainerId()).append('\n');
+            }
+            for (Plan p : data.plans()) {
+                sb.append("P|").append(p.id()).append('|').append(p.name()).append('|').append(p.term().name())
+                        .append('|').append(p.fee().toPlainString()).append('|').append(p.offered()).append('\n');
+            }
+            for (Membership s : data.memberships()) {
+                sb.append("S|").append(s.id()).append('|').append(s.memberId()).append('|').append(s.memberName()).append('|')
+                        .append(s.planId()).append('|').append(s.planName()).append('|').append(s.term().name()).append('|')
+                        .append(s.fee().toPlainString()).append('|').append(s.start()).append('|').append(s.end()).append('\n');
+            }
+            for (Payment y : data.payments()) {
+                sb.append("Y|").append(y.id()).append('|').append(y.membershipId()).append('|').append(y.memberName()).append('|')
+                        .append(y.planName()).append('|').append(y.amount().toPlainString()).append('|')
+                        .append(y.paidOn()).append('|').append(y.method().name()).append('\n');
+            }
+            for (Activity a : data.activity()) {
+                sb.append("A|").append(a.date()).append('|').append(a.kind().name()).append('|').append(a.title())
+                        .append('|').append(a.detail()).append('|').append(a.recordId()).append('\n');
+            }
+            return HexFormat.of().formatHex(md.digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException unreachable) {
+            throw new IllegalStateException(unreachable);
+        }
+    }
+
+    private static void writeBrandNew(Path target, GymData data, boolean demo, Map<String, String> meta)
+            throws IOException {
+        Files.deleteIfExists(target);
+        try (Connection conn = open(target, false)) {
+            conn.setAutoCommit(false);
+            try (Statement st = conn.createStatement()) {
+                createSchema(st);
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+                writeDataRows(conn, data);
+                upsertMetadata(conn, demo, meta, data);
+                conn.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(conn);
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            throw new IOException("Could not create workspace database. " + failure.getMessage(), failure);
+        }
+    }
+
+    private static void createSchema(Statement st) throws SQLException {
+        st.execute("""
+                CREATE TABLE metadata (
+                    key TEXT PRIMARY KEY NOT NULL,
+                    value TEXT NOT NULL
+                )""");
+        st.execute("""
+                CREATE TABLE trainers (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    specialty TEXT NOT NULL,
+                    capacity INTEGER NOT NULL CHECK (capacity BETWEEN 1 AND 100)
+                )""");
+        st.execute("""
+                CREATE TABLE members (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    phone TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    joined_on TEXT NOT NULL,
+                    trainer_id TEXT NULL REFERENCES trainers(id) ON DELETE SET NULL
+                )""");
+        st.execute("""
+                CREATE TABLE plans (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    term TEXT NOT NULL,
+                    fee TEXT NOT NULL,
+                    offered INTEGER NOT NULL CHECK (offered IN (0, 1))
+                )""");
+        st.execute("""
+                CREATE TABLE memberships (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    member_id TEXT NOT NULL,
+                    member_name TEXT NOT NULL,
+                    plan_id TEXT NOT NULL,
+                    plan_name TEXT NOT NULL,
+                    term TEXT NOT NULL,
+                    fee TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL
+                )""");
+        st.execute("""
+                CREATE TABLE payments (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    membership_id TEXT NOT NULL UNIQUE REFERENCES memberships(id),
+                    member_name TEXT NOT NULL,
+                    plan_name TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    paid_on TEXT NOT NULL,
+                    method TEXT NOT NULL
+                )""");
+        st.execute("""
+                CREATE TABLE activity (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_date TEXT NOT NULL,
+                    kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    detail TEXT NOT NULL,
+                    record_id TEXT NULL
+                )""");
+    }
+
+    private static void upgradeInPlace(Connection conn, int fromVersion) throws SQLException {
+        conn.setAutoCommit(false);
+        try (Statement st = conn.createStatement()) {
+            // Sequential schema upgrade steps belong here as future versions are introduced.
+            if (fromVersion < SCHEMA_VERSION) {
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+            }
+            conn.commit();
+        } catch (SQLException failure) {
+            rollbackQuietly(conn);
+            throw failure;
+        }
+    }
+
+    private static void writeDataRows(Connection conn, GymData data) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.executeUpdate("DELETE FROM payments");
+            st.executeUpdate("DELETE FROM memberships");
+            st.executeUpdate("DELETE FROM members");
+            st.executeUpdate("DELETE FROM trainers");
+            st.executeUpdate("DELETE FROM plans");
+            st.executeUpdate("DELETE FROM activity");
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO trainers(sort_order, id, name, phone, specialty, capacity) VALUES(?, ?, ?, ?, ?, ?)")) {
+            int i = 0;
+            for (Trainer t : data.trainers()) {
+                ps.setInt(1, i++);
+                ps.setString(2, t.id().toString());
+                ps.setString(3, t.name());
+                ps.setString(4, t.phone());
+                ps.setString(5, t.specialty());
+                ps.setInt(6, t.capacity());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO members(sort_order, id, name, phone, email, joined_on, trainer_id) VALUES(?, ?, ?, ?, ?, ?, ?)")) {
+            int i = 0;
+            for (Member m : data.members()) {
+                ps.setInt(1, i++);
+                ps.setString(2, m.id().toString());
+                ps.setString(3, m.name());
+                ps.setString(4, m.phone());
+                ps.setString(5, m.email());
+                ps.setString(6, m.joinedOn().toString());
+                if (m.trainerId() == null) ps.setNull(7, Types.VARCHAR);
+                else ps.setString(7, m.trainerId().toString());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO plans(sort_order, id, name, term, fee, offered) VALUES(?, ?, ?, ?, ?, ?)")) {
+            int i = 0;
+            for (Plan p : data.plans()) {
+                ps.setInt(1, i++);
+                ps.setString(2, p.id().toString());
+                ps.setString(3, p.name());
+                ps.setString(4, p.term().name());
+                ps.setString(5, p.fee().toPlainString());
+                ps.setInt(6, p.offered() ? 1 : 0);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO memberships(sort_order, id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+            int i = 0;
+            for (Membership s : data.memberships()) {
+                ps.setInt(1, i++);
+                ps.setString(2, s.id().toString());
+                ps.setString(3, s.memberId().toString());
+                ps.setString(4, s.memberName());
+                ps.setString(5, s.planId().toString());
+                ps.setString(6, s.planName());
+                ps.setString(7, s.term().name());
+                ps.setString(8, s.fee().toPlainString());
+                ps.setString(9, s.start().toString());
+                ps.setString(10, s.end().toString());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")) {
+            int i = 0;
+            for (Payment y : data.payments()) {
+                ps.setInt(1, i++);
+                ps.setString(2, y.id().toString());
+                ps.setString(3, y.membershipId().toString());
+                ps.setString(4, y.memberName());
+                ps.setString(5, y.planName());
+                ps.setString(6, y.amount().toPlainString());
+                ps.setString(7, y.paidOn().toString());
+                ps.setString(8, y.method().name());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO activity(event_date, kind, title, detail, record_id) VALUES(?, ?, ?, ?, ?)")) {
+            for (Activity a : data.activity()) {
+                ps.setString(1, a.date().toString());
+                ps.setString(2, a.kind().name());
+                ps.setString(3, a.title());
+                ps.setString(4, a.detail());
+                if (a.recordId() == null) ps.setNull(5, Types.VARCHAR);
+                else ps.setString(5, a.recordId().toString());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private static void upsertMetadata(Connection conn, boolean demo, Map<String, String> extra, GymData data)
+            throws SQLException {
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("format", "gymstack-sqlite");
+        entries.put("schema_version", Integer.toString(SCHEMA_VERSION));
+        entries.put("workspace_kind", demo ? "demo" : "live");
+        entries.put("content_digest", contentDigest(data));
+        entries.put("last_saved_at", Instant.now().toString());
+        entries.putAll(extra);
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO metadata(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")) {
+            for (var entry : entries.entrySet()) {
+                ps.setString(1, entry.getKey());
+                ps.setString(2, entry.getValue());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    private static void verifyIntegrity(Connection conn, Path file) throws SQLException, IOException {
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("PRAGMA integrity_check(1)")) {
+            if (!rs.next() || !"ok".equalsIgnoreCase(rs.getString(1))) {
+                throw new IOException("Database integrity check failed for " + file.getFileName()
+                        + ". The original file has been preserved.");
+            }
+        }
+    }
+
+    private static int userVersion(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("PRAGMA user_version")) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private static void verifyRequiredTables(Connection conn, Path file) throws SQLException, IOException {
+        Set<String> present = new HashSet<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table'")) {
+            while (rs.next()) present.add(rs.getString(1));
+        }
+        if (!present.containsAll(REQUIRED_TABLES)) {
+            throw new IOException(file.getFileName() + " is missing required workspace tables. The file has been preserved.");
+        }
+    }
+
+    private static Map<String, String> readMetadata(Connection conn) throws SQLException {
+        Map<String, String> meta = new LinkedHashMap<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT key, value FROM metadata")) {
+            while (rs.next()) meta.put(rs.getString(1), rs.getString(2));
+        }
+        return meta;
+    }
+
+    private static GymData readEntities(Connection conn) throws SQLException {
+        List<Trainer> trainers = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT id, name, phone, specialty, capacity FROM trainers ORDER BY sort_order, rowid")) {
+            while (rs.next()) {
+                trainers.add(Trainer.restore(
+                        UUID.fromString(rs.getString(1)),
+                        Objects.requireNonNull(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        Objects.requireNonNull(rs.getString(4)),
+                        rs.getInt(5)));
+            }
+        }
+        List<Member> members = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT id, name, phone, email, joined_on, trainer_id FROM members ORDER BY sort_order, rowid")) {
+            while (rs.next()) {
+                String trainerId = rs.getString(6);
+                members.add(Member.restore(
+                        UUID.fromString(rs.getString(1)),
+                        Objects.requireNonNull(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        Objects.requireNonNull(rs.getString(4)),
+                        LocalDate.parse(rs.getString(5)),
+                        trainerId == null ? null : UUID.fromString(trainerId)));
+            }
+        }
+        List<Plan> plans = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT id, name, term, fee, offered FROM plans ORDER BY sort_order, rowid")) {
+            while (rs.next()) {
+                plans.add(new Plan(
+                        UUID.fromString(rs.getString(1)),
+                        Objects.requireNonNull(rs.getString(2)),
+                        Plan.Term.valueOf(rs.getString(3)),
+                        new BigDecimal(rs.getString(4)),
+                        rs.getInt(5) != 0));
+            }
+        }
+        List<Membership> memberships = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date FROM memberships ORDER BY sort_order, rowid")) {
+            while (rs.next()) {
+                memberships.add(new Membership(
+                        UUID.fromString(rs.getString(1)),
+                        UUID.fromString(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        UUID.fromString(rs.getString(4)),
+                        Objects.requireNonNull(rs.getString(5)),
+                        Plan.Term.valueOf(rs.getString(6)),
+                        new BigDecimal(rs.getString(7)),
+                        LocalDate.parse(rs.getString(8)),
+                        LocalDate.parse(rs.getString(9))));
+            }
+        }
+        List<Payment> payments = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid")) {
+            while (rs.next()) {
+                payments.add(new Payment(
+                        UUID.fromString(rs.getString(1)),
+                        UUID.fromString(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        Objects.requireNonNull(rs.getString(4)),
+                        new BigDecimal(rs.getString(5)),
+                        LocalDate.parse(rs.getString(6)),
+                        Payment.Method.valueOf(rs.getString(7))));
+            }
+        }
+        List<Activity> activity = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT event_date, kind, title, detail, record_id FROM activity ORDER BY seq")) {
+            while (rs.next()) {
+                String recId = rs.getString(5);
+                activity.add(new Activity(
+                        LocalDate.parse(rs.getString(1)),
+                        Activity.Kind.valueOf(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        Objects.requireNonNull(rs.getString(4)),
+                        recId == null ? null : UUID.fromString(recId)));
+            }
+        }
+        return new GymData(members, trainers, plans, memberships, payments, activity);
+    }
+
+    static void validateDomainIntegrity(GymData data) throws IOException {
+        Set<UUID> trainerIds = new HashSet<>();
+        for (Trainer t : data.trainers()) {
+            if (t.id() == null || !trainerIds.add(t.id())) throw new IOException("Duplicate or missing trainer ID.");
+        }
+        Set<UUID> memberIds = new HashSet<>();
+        for (Member m : data.members()) {
+            if (m.id() == null || !memberIds.add(m.id())) throw new IOException("Duplicate or missing member ID.");
+            if (m.trainerId() != null && !trainerIds.contains(m.trainerId())) {
+                throw new IOException("Member " + m.name() + " references a missing trainer.");
+            }
+        }
+        Set<UUID> membershipIds = new HashSet<>();
+        for (Membership s : data.memberships()) {
+            if (s.id() == null || !membershipIds.add(s.id())) throw new IOException("Duplicate or missing membership ID.");
+            if (s.end().isBefore(s.start()) || s.fee() == null || s.fee().signum() < 0) {
+                throw new IOException("Membership " + s.id() + " contains invalid dates or fee.");
+            }
+        }
+        Set<UUID> paidMemberships = new HashSet<>();
+        for (Payment p : data.payments()) {
+            if (p.id() == null || p.membershipId() == null || !membershipIds.contains(p.membershipId())) {
+                throw new IOException("Payment references a missing subscription.");
+            }
+            if (!paidMemberships.add(p.membershipId())) {
+                throw new IOException("Duplicate payment for subscription " + p.membershipId() + ".");
+            }
+        }
+    }
+
+    private static void rollbackQuietly(Connection conn) {
+        try {
+            conn.rollback();
+        } catch (SQLException ignored) {
+        }
+    }
+
+    record WorkspaceSnapshot(GymData data, Map<String, String> metadata, int schemaVersion) {}
+}

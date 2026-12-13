@@ -526,12 +526,17 @@ final class Shell {
         workspaceMenu.getStyleClass().add(isDemo ? "demo-menu" : "live-menu");
         MenuItem switchMode = new MenuItem(isDemo ? "Switch to live workspace" : "Switch to demo workspace");
         switchMode.setOnAction(event -> app.switchWorkspace());
-        workspaceMenu.getItems().setAll(switchMode);
+        MenuItem backupsItem = new MenuItem("Backups & restore…");
+        backupsItem.setOnAction(event -> forms.backups());
+        workspaceMenu.getItems().setAll(switchMode, backupsItem);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",
-                    "This replaces all edits in the demo workspace with fresh sample records. Live records stay intact.",
-                    "Reset demo", () -> app.service().reset(DemoData.create(today())), "Demo records reset."));
+                    "This saves a safety backup and replaces edits in the demo workspace with fresh sample records. Live records stay intact.",
+                    "Reset demo", () -> {
+                        app.store().createBackup(in.ironline.persistence.BackupEntry.Kind.SAFETY);
+                        app.service().reset(DemoData.create(today()));
+                    }, "Demo records reset."));
             workspaceMenu.getItems().add(reset);
         }
     }

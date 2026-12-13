@@ -199,6 +199,7 @@ class GymServiceTest {
 
     @Test
     void corruptAndUnexpectedSerializedDataArePreserved() throws Exception {
+        Files.deleteIfExists(directory.resolve("gym.db"));
         Path file = directory.resolve("gym.ser");
         try (ObjectOutputStream output = new ObjectOutputStream(Files.newOutputStream(file))) {
             output.writeInt(1);

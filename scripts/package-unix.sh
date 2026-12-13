@@ -60,7 +60,7 @@ case "$HOST_OS:$HOST_ARCH" in
         ;;
 esac
 
-read -r VERSION ARTIFACT_ID JAVAFX_VERSION JNA_VERSION < <(python3 - "$ROOT/pom.xml" <<'PY'
+read -r VERSION ARTIFACT_ID JAVAFX_VERSION JNA_VERSION SQLITE_VERSION < <(python3 - "$ROOT/pom.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
@@ -68,11 +68,14 @@ version = root.findtext('m:version', namespaces=ns)
 artifact = root.findtext('m:artifactId', namespaces=ns)
 fx = root.findtext('m:properties/m:javafx.version', namespaces=ns)
 jna = ''
+sqlite = ''
 for dep in root.findall('m:dependencies/m:dependency', ns):
-    if dep.findtext('m:artifactId', namespaces=ns) == 'jna':
+    aid = dep.findtext('m:artifactId', namespaces=ns)
+    if aid == 'jna':
         jna = dep.findtext('m:version', namespaces=ns) or ''
-        break
-print(version, artifact, fx, jna)
+    elif aid == 'sqlite-jdbc':
+        sqlite = dep.findtext('m:version', namespaces=ns) or ''
+print(version, artifact, fx, jna, sqlite)
 PY
 )
 JAR="${ARTIFACT_ID}-${VERSION}.jar"
@@ -109,7 +112,7 @@ fi
 "$ROOT/mvnw" -B \
     org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies \
     -DincludeScope=runtime \
-    -DincludeGroupIds=net.java.dev.jna \
+    -DincludeGroupIds=net.java.dev.jna,org.xerial \
     "-Djavafx.platform=$JAVAFX_CLASSIFIER" \
     "-DoutputDirectory=$APP_INPUT"
 
@@ -123,7 +126,7 @@ for mod in base graphics controls; do
 done
 
 "$JDK_HOME/bin/jlink" \
-    --add-modules java.desktop,java.logging,java.xml,jdk.unsupported,jdk.localedata \
+    --add-modules java.desktop,java.logging,java.sql,java.xml,jdk.unsupported,jdk.localedata \
     --include-locales en,hi \
     --strip-debug \
     --no-header-files \
@@ -185,7 +188,7 @@ if [[ "$OS_SLUG" == "linux" ]]; then
     cp -R "$ROOT/licenses" "$IMAGE/"
     printf '%s\n' "$METADATA" > "$IMAGE/licenses/Runtime-build.txt"
 
-    for rel in "bin/GymStack" "lib/runtime/legal/java.base/LICENSE" "lib/app/$JAR" "lib/app/GymStack.cfg" "lib/app/jna-${JNA_VERSION}.jar" "INSTALL.md" "licenses/README.md" "licenses/Inter-OFL.txt" "licenses/OpenJFX/LICENSE" "Project Source/pom.xml"; do
+    for rel in "bin/GymStack" "lib/runtime/legal/java.base/LICENSE" "lib/app/$JAR" "lib/app/GymStack.cfg" "lib/app/jna-${JNA_VERSION}.jar" "lib/app/sqlite-jdbc-${SQLITE_VERSION}.jar" "INSTALL.md" "licenses/README.md" "licenses/Inter-OFL.txt" "licenses/OpenJFX/LICENSE" "Project Source/pom.xml"; do
         if [[ ! -f "$IMAGE/$rel" ]]; then
             echo "Staged Linux image is missing: $rel" >&2
             exit 1
