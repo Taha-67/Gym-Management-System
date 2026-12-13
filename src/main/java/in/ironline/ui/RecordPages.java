@@ -297,25 +297,22 @@ final class RecordPages {
         return tabs;
     }
 
-    static HBox header(String title, String description, Node action) {
-        VBox words = new VBox(4, Ui.label(title, "page-title"));
-        if (!description.isBlank()) words.getChildren().add(Ui.wrapped(description, "page-subtitle"));
-        words.setMinWidth(0);
-        if (action instanceof Region region) region.setMinWidth(Region.USE_PREF_SIZE);
-        HBox.setHgrow(words, Priority.ALWAYS);
-        HBox header = Ui.row(16, words, action);
-        header.getStyleClass().add("page-header");
-        return header;
-    }
-
     private static Node page(String title, String description, Node action, Node tabs, Region records) {
         action.setId("page-primary");
-        VBox page = new VBox(14, header(title, description, action));
+        VBox page = new VBox(11);
+        page.getChildren().add(new PageHero(title, description, action, page, page));
         page.setId("page-" + title.toLowerCase(java.util.Locale.ROOT));
-        page.getStyleClass().add("record-page");
+        page.getStyleClass().addAll("primary-page", "record-page");
         if (tabs != null) page.getChildren().add(tabs);
         page.getChildren().add(records);
         VBox.setVgrow(records, Priority.ALWAYS);
+        page.widthProperty().addListener((observable, before, width) -> {
+            if ((width.doubleValue() < PageHero.COMPACT_WIDTH) != (before.doubleValue() < PageHero.COMPACT_WIDTH)
+                    || before.doubleValue() == 0) {
+                double gutter = width.doubleValue() < PageHero.COMPACT_WIDTH ? PageHero.COMPACT_GUTTER : 0;
+                VBox.setMargin(records, new Insets(0, gutter, 0, 0));
+            }
+        });
         return page;
     }
 

@@ -69,6 +69,7 @@ class DesktopSmokeTest {
             open(fixture);
             assertTrue(fx(stage::isMaximized), "A workspace without window preferences starts maximized");
             demoDashboardAndSearch(evidence);
+            verifySharedPageHero();
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
             assertEquals(WorkspaceSettings.defaults(false), fx(app::settings));
             registerAndEdit(evidence);
@@ -255,6 +256,40 @@ class DesktopSmokeTest {
         selectRow(0);
         clickAction("Details");
         captureOpenDetail(evidence, "receipt-details.png");
+    }
+
+    private void verifySharedPageHero() throws Exception {
+        for (int[] size : new int[][]{{1280, 800}, {960, 620}}) {
+            resize(size[0], size[1]);
+            press("#nav-dashboard");
+            await(() -> root("#dashboard-hero", PageHero.class) != null);
+            var expected = fx(() -> bounds(root(".page-hero", PageHero.class)));
+            var background = fx(() -> root(".page-hero", PageHero.class).getBackground());
+            var titleFont = fx(() -> root(".page-title", Label.class).getFont());
+            var subtitleFont = fx(() -> root(".page-subtitle", Label.class).getFont());
+            for (String page : List.of("members", "trainers", "memberships", "payments", "plans")) {
+                press("#nav-" + page);
+                await(() -> root("#page-" + page, Pane.class) != null
+                        && root("#records-table", TableView.class).getHeight() > 0);
+                fx(() -> {
+                    PageHero hero = root(".page-hero", PageHero.class);
+                    var actual = bounds(hero);
+                    assertEquals(expected.getMinX(), actual.getMinX(), 1, page);
+                    assertEquals(expected.getMinY(), actual.getMinY(), 1, page);
+                    assertEquals(expected.getWidth(), actual.getWidth(), 1, page);
+                    assertEquals(expected.getHeight(), actual.getHeight(), 1, page);
+                    assertEquals(background, hero.getBackground(), page);
+                    assertEquals(titleFont, root(".page-title", Label.class).getFont(), page);
+                    assertEquals(subtitleFont, root(".page-subtitle", Label.class).getFont(), page);
+                    Pane content = root("#page-" + page, Pane.class);
+                    assertEquals(11, bounds(content.getChildren().get(1)).getMinY() - actual.getMaxY(), 1, page);
+                    var table = bounds(root("#records-table", TableView.class));
+                    assertTrue(table.getHeight() >= 149 && table.getMaxY() < stage.getScene().getHeight(), page);
+                    return null;
+                });
+            }
+        }
+        resize(1366, 768);
     }
 
     private void verifyDashboardAlignment() throws Exception {

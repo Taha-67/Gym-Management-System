@@ -12,7 +12,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Rectangle;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.*;
 
@@ -34,7 +33,6 @@ final class Dashboard {
     static Node build(Shell shell, GymOverview view) {
         ScrollPane scroll = new ScrollPane();
         VBox revenue = Revenue.panel(shell, view, scroll);
-        StackPane hero = hero(shell, scroll);
         long withTrainer = shell.data().members().stream().filter(member -> view.trainer(member.trainerId()) != null).count();
         Node members = summary("Members", shell.data().members().size(), withTrainer + " with a trainer", Glyph.MEMBERS,
                 () -> shell.showMembers("All statuses"));
@@ -67,13 +65,15 @@ final class Dashboard {
         middle.getChildren().add(renewal);
         arrangeOverview(middle, renewal, mainColumn, queueColumn, false);
         scroll.widthProperty().addListener((observable, before, width) -> {
-            boolean sideBySide = width.doubleValue() >= 1010;
-            if (sideBySide != (before.doubleValue() >= 1010)) {
+            boolean sideBySide = width.doubleValue() >= PageHero.COMPACT_WIDTH;
+            if (sideBySide != (before.doubleValue() >= PageHero.COMPACT_WIDTH)) {
                 arrangeOverview(middle, renewal, mainColumn, queueColumn, sideBySide);
             }
         });
 
-        VBox content = new VBox(11, hero, middle, activity(shell, scroll));
+        VBox content = new VBox(11);
+        content.getStyleClass().add("primary-page");
+        content.getChildren().addAll(hero(shell, scroll, content), middle, activity(shell, scroll));
         content.getStyleClass().add("dashboard-page");
         scroll.setContent(content);
         scroll.setId("page-overview");
@@ -91,7 +91,7 @@ final class Dashboard {
         GridPane.setConstraints(renewal, sideBySide ? 1 : 0, sideBySide ? 0 : 1);
     }
 
-    private static StackPane hero(Shell shell, ScrollPane scroll) {
+    private static PageHero hero(Shell shell, ScrollPane scroll, VBox page) {
         String date = shell.today().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Formats.INDIA));
         javafx.scene.control.MenuButton actions = new javafx.scene.control.MenuButton("Quick actions");
         actions.setId("dashboard-actions");
@@ -107,21 +107,8 @@ final class Dashboard {
         schedule.setGraphic(dateLine);
         VBox headerActions = new VBox(5, schedule, actions);
         headerActions.setAlignment(Pos.CENTER_RIGHT);
-        HBox header = RecordPages.header("Gym overview", "Your gym at a glance.", headerActions);
-        header.setFillHeight(false);
-        header.setAlignment(Pos.CENTER_LEFT);
-        header.setId("dashboard-heading");
-        StackPane hero = new StackPane(header);
+        PageHero hero = new PageHero("Gym overview", "Your gym at a glance.", headerActions, scroll, page);
         hero.setId("dashboard-hero");
-        hero.getStyleClass().add("dashboard-hero");
-        Rectangle rounded = new Rectangle();
-        rounded.widthProperty().bind(hero.widthProperty());
-        rounded.heightProperty().bind(hero.heightProperty());
-        rounded.setArcWidth(26);
-        rounded.setArcHeight(26);
-        hero.setClip(rounded);
-        hero.prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> Math.clamp(102 + (scroll.getHeight() - 650) * .43, 96, 175), scroll.heightProperty()));
         return hero;
     }
 

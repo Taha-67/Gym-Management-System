@@ -320,8 +320,6 @@
     -fx-padding: 0;
 }
 .dashboard-scroll:focused { -fx-background-insets: 0; }
-.dashboard-page { -fx-padding: 14 24 8 24; }
-.record-page { -fx-padding: 18 24 16 24; }
 .page-title {
     -fx-font-family: "Inter";
     -fx-font-weight: bold;
@@ -820,17 +818,6 @@
     -accent-bright: #caddae;
     -fx-background-color: #090b0b;
 }
-.app-shell:directory {
-    -fx-background-color: #070a0a;
-    -fx-background-image: url("dashboard-gym.png");
-    -fx-background-repeat: no-repeat;
-    -fx-background-position: 100% 42px;
-    -fx-background-size: 83% auto;
-}
-.app-shell:directory .shell-frame {
-    -fx-background-color: linear-gradient(to right,#0b1011 16%,rgba(10,15,17,.82) 32%,rgba(10,15,17,.51) 66%,#0b1011),
-                          linear-gradient(to bottom,rgba(8,12,13,.26),rgba(8,12,13,.62) 17%,#0b1011 43%);
-}
 .app-shell .top-bar { -fx-padding: 9 18; -fx-background-color: rgba(9,12,13,.96); -fx-border-color: transparent transparent -edge transparent; }
 .app-shell .sidebar { -fx-padding: 18 12; -fx-background-color: rgba(13,18,19,.97); -fx-border-color: transparent -edge transparent transparent; }
 .app-shell .nav-button { -fx-font-size: 14; -fx-min-height: 39; -fx-border-radius: 8; -fx-background-radius: 8; -fx-border-width: 1; }
@@ -839,10 +826,6 @@
 .app-shell .nav-button:focused { -fx-border-color: #dbeabf; }
 .history-button { -fx-font-size: 18; -fx-background-radius: 20; -fx-border-radius: 20; -fx-min-width: 34; -fx-pref-width: 34; -fx-min-height: 34; -fx-padding: 0; }
 .app-shell .top-bar .text-field, .app-shell .workspace-menu, .app-shell .top-bar .secondary { -fx-background-radius: 9; -fx-border-radius: 9; }
-.dashboard-page { -fx-padding: 8 18 5 18; }
-.dashboard-page .page-title, .app-shell:directory .page-title { -fx-font-size: 32; }
-.dashboard-page .page-header, .app-shell:directory .page-header { -fx-padding: 3 8; -fx-background-color: linear-gradient(to right,rgba(5,8,9,.82), transparent 56%); }
-.dashboard-page .page-subtitle, .app-shell:directory .page-subtitle { -fx-text-fill: #d9dcd7; }
 .dashboard-page .panel, .dashboard-page .summary-button {
     -fx-background-color: linear-gradient(to bottom right,rgba(38,43,39,.94),rgba(19,24,24,.95) 66%,rgba(18,23,23,.96));
     -fx-border-color: -edge-light -edge -edge -edge; -fx-border-width: 1;
@@ -866,7 +849,6 @@
 .app-shell .status-bar { -fx-background-color: #0d1111; }
 
 .overview-date { -fx-font-family: "Inter Medium"; -fx-font-size: 13; }
-.dashboard-page .page-title, .app-shell:directory .page-title { -fx-font-size: 35; }
 .dashboard-page .chart-axis-label, .dashboard-page .chart-amount { -fx-font-size: 12; -fx-text-fill: #cbd1ca; }
 .dashboard-page .section-title { -fx-font-size: 17; }
 .dashboard-page .item-title { -fx-font-size: 14; }
@@ -912,18 +894,19 @@
 .app-shell .sidebar-tools .rail-shortcut { -fx-alignment: center-left; -fx-border-color: transparent; }
 .app-shell .sidebar-tools .rail-shortcut:focused { -fx-border-color: -accent; }
 
-.app-shell:overview .status-bar { -fx-min-height: 21; -fx-background-color: transparent; }
-.dashboard-page { -fx-padding: 9 18 9 18; }
-.dashboard-hero {
+.app-shell .status-bar { -fx-min-height: 21; }
+.app-shell:overview .status-bar { -fx-background-color: transparent; }
+.primary-page { -fx-padding: 9 18 9 18; }
+.page-hero {
     -fx-background-color: #0b1111;
     -fx-background-image: url("dashboard-gym.png");
     -fx-background-repeat: no-repeat;
     -fx-background-position: center;
     -fx-background-size: cover;
 }
-.dashboard-page .page-header { -fx-padding: 12 24; -fx-background-color: transparent; -fx-alignment: center-left; }
-.dashboard-page .page-title { -fx-font-size: 33; }
-.dashboard-page .page-subtitle { -fx-font-size: 15; }
+.page-hero .page-header { -fx-padding: 12 24; -fx-background-color: transparent; -fx-alignment: center-left; }
+.page-hero .page-title { -fx-font-size: 33; }
+.page-hero .page-subtitle { -fx-font-size: 15; -fx-text-fill: #d9dcd7; }
 .dashboard-page .workspace-menu { -fx-min-height: 29; -fx-padding: 2 9; -fx-font-size: 12; -fx-background-color: rgba(17,25,24,.9); }
 .dashboard-page .overview-date { -fx-font-size: 13; }
 .dashboard-page .overview-calendar {
@@ -1005,9 +988,6 @@
 .dashboard-page .chart-period, .dashboard-page .activity-panel .time-label { -fx-text-fill: #ccd8d0; }
 
 /* Record pages share one table, toolbar, and keyboard focus treatment. */
-.app-shell:directory .record-page { -fx-padding: 21 22 17 21; }
-.app-shell:directory .page-header { -fx-padding: 2 3 5; -fx-background-color: transparent; }
-.app-shell:directory .page-subtitle { -fx-font-size: 14; }
 .record-page .table-panel {
     -fx-background-color: -glass-face, -glass-reflection;
     -fx-background-insets: 0, 1;

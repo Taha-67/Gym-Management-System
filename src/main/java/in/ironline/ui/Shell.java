@@ -463,7 +463,6 @@ final class Shell {
     private void render(boolean focusPlanTab) {
         boolean dashboard = section == Section.DASHBOARD;
         shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("overview"), dashboard);
-        shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("directory"), !dashboard);
         (section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section)).setSelected(true);
         previous.setDisable(back.isEmpty());
         nextPage.setDisable(forward.isEmpty());
