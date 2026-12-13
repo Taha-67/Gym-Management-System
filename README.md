@@ -151,7 +151,7 @@ A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the 
 
 [![Native GymStack Dashboard with revenue, membership status and five renewal rows](site/assets/dashboard.webp)](site/assets/dashboard.webp)
 
-<sub>Native JavaFX application · Fictional Demo workspace</sub>
+<sub>Native JavaFX application · Shared page banner · Fictional Demo workspace</sub>
 
 | People and plans | Subscriptions and collections |
 | --- | --- |

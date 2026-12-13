@@ -11,9 +11,9 @@ The maximized captures and recording use the laptop’s 1920 × 1080 physical di
 - [Empty dashboard](details/dashboard-empty.png), [compact memberships with expanded sidebar](details/subscriptions-compact-expanded.png)
 - [Native Maximize button](window/maximized.png), [restored](window/restored.png), [edge resize](window/resized.png), [title-bar double-click](window/title-bar-maximized.png), [reopened maximized](window/reopened.png), [restored after reopening](window/restored-after-resize.png), [reopened restored](window/reopened-restored.png)
 
-The v1.1.0 recording uses an isolated Demo profile. It visits all six pages, changes the revenue period, opens a month, continues to the filtered ledger and toggles the sidebar. [Interaction recording](interaction.mp4)
+The shared-header candidate recording uses an isolated Demo profile. It visits all six pages, changes the revenue period, opens a month, continues to the filtered ledger and toggles the sidebar. [Interaction recording](interaction.mp4)
 
-The stills above document earlier native verification. The v1.1.0 showcase shows the approved ChatGPT-generated gym scene across all management pages. [Current native gallery](../../README.md#native-gallery) · [Visual provenance](../../licenses/README.md)
+The stills above document earlier native verification. In the shared-header candidate, the approved ChatGPT-generated scene sits inside the same JavaFX banner on all six pages. [Current native gallery](../../README.md#native-gallery) · [Visual provenance](../../licenses/README.md)
 
 ## Data and window behavior
 
