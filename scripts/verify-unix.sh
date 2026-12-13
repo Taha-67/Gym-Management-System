@@ -89,7 +89,8 @@ smoke_launch() {
         env -u JAVA_HOME DISPLAY="$DISPLAY" XDG_DATA_HOME="$profile_dir" PATH="/usr/bin:/bin" "$cmd_path" >/tmp/gymstack-smoke.log 2>&1 &
         pid=$!
     else
-        env -u JAVA_HOME HOME="$profile_dir" "$cmd_path" >/tmp/gymstack-smoke.log 2>&1 &
+        # OpenJDK on macOS resolves user.home from getpwuid rather than $HOME; pass --data-dir to isolate the CI profile.
+        env -u JAVA_HOME "$cmd_path" "--data-dir=$profile_dir/$data_subpath" >/tmp/gymstack-smoke.log 2>&1 &
         pid=$!
     fi
 

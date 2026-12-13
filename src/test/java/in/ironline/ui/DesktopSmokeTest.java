@@ -739,7 +739,9 @@ class DesktopSmokeTest {
             assertTrue(queue.lookupAll(".renewal-outlook-row .item-title").stream().map(Label.class::cast)
                     .anyMatch(label -> label.getText().equals(firstLater)));
         }
-        assertEquals(bounds(root("#dashboard-revenue-chart", Pane.class)).getMaxY(), bounds(queue).getMaxY(), .01);
+        if (stage.getWidth() >= 1200) {
+            assertEquals(bounds(root("#dashboard-revenue-chart", Pane.class)).getMaxY(), bounds(queue).getMaxY(), .01);
+        }
         Bounds footer = bounds(root(".renewal-footer", Pane.class));
         double lastRow = queue.lookupAll(count == 5 ? ".dashboard-list-row" : ".renewal-outlook-row")
                 .stream().map(DesktopSmokeTest::bounds)

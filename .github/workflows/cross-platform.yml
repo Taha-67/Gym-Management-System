@@ -59,7 +59,8 @@ jobs:
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev libgtk-3-0t64 libgl1 libxtst6 libxrender1 libxi6
+          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev xdg-utils desktop-file-utils libgtk-3-0t64 libgl1 libxtst6 libxrender1 libxi6
+          sudo mkdir -p /usr/share/desktop-directories
 
       - name: Run unit tests and native desktop smoke suite (Windows)
         if: matrix.os == 'windows'
