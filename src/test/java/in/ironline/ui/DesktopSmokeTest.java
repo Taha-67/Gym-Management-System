@@ -143,8 +143,11 @@ class DesktopSmokeTest {
         capture(stage, evidence.resolve("dashboard-wide.png"));
 
         resize(1366, 768);
-        press("#rail-toggle");
-        Thread.sleep(280);
+        boolean wasExpanded = fx(() -> root(".sidebar", Pane.class).getWidth() >= 100);
+        if (wasExpanded) {
+            press("#rail-toggle");
+            Thread.sleep(280);
+        }
         fx(() -> {
             for (Node nav : stage.getScene().getRoot().lookupAll(".nav-button")) {
                 assertEquals(bounds(nav).getCenterX(), bounds(nav.lookup(".glyph")).getCenterX(), 1);
@@ -154,8 +157,10 @@ class DesktopSmokeTest {
             return null;
         });
         capture(stage, evidence.resolve("dashboard-rail-collapsed.png"));
-        press("#rail-toggle");
-        Thread.sleep(280);
+        if (wasExpanded) {
+            press("#rail-toggle");
+            Thread.sleep(280);
+        }
 
         press("#view-expiring");
         Thread.sleep(240);
@@ -468,9 +473,12 @@ class DesktopSmokeTest {
         await(() -> dialog().isVisible());
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
         press("#membership-summary");
+        await(() -> root("#record-filter", ComboBox.class) != null);
         assertEquals("All statuses", fx(() -> root("#record-filter", ComboBox.class).getValue()));
         press("#history-back");
+        await(() -> root("#membership-status-none", Button.class) != null);
         press("#membership-status-none");
+        await(() -> root("#record-filter", ComboBox.class) != null);
         assertEquals("No membership", fx(() -> root("#record-filter", ComboBox.class).getValue()));
         press("#history-back");
         press("#nav-members");
