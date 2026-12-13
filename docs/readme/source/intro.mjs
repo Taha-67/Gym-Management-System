@@ -11,7 +11,7 @@ const heroDefs = '<linearGradient id="shade"><stop stop-color="#0b0f0f"/><stop o
 const activity = (x, y, size = 1) => group(x, y,
   rect(0, 0, 468, 216, '#111917', '#66786b', 16, 'fill-opacity=".96"') +
   label(22, 34, 'FRONT DESK WORKFLOW', 15) + line('M22 50H446') +
-  flow('M42 82V174', .38) + pathSignal('M42 82V174', 2.35, .24) +
+  flow('M42 82V174', .38, sage, 9) + pathSignal('M42 82V174', 2.35, .24) +
   [['Member record','Open membership'],['Renewal queue','Review the due term'],['Payments ledger','Record fee · Open receipt']].map(([title, subtitle], i) => {
     const y = 86 + i * 47;
     return dot(42, y - 5, 6, i === 2 ? sage : '#52685a') +
@@ -66,7 +66,7 @@ for (const [index, title, subtitle] of chapters) {
     const body = label(x, 30, index, mobile ? 17 : 16) +
       heavy(x + (mobile ? 43 : 55), 63, title, mobile ? 32 : 42) +
       (mobile ? '' : text(1167, 60, subtitle, 19, muted, 'text-anchor="end"')) +
-      flow(trace, .08, '#819b79');
+      flow(trace, .08 + Number(index) * .21, '#819b79', 8 + Number(index));
     asset(name, width, height, title, subtitle, body, { folder: 'chapters', background: '#101615', radius: 12 });
   });
 }

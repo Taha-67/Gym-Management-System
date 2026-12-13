@@ -36,7 +36,7 @@ function revenue() {
 function people() {
   return tray('TRAINER ASSIGNMENT') + box(16, 58, 166, 72, 'Member', 'Select Allocate') +
     box(358, 54, 166, 77, 'Trainer roster', 'Check capacity') +
-    flow('M182 93H276V91H358', .4) + pathSignal('M182 93H276V91H358', 1.8, .24) +
+    flow('M182 93H276V91H358', .4, sage, 11) + pathSignal('M182 93H276V91H358', 1.8, .24) +
     reveal(badge(197, 107, 149, 'Assign trainer'), 1.55) + note('EDIT RECORDS  /  OPEN ROSTER');
 }
 function plans() {
@@ -52,14 +52,14 @@ function renewals() {
     return dot(x, 101, 6, color) + reveal(heavy(left, 74, labelText, 19, color), .37 + i * .2);
   }).join('');
   return tray('MEMBERSHIP LIFECYCLE') +
-    flow('M50 101H490', .17) + points +
+    flow('M50 101H490', .17, sage, 12) + points +
     flow('M338 108V146H374', 1.05, amber) +
     reveal(badge(374, 129, 150, 'Renewal queue', amber), 1.35) + note('VIEW LATER EXPIRATIONS');
 }
 function payments() {
   return tray('FEE RECORDING') + box(14, 58, 138, 71, 'Pay', 'Fee due', amber) +
     flow('M152 94H187', .3) + reveal(box(187, 58, 159, 71, 'Record fee', 'Select method'), .65) +
-    flow('M346 94H382', .96) + reveal(box(382, 58, 143, 71, 'Paid', 'Open receipt'), 1.24) +
+    flow('M346 94H382', .96, sage, 10) + reveal(box(382, 58, 143, 71, 'Paid', 'Open receipt'), 1.24) +
     reveal(note('RECEIPT CAN BE SAVED AS TEXT'), 1.66);
 }
 function calendar() {

@@ -20,11 +20,11 @@ function architecture(mobile) {
   return label(35, 43, 'DESKTOP RUNTIME  /  LOCAL DATA', 17) +
     heavy(35, 101, 'From interaction to disk.', 48) +
     box(35, 145, 335, 68, 'Portable launcher', 'GymStack.exe · Bundled Java 21') +
-    flow('M370 179H457', .22) +
+    flow('M370 179H457', .22, sage, 10) +
     reveal(box(459, 145, 340, 68, 'JavaFX presentation', 'Dashboard, records, forms and dialogs'), .42) +
     flow('M629 213V255', .63) +
     reveal(box(459, 257, 340, 68, 'Domain models & services', 'Rules, capacity and fee validation'), .81) +
-    flow('M799 291H842', .97) +
+    flow('M799 291H842', .97, sage, 12) +
     reveal(box(844, 257, 320, 68, 'Local file store', 'Validated reads · Atomic saves'), 1.18) +
     flow('M1004 325V354H921V382M1004 354H1090V382', 1.38) +
     reveal(box(844, 383, 150, 63, 'Demo', 'Fictional data') + box(1010, 383, 154, 63, 'Live', 'Gym records'), 1.6) +
@@ -97,7 +97,7 @@ function installation(mobile) {
     const ny = mobile ? by + 27 : 168;
     return dot(nx, ny, 7, sage) + reveal(box(bx, by, mobile ? 387 : 245, 67, name, description), .32 + i * .4);
   }).join('');
-  return title + flow(flowPath, .2) + pathSignal(flowPath, 2.25, .24) + blocks +
+  return title + flow(flowPath, .2, sage, 13) + pathSignal(flowPath, 2.25, .24) + blocks +
     text(x, mobile ? 455 : 300, 'Bundled Java and JavaFX · Ordinary operation runs locally.', mobile ? 16 : 22, muted);
 }
 
