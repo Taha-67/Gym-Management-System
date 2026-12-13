@@ -340,6 +340,21 @@ h3 {
   font-weight: 500;
   color: var(--muted);
 }
+.tour-btn {
+  border: 1px solid var(--edge-bright);
+  background: rgba(198, 215, 173, 0.08);
+  color: var(--sage-bright);
+  border-radius: 999px;
+  padding: 0.22rem 0.65rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  min-block-size: 1.85rem;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+.tour-btn:hover { background: rgba(198, 215, 173, 0.18); border-color: var(--sage); }
+@media (prefers-reduced-motion: reduce) {
+  .tour-btn { display: none; }
+}
 .hero-stage img {
   width: 100%;
   aspect-ratio: 1280 / 701;
