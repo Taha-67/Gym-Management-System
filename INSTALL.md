@@ -4,9 +4,10 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 
 ---
 
-## Windows 10 & Windows 11 (x64)
+## Windows 11 (x64 verified) / Windows 10 (untested)
 
-*Verification: physically tested on Windows 11 x64 and verified in GitHub Actions (`windows-latest`).*
+- **Physical verification:** Tested directly on a physical Windows 11 x64 workstation and verified in GitHub Actions (`windows-latest`).
+- **Untested minimum OS:** Windows 10 x64 meets upstream OpenJFX 21 / Eclipse Temurin 21 requirements, though Windows 10 itself has not been physically tested.
 
 1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest).
 2. Verify the download in PowerShell before extracting:
@@ -24,15 +25,20 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 
 ## macOS (Apple Silicon arm64 & Intel x64)
 
-*Verification: built and smoke-tested on GitHub Actions (`macos-latest` and `macos-15-intel`); not yet verified on physical Mac hardware.*
+- **CI verification:** Built, ad-hoc signed, packaged as `.dmg`, and smoke-tested on GitHub Actions (`macos-latest` for `arm64` and `macos-15-intel` for `x64`).
+- **Physical & minimum OS status:** **No physical Mac hardware has been tested yet.** `macOS 11 Big Sur` or later is the upstream OpenJFX 21 minimum requirement; earlier macOS versions outside the CI VM images are untested.
 
 1. Download the matching `.dmg` (`macos-arm64` for Apple Silicon or `macos-x64` for Intel) and its `.sha256` file.
-2. Verify in Terminal (`macOS 11 Big Sur` or later required):
+2. Verify in Terminal:
    ```sh
    shasum -a 256 -c GymStack-1.2.0-macos-arm64.dmg.sha256
    ```
+   *(Replace `macos-arm64` with `macos-x64` for Intel Macs.)*
 3. Open the `.dmg` and drag **`GymStack.app`** into **Applications**.
-4. **Gatekeeper disclosure:** `GymStack.app` uses an ad-hoc signature and is **not Apple-notarized**. Double-clicking the first time may be blocked by Gatekeeper. To open it after verifying the SHA-256 hash, **Control-click (Right-click) `GymStack.app` in Applications → Open → Open**.
+4. **Opening an unnotarized app (current Apple Gatekeeper guidance):** `GymStack.app` uses an ad-hoc signature and is **not Apple-notarized**. Following current Apple guidance for macOS Sequoia 15+ (where *Control-click → Open* no longer bypasses Gatekeeper):
+   1. Try opening **`GymStack.app`** once from **Applications** (Finder), then click **OK** (or **Done**) on the warning dialog.
+   2. Choose **Apple menu () → System Settings → Privacy & Security**, then scroll to **Security**.
+   3. Next to the blocked `GymStack.app` notice (shown for roughly an hour after the attempt), click **Open Anyway**, enter your Mac login password when prompted, and confirm to allow future launches.
 
 - **Local data folder:** `~/Library/Application Support/GymStack/data`
 
@@ -40,7 +46,8 @@ GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **W
 
 ## Linux (x64 & ARM64)
 
-*Verification: x64 built and smoke-tested on Ubuntu 22.04 LTS (`ubuntu-22.04` Xvfb); ARM64 built and smoke-tested on Ubuntu 24.04 LTS ARM64 (`ubuntu-24.04-arm` Xvfb). Neither has been physically tested on a Linux desktop yet.*
+- **CI verification:** Built and smoke-tested headless under Xvfb in GitHub Actions (`ubuntu-22.04` for x64 and `ubuntu-24.04-arm` for ARM64).
+- **Physical & minimum OS status:** **No physical Linux desktop has been tested yet.** Non-CI distributions (Ubuntu 24.04 x64, Debian 12+, Fedora/Arch tarballs, or non-Ubuntu ARM64 distros) follow upstream library bounds below and have not been individually tested.
 
 ### Option A — Debian / Ubuntu `.deb`
 ```sh
