@@ -1,22 +1,69 @@
 # Install GymStack
 
-1. Download `GymStack-Local-Setup.zip` from the [latest published GymStack release](https://github.com/Taha-67/Gym-Management-System/releases/latest) or transfer it by USB. Compare `Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip` with the published `.sha256` file.
-2. Right-click the ZIP in File Explorer and choose **Extract All**. Open the extracted `GymStack` folder.
-3. Double-click **`GymStack.exe`**. Keep it beside the bundled `app` and `runtime` folders.
-4. GymStack starts in **Demo** on first launch with fictional members, trainers, subscriptions and fees. Use **Workspace** to switch between Demo and Live or reset the fictional records.
-5. Use **Export** to save a text report. In **Payments**, select a payment and choose **Save receipt**.
-6. Close the window normally and double-click `GymStack.exe` again to resume your records.
+GymStack 1.2.0 runs offline with a bundled Java 21 and OpenJFX 21 runtime on **Windows x64**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)**. Every package opens in the fictional **Demo** workspace first; open **Workspace** inside the app to switch to operational **Live** records.
 
-## Data and requirements
+---
 
-- The portable image targets Windows 11 x64.
-- Java 21 and JavaFX are included. Launching the extracted app requires no Java, Maven, Git, administrator access or internet connection.
-- Records live in `%LOCALAPPDATA%\GymStack\data`. `demo.ser` contains Demo records, `gym.ser` contains Live records, and `workspace.txt` tracks the active workspace. Back up or transfer that folder with GymStack closed. The ZIP starts with no saved records.
-- `Project Source` contains the complete project. `licenses` and `runtime/legal` contain the notices.
+## Windows 10 & Windows 11 (x64)
+
+*Verification: physically tested on Windows 11 x64 and verified in GitHub Actions (`windows-latest`).*
+
+1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest).
+2. Verify the download in PowerShell before extracting:
+   ```powershell
+   Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip
+   Get-Content GymStack-Local-Setup.zip.sha256
+   ```
+3. Right-click the ZIP in File Explorer and choose **Extract All**, keeping `GymStack.exe` beside its `app` and `runtime` folders.
+4. Double-click **`GymStack.exe`**. Because the portable executable is unsigned, Microsoft Defender SmartScreen may prompt before first launch—verify the SHA-256 checksum first, then choose **More info → Run anyway** if trusted.
+
+- **Local data folder:** `%LOCALAPPDATA%\GymStack\data` (`demo.ser`, `gym.ser`, `workspace.txt`)
+- **Windows ARM64 note:** Native OpenJFX 21 artifacts are not published for `win-aarch64`. Windows 11 on ARM is not natively packaged in 1.2.0 (x64 emulation is untested).
+
+---
+
+## macOS (Apple Silicon arm64 & Intel x64)
+
+*Verification: built and smoke-tested on GitHub Actions (`macos-latest` and `macos-15-intel`); not yet verified on physical Mac hardware.*
+
+1. Download the matching `.dmg` (`macos-arm64` for Apple Silicon or `macos-x64` for Intel) and its `.sha256` file.
+2. Verify in Terminal (`macOS 11 Big Sur` or later required):
+   ```sh
+   shasum -a 256 -c GymStack-1.2.0-macos-arm64.dmg.sha256
+   ```
+3. Open the `.dmg` and drag **`GymStack.app`** into **Applications**.
+4. **Gatekeeper disclosure:** `GymStack.app` uses an ad-hoc signature and is **not Apple-notarized**. Double-clicking the first time may be blocked by Gatekeeper. To open it after verifying the SHA-256 hash, **Control-click (Right-click) `GymStack.app` in Applications → Open → Open**.
+
+- **Local data folder:** `~/Library/Application Support/GymStack/data`
+
+---
+
+## Linux (x64 & ARM64)
+
+*Verification: built on Ubuntu 22.04 LTS (`ubuntu-22.04` / `ubuntu-22.04-arm`) and smoke-tested under Xvfb CI; not yet verified on a physical Linux desktop.*
+
+### Option A — Debian / Ubuntu `.deb`
+```sh
+sha256sum -c GymStack-1.2.0-linux-x64.deb.sha256
+sudo apt install ./GymStack-1.2.0-linux-x64.deb
+```
+*(Replace `x64` with `arm64` on 64-bit ARM Linux systems.)* Launch **GymStack** from your desktop menu or `/opt/gymstack/bin/GymStack`.
+
+### Option B — Portable `.tar.gz`
+```sh
+sha256sum -c GymStack-1.2.0-linux-x64.tar.gz.sha256
+tar -xzf GymStack-1.2.0-linux-x64.tar.gz
+./GymStack/bin/GymStack
+```
+
+- **Requirements:** GTK 3 (`libgtk-3-0` / `libgtk-3-0t64`), X11/OpenGL (`libgl1`, `libxtst6`, `libxrender1`, `libxi6`), and `xdg-utils`. Built on Ubuntu 22.04 LTS for compatibility across Ubuntu 22.04, Ubuntu 24.04, Debian 12, and portable Fedora/Arch installations.
+- **Local data folder:** `$XDG_DATA_HOME/GymStack/data` (defaults to `~/.local/share/GymStack/data`)
+
+---
 
 ## Troubleshooting
 
-- Extract the whole ZIP before launching. Keep the files in the extracted folder together.
-- If GymStack reports that the workspace is already open, close the other GymStack window before retrying.
-- If the app reports an unreadable workspace, preserve the data folder before changing files. Use **Try again** after fixing folder access.
-- If Windows security or an organizational policy blocks the executable, verify your copy against the published SHA-256 file and contact your system administrator about approved execution.
+- **Extract complete folders:** Do not move `GymStack.exe` or `bin/GymStack` away from their sibling `app` / `lib` and `runtime` directories.
+- **Workspace already open:** GymStack locks the active workspace directory with `application.lock`. Close any existing GymStack window before relaunching or backing up files.
+- **Unreadable workspace notice:** Back up the data folder intact before modifying or restoring files, then choose **Try again**.
+- **Developer builds:** Run `launch.cmd` on Windows or `./launch.sh` on macOS/Linux with Java 21 installed. See `licenses/` and `runtime/legal/` for third-party notices.

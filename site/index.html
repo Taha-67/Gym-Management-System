@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="GymStack helps single-branch gyms manage members, trainers, renewals and fee collections on a Windows PC—100% offline with a bundled runtime.">
+  <meta name="description" content="GymStack helps single-branch gyms manage members, trainers, renewals and fee collections on Windows, macOS and Linux—100% offline with a bundled runtime.">
   <meta name="theme-color" content="#070a09">
   <link rel="canonical" href="https://taha-67.github.io/Gym-Management-System/">
   <meta property="og:title" content="GymStack — The gym, in view">
-  <meta property="og:description" content="Offline front-desk gym management software for Windows workstations.">
+  <meta property="og:description" content="Offline front-desk gym management software for Windows, macOS and Linux.">
   <meta property="og:image" content="https://taha-67.github.io/Gym-Management-System/assets/dashboard.webp">
-  <title>GymStack — Offline Gym Management for Windows</title>
+  <title>GymStack — Offline Gym Management for Windows, macOS &amp; Linux</title>
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script defer src="showcase.js"></script>
@@ -22,7 +22,7 @@
       <a class="brand" href="./">
         <img src="assets/mark.svg" alt="" width="26" height="26">
         <span>GymStack</span>
-        <span class="version-pill">Windows x64</span>
+        <span class="version-pill">v1.2.0 · Win / Mac / Linux</span>
       </a>
       <nav aria-label="Primary">
         <a href="#workflow">Workflow</a>
@@ -39,15 +39,15 @@
         <div class="hero-backdrop" aria-hidden="true"></div>
         <div class="hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow">Windows Front-Desk Software · Works 100% Offline</p>
+            <p class="eyebrow">Desktop Front-Desk Software · Windows, macOS &amp; Linux</p>
             <h1 id="hero-heading">The gym, <span>in view.</span></h1>
-            <p class="lead">Track memberships, trainer capacity, renewals and fee collections on a single Windows PC—no subscriptions, cloud accounts or internet connection needed.</p>
+            <p class="lead">Track memberships, trainer capacity, renewals and fee collections on your front-desk computer—100% offline with no subscriptions, cloud accounts or internet connection needed.</p>
             <div class="actions">
-              <a class="button primary" href="#download">Download for Windows <span aria-hidden="true">↓</span></a>
+              <a class="button primary" id="hero-download-cta" href="#download">Download v1.2.0 <span aria-hidden="true">↓</span></a>
               <a class="button" href="demo/">Explore the browser demo <span aria-hidden="true">↗</span></a>
             </div>
             <ul class="hero-facts" aria-label="Product highlights">
-              <li><span>Built for</span><strong>Single-branch gyms</strong></li>
+              <li><span>Platforms</span><strong>Windows · macOS · Linux</strong></li>
               <li><span>Operation</span><strong>Offline · Bundled Java 21</strong></li>
               <li><span>Workspaces</span><strong>Safe Demo &amp; Live data</strong></li>
             </ul>
@@ -57,7 +57,7 @@
             <div class="stage-bar">
               <span class="stage-dot" aria-hidden="true"></span>
               <span>Gym overview</span>
-              <span class="stage-badge">Windows Desktop App · Demo workspace</span>
+              <span class="stage-badge">Desktop App · Demo workspace</span>
             </div>
             <img src="assets/dashboard.webp" alt="GymStack desktop dashboard displaying member counts, trainer load, monthly collections chart, renewal queue and recent front-desk activity" width="1280" height="701" fetchpriority="high" decoding="sync">
             <figcaption>Daily floor metrics, monthly collections, pending renewals and recent activity in one view.</figcaption>
@@ -146,9 +146,9 @@
           <h2 id="demo-title">Try a shift in your browser.</h2>
           <p class="lead">Register a sample member, assign a coach, settle an upcoming renewal and watch dashboard totals update on the spot—right here without installing anything.</p>
           <ul class="check-list">
-            <li>Matches the navigation, filters and renewal workflow of the Windows desktop app.</li>
+            <li>Matches the navigation, filters and renewal workflow of the native desktop app.</li>
             <li>Keeps sample records safely in browser storage with one-click Demo reset.</li>
-            <li>Includes <code>Ctrl+K</code> quick search, branch hours calendar and receipt exports.</li>
+            <li>Includes <code>Ctrl+K</code> / <code>Cmd+K</code> quick search, branch hours calendar and receipt exports.</li>
           </ul>
           <div class="actions">
             <a class="button primary" href="demo/">Open the interactive demo <span aria-hidden="true">↗</span></a>
@@ -172,15 +172,15 @@
       <header class="section-head">
         <div>
           <p class="eyebrow">Offline by design</p>
-          <h2 id="architecture-title">One workstation. Completely offline.</h2>
+          <h2 id="architecture-title">Your workstation. Completely offline.</h2>
         </div>
-        <p class="section-copy">Everything needed to run GymStack comes inside the portable Windows package—with a bundled Java 21 runtime, automatic data checks and separate Demo and Live workspaces.</p>
+        <p class="section-copy">Everything needed to run GymStack ships inside each native Windows, macOS and Linux package—with a bundled Java 21 runtime, automatic data checks and separate Demo and Live workspaces.</p>
       </header>
 
       <div class="arch-panel glass-card">
         <svg class="arch-svg arch-svg-desktop" viewBox="0 0 960 250" role="img" aria-labelledby="arch-svg-title arch-svg-desc">
-          <title id="arch-svg-title">GymStack offline Windows architecture</title>
-          <desc id="arch-svg-desc">Flow from Portable Windows app (GymStack.exe with bundled Java 21) to Desktop screens, built-in gym rules, and isolated local Demo and Live record files.</desc>
+          <title id="arch-svg-title">GymStack offline cross-platform architecture</title>
+          <desc id="arch-svg-desc">Flow from Native bundle (GymStack with bundled Java 21) to Desktop screens, built-in gym rules, and isolated local Demo and Live record files.</desc>
           <defs>
             <pattern id="arch-grid" width="32" height="32" patternUnits="userSpaceOnUse">
               <path d="M32 0H0V32" fill="none" stroke="#62806e" stroke-opacity=".13" stroke-width="1"/>
@@ -194,7 +194,7 @@
           <rect width="960" height="250" rx="14" fill="url(#arch-grid)"/>
           <ellipse cx="490" cy="118" rx="410" ry="120" fill="url(#arch-glow)"/>
 
-          <text x="28" y="34" fill="#c6d7ad" font-size="11" letter-spacing="1.6" font-family="ui-monospace,Consolas,monospace">OFFLINE WINDOWS RUNTIME · BUNDLED JAVA 21 · LOCAL RECORD SAFETY</text>
+          <text x="28" y="34" fill="#c6d7ad" font-size="11" letter-spacing="1.6" font-family="ui-monospace,Consolas,monospace">OFFLINE NATIVE RUNTIME · BUNDLED JAVA 21 · LOCAL RECORD SAFETY</text>
 
           <path class="wire-base" d="M236 112 H276 M496 112 H536 M756 112 H812 M812 112 V82 H838 M812 112 V154 H838" fill="none" stroke="#36463d" stroke-width="2" stroke-linecap="round"/>
           <path class="wire-pulse" d="M236 112 H276 M496 112 H536 M756 112 H812" fill="none" stroke="#dce8cb" stroke-width="2" stroke-linecap="round"/>
@@ -209,9 +209,9 @@
           <g>
             <rect x="28" y="64" width="208" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
             <circle cx="218" cy="82" r="3.5" fill="#c6d7ad"/>
-            <text x="46" y="96" fill="#eff2ea" font-size="16" font-weight="650">Portable launcher</text>
-            <text x="46" y="119" fill="#a6b4a9" font-size="13">GymStack.exe · Java 21</text>
-            <text x="46" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Runs right after extract</text>
+            <text x="46" y="96" fill="#eff2ea" font-size="16" font-weight="650">Native launcher</text>
+            <text x="46" y="119" fill="#a6b4a9" font-size="13">Win · macOS · Linux</text>
+            <text x="46" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Bundled Java 21 runtime</text>
           </g>
 
           <g>
@@ -244,15 +244,15 @@
             <text x="852" y="173" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">gym.ser</text>
           </g>
 
-          <text x="28" y="224" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">Records stay on this workstation (%LOCALAPPDATA%\GymStack\data) · Zero internet connection needed</text>
+          <text x="28" y="224" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">OS-native user data folder (%LOCALAPPDATA% / Application Support / XDG data) · Zero internet needed</text>
         </svg>
 
         <svg class="arch-svg arch-svg-mobile" viewBox="0 0 420 470" role="img" aria-labelledby="arch-mob-title arch-mob-desc">
-          <title id="arch-mob-title">GymStack offline Windows architecture</title>
-          <desc id="arch-mob-desc">Vertical flow from Portable Windows launcher through Desktop workspace and built-in gym rules to isolated Demo and Live local files.</desc>
+          <title id="arch-mob-title">GymStack offline cross-platform architecture</title>
+          <desc id="arch-mob-desc">Vertical flow from Native launcher through Desktop workspace and built-in gym rules to isolated Demo and Live local files.</desc>
           <rect width="420" height="470" rx="14" fill="#090d0c"/>
           <rect width="420" height="470" rx="14" fill="url(#arch-grid)"/>
-          <text x="20" y="28" fill="#c6d7ad" font-size="11" letter-spacing="1.2" font-family="ui-monospace,Consolas,monospace">OFFLINE WINDOWS · BUNDLED JAVA 21</text>
+          <text x="20" y="28" fill="#c6d7ad" font-size="11" letter-spacing="1.2" font-family="ui-monospace,Consolas,monospace">OFFLINE NATIVE · BUNDLED JAVA 21</text>
           <path d="M210 112 V136 M210 202 V226 M210 292 V326 M210 314 H108 V338 M210 314 H312 V338" fill="none" stroke="#36463d" stroke-width="2" stroke-linecap="round"/>
           <circle class="signal-dot" cx="0" cy="0" r="3.4" fill="#eff2ea">
             <animateMotion path="M210 112 V314 H108 V338" dur="4.2s" repeatCount="indefinite"/>
@@ -262,8 +262,8 @@
           </circle>
           <g>
             <rect x="24" y="46" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
-            <text x="40" y="74" fill="#eff2ea" font-size="16" font-weight="650">Portable launcher</text>
-            <text x="40" y="96" fill="#a6b4a9" font-size="13">GymStack.exe · Bundled Java 21</text>
+            <text x="40" y="74" fill="#eff2ea" font-size="16" font-weight="650">Native launcher</text>
+            <text x="40" y="96" fill="#a6b4a9" font-size="13">Windows, macOS &amp; Linux · Java 21</text>
           </g>
           <g>
             <rect x="24" y="136" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
@@ -287,13 +287,13 @@
             <text x="236" y="366" fill="#eff2ea" font-size="15" font-weight="650">Live</text>
             <text x="236" y="388" fill="#a6b4a9" font-size="13" font-family="ui-monospace,Consolas,monospace">gym.ser</text>
           </g>
-          <text x="24" y="438" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">Local folder · Zero internet needed</text>
+          <text x="24" y="438" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">OS-native local folder · Zero internet needed</text>
         </svg>
 
         <dl class="arch-dl">
           <div>
-            <dt>Portable Windows app</dt>
-            <dd>Includes a bundled Java 21 runtime and desktop UI libraries inside one ZIP folder—extract and open with no admin setup.</dd>
+            <dt>Self-contained packages</dt>
+            <dd>Includes a bundled Java 21 runtime and JavaFX libraries inside every native ZIP, DMG, tarball or Debian package.</dd>
           </div>
           <div>
             <dt>Built-in gym checks</dt>
@@ -308,30 +308,104 @@
     </section>
 
     <section id="download" class="wrap section" aria-labelledby="download-title">
-      <div class="download-box trace-card">
+      <div class="download-box trace-card" id="download-hub">
         <div class="download-copy">
-          <p class="eyebrow">Portable Windows release</p>
-          <h2 id="download-title">Extract. Open GymStack.</h2>
-          <p class="lead">Download the portable Windows archive, extract the complete folder and open <code>GymStack.exe</code>. Demo mode opens automatically so you can explore right away.</p>
-          <div class="actions">
-            <a class="button primary" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP <span aria-hidden="true">↓</span></a>
-            <a class="button" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a>
+          <div class="download-topline">
+            <p class="eyebrow">Cross-platform release · v1.2.0</p>
+            <span class="detect-pill" id="detected-badge" aria-live="polite">Recommended: Windows x64</span>
           </div>
+          <h2 id="download-title">Install GymStack on your desk.</h2>
+          <p class="lead" id="dl-lead">Download the self-contained build for your operating system. Every bundle includes Java 21, JavaFX 21 and isolated Demo and Live workspaces.</p>
+
+          <div class="platform-tabs" role="group" aria-label="Choose operating system and architecture">
+            <button type="button" class="platform-tab" data-platform="windows-x64" aria-pressed="true">Windows x64</button>
+            <button type="button" class="platform-tab" data-platform="macos-arm64" aria-pressed="false">macOS Silicon</button>
+            <button type="button" class="platform-tab" data-platform="macos-x64" aria-pressed="false">macOS Intel</button>
+            <button type="button" class="platform-tab" data-platform="linux-x64" aria-pressed="false">Linux x64</button>
+            <button type="button" class="platform-tab" data-platform="linux-arm64" aria-pressed="false">Linux ARM64</button>
+          </div>
+
+          <div class="actions" id="dl-actions">
+            <a class="button primary" id="dl-primary" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP <span aria-hidden="true">↓</span></a>
+            <a class="button" id="dl-secondary" hidden href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.deb">Ubuntu / Debian .deb <span aria-hidden="true">↓</span></a>
+            <a class="button" id="dl-sha" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a>
+          </div>
+
           <p class="note">
-            <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Latest release notes</a> ·
-            <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Installation guide</a>
+            <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Release notes</a> ·
+            <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Cross-platform install guide</a> ·
+            <a href="#all-packages" id="toggle-all-packages">View all 5 platforms &amp; caveats</a>
           </p>
         </div>
 
-        <aside class="spec-panel" aria-label="Package specifications">
-          <h3>Package details</h3>
+        <aside class="spec-panel" aria-label="Selected package specifications">
+          <div class="spec-head">
+            <h3 id="spec-title">Windows x64 specifications</h3>
+            <span class="trust-badge verified" id="spec-verification">Physical PC + CI tested</span>
+          </div>
           <dl class="spec-list">
-            <div><dt>Target platform</dt><dd>Windows 11 x64</dd></div>
-            <div><dt>Included runtime</dt><dd>Bundled Java 21 (offline)</dd></div>
-            <div><dt>Archive file</dt><dd><code>GymStack-Local-Setup.zip</code></dd></div>
-            <div><dt>Verify checksum</dt><dd><code>Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip</code></dd></div>
+            <div><dt>Supported OS</dt><dd id="spec-os">Windows 10 &amp; 11 (x64)</dd></div>
+            <div><dt>Package file</dt><dd><code id="spec-file">GymStack-Local-Setup.zip</code></dd></div>
+            <div><dt>Local data</dt><dd><code id="spec-data">%LOCALAPPDATA%\GymStack\data</code></dd></div>
+            <div>
+              <dt>Verify SHA-256</dt>
+              <dd class="copy-row">
+                <code id="spec-cmd">Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip</code>
+                <button type="button" class="copy-btn" id="copy-cmd-btn" aria-label="Copy checksum command">Copy</button>
+              </dd>
+            </div>
+            <div><dt>Signing &amp; security</dt><dd id="spec-note">Unsigned EXE; Windows SmartScreen may ask for confirmation before first run.</dd></div>
           </dl>
         </aside>
+      </div>
+
+      <div class="all-packages glass-card" id="all-packages" aria-label="All desktop packages and support transparency">
+        <div class="all-packages-head">
+          <div>
+            <h3>All v1.2.0 desktop distributions</h3>
+            <p class="all-packages-sub">Verify downloads with the matching <code>.sha256</code> file before launch. Windows 11 on ARM is not natively packaged (x64 emulation only, untested).</p>
+          </div>
+          <span class="all-packages-legend">CI-verified builds are automated headless/VM checks without physical Apple/Linux hardware QA yet.</span>
+        </div>
+        <div class="pkg-grid">
+          <article class="pkg-item">
+            <div class="pkg-top"><strong>Windows x64</strong><span class="trust-badge verified">Physical + CI</span></div>
+            <p class="pkg-links">
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Portable ZIP</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a>
+            </p>
+          </article>
+          <article class="pkg-item">
+            <div class="pkg-top"><strong>macOS Silicon</strong><span class="trust-badge ci-only">CI VM only</span></div>
+            <p class="pkg-links">
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-arm64.dmg">arm64 .dmg</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-arm64.dmg.sha256">SHA-256</a>
+            </p>
+          </article>
+          <article class="pkg-item">
+            <div class="pkg-top"><strong>macOS Intel</strong><span class="trust-badge ci-only">CI VM only</span></div>
+            <p class="pkg-links">
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-x64.dmg">x64 .dmg</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-macos-x64.dmg.sha256">SHA-256</a>
+            </p>
+          </article>
+          <article class="pkg-item">
+            <div class="pkg-top"><strong>Linux x64</strong><span class="trust-badge ci-only">Xvfb CI only</span></div>
+            <p class="pkg-links">
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.tar.gz">.tar.gz</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.deb">.deb</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-x64.tar.gz.sha256">SHA-256</a>
+            </p>
+          </article>
+          <article class="pkg-item">
+            <div class="pkg-top"><strong>Linux ARM64</strong><span class="trust-badge ci-only">Xvfb CI only</span></div>
+            <p class="pkg-links">
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.tar.gz">.tar.gz</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.deb">.deb</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.2.0-linux-arm64.tar.gz.sha256">SHA-256</a>
+            </p>
+          </article>
+        </div>
       </div>
     </section>
   </main>
@@ -343,7 +417,7 @@
           <img src="assets/mark.svg" alt="" width="24" height="24">
           <span>GymStack</span>
         </a>
-        <p>Offline gym management for single-branch Windows front desks. Your records remain on your PC.</p>
+        <p>Offline gym management for single-branch Windows, macOS and Linux front desks. Your records remain on your device.</p>
       </div>
       <nav class="foot-nav" aria-label="Product links">
         <div class="foot-col">
@@ -353,8 +427,8 @@
           <a href="demo/">Interactive demo ↗</a>
         </div>
         <div class="foot-col">
-          <p class="foot-heading">Download</p>
-          <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP</a>
+          <p class="foot-heading">Download v1.2.0</p>
+          <a href="#download">Platform selector</a>
           <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Latest release</a>
           <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Install guide</a>
         </div>
@@ -366,7 +440,7 @@
       </nav>
     </div>
     <div class="wrap foot-bottom">
-      <p>GymStack · Offline Windows front-desk software and browser demo.</p>
+      <p>GymStack v1.2.0 · Offline desktop software and browser demo.</p>
       <button type="button" id="motion-toggle" class="motion-toggle">Pause motion</button>
     </div>
   </footer>

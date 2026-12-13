@@ -4,7 +4,7 @@ import {
 } from './shared.mjs';
 
 prepareHeadings(['GymStack', 'The gym,', 'in view.', 'The gym, in view.', 'Gym operations',
-  'Native gallery', 'System design', 'Install on Windows', 'Project documentation']);
+  'Native gallery', 'System design', 'Install & setup', 'Project documentation']);
 const photo = readProject('site/assets/gym.webp').toString('base64');
 const heroDefs = '<linearGradient id="shade"><stop stop-color="#080c0b"/><stop offset=".55" stop-color="#080c0b" stop-opacity=".28"/><stop offset="1" stop-color="#080c0b" stop-opacity=".06"/></linearGradient>' +
   '<linearGradient id="fade" x2="0" y2="1"><stop offset=".12" stop-color="#080c0b" stop-opacity="0"/><stop offset="1" stop-color="#080c0b"/></linearGradient>' +
@@ -61,23 +61,23 @@ pairs('hero', (mobile, name) => {
   const artwork = mobile
     ? scanAndMotes + picture + rect(0, 204, 480, 166, 'url(#fade)', 'none', 0) + activity(24, 312, .92)
     : scanAndMotes + picture + rect(347, 0, 853, 238, 'url(#shade)', 'none', 0) + rect(347, 148, 853, 160, 'url(#fade)', 'none', 0) +
-      activity(666, 218, .99) + desktopRule + label(48, 452, 'WINDOWS x64   ·   JAVA 21 & JAVAFX   ·   LOCAL WORKSPACES', 13.5, muted);
+      activity(666, 218, .99) + desktopRule + label(48, 452, 'WINDOWS · MACOS · LINUX   ·   JAVA 21 & JAVAFX   ·   LOCAL WORKSPACES', 13.5, muted);
 
   const badge = mobile ? '' :
     rect(48, 30, 358, 28, '#111a17', '#40514a', 14) +
     '<circle cx="64" cy="44" r="4" fill="' + sageBright + '"><!-- motion-only --><animate attributeName="opacity" values=".4;1;.4" dur="2.4s" repeatCount="indefinite"/><!-- end motion-only --></circle>' +
-    label(78, 48.5, 'OBSIDIAN SAGE  ·  WINDOWS 11 x64', 11.5, ink);
+    label(78, 48.5, 'OBSIDIAN SAGE  ·  CROSS-PLATFORM v1.2.0', 11.5, ink);
 
   const title = mobile
     ? mark(24, 24, 33) + heavy(69, 52, 'GymStack', 29) +
       heavy(24, 112, 'The gym, in view.', 46) + text(25, 149, 'Members, renewals and collections', 21, muted) +
-      text(25, 177, 'on one Windows workstation.', 21, muted)
+      text(25, 177, 'on your front-desk computer.', 21, muted)
     : badge +
       mark(48, 76, 40) + heavy(100, 109, 'GymStack', 35) +
       heavy(44, 198, 'The gym,', 92) +
       text(44, 286, 'in view.', 92, 'url(#text-sheen)', 'class="heavy" letter-spacing="-2.4"') +
       text(50, 338, 'Members, renewals and collections', 25, muted) +
-      text(50, 372, 'on one Windows workstation.', 25, muted);
+      text(50, 372, 'on your front-desk computer.', 25, muted);
 
   asset(name, width, height, 'GymStack — The gym, in view.',
     'The approved gym scene frames a member record, its renewal term, and a recorded fee linked to a receipt.',
@@ -85,7 +85,7 @@ pairs('hero', (mobile, name) => {
 });
 
 const actions = [
-  ['download', 'Windows x64 ZIP', 'M212 11V24M207 19l5 5 5-5M204 29h16', true],
+  ['download', 'Download v1.2.0', 'M212 11V24M207 19l5 5 5-5M204 29h16', true],
   ['website', 'Product website', 'M207 25l11-11m-8 0h8v8'],
   ['demo', 'Browser demo', 'M208 13l10 7-10 7Z'],
   ['release', 'Latest release', 'M206 14h12v13h-12zM208 18h8m-8 4h8'],
@@ -99,9 +99,9 @@ for (const [name, title, icon, primary] of actions) {
 
 const chapters = [
   ['01', 'Gym operations', 'From member records to the ledger.', 'MEMBERS · RENEWALS · RECEIPTS'],
-  ['02', 'Native gallery', 'The Windows app in Demo mode.', 'JAVAFX · DESKTOP · WINDOWS 11'],
+  ['02', 'Native gallery', 'The desktop app in Demo mode.', 'JAVAFX · DESKTOP · WIN · MAC · LINUX'],
   ['03', 'System design', 'Launcher to atomic local saves.', 'JAVA 21 · SERVICES · FILE STORE'],
-  ['04', 'Install on Windows', 'Download, verify, extract and open.', 'PORTABLE ZIP · SHA-256 · LOCAL'],
+  ['04', 'Install & setup', 'Download, verify and launch locally.', 'WIN · MACOS · LINUX · SHA-256'],
   ['05', 'Project documentation', 'Source, verification and notices.', 'GUIDES · TESTS · PROVENANCE']
 ];
 for (const [index, title, subtitle, tags] of chapters) {
@@ -144,8 +144,8 @@ pairs('footer', (mobile, name) => {
     line('M' + (mobile ? 36 : 120) + ' ' + (mobile ? 98 : 112) + 'H' + (width - (mobile ? 36 : 120)), 'url(#ft-line)', 1.3, 'class="line-draw" pathLength="100"') +
     '<circle cx="' + cx + '" cy="' + (mobile ? 98 : 112) + '" r="3.2" fill="#ffffff"><!-- motion-only --><animate attributeName="r" values="2.4;4.6;2.4" dur="3.2s" repeatCount="indefinite"/><!-- end motion-only --></circle>' +
     text(cx, mobile ? 136 : 152, 'The gym, in view.', mobile ? 19 : 22, ink, 'text-anchor="middle"') +
-    label(cx, mobile ? 164 : 182, mobile ? 'WINDOWS x64 · LOCAL WORKSPACES' : 'JAVA 21 · JAVAFX · LOCAL WORKSPACES · OBSIDIAN SAGE',
+    label(cx, mobile ? 164 : 182, mobile ? 'WIN · MAC · LINUX · LOCAL WORKSPACES' : 'JAVA 21 · JAVAFX · WIN · MAC · LINUX · LOCAL WORKSPACES',
       mobile ? 11 : 12, muted, 'text-anchor="middle"');
-  asset(name, width, height, 'GymStack', 'The gym, in view. Local operations on Windows.', copy,
+  asset(name, width, height, 'GymStack', 'The gym, in view. Local operations across Windows, macOS and Linux.', copy,
     { folder: 'brand', defs: fDefs });
 });

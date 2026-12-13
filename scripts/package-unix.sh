@@ -209,8 +209,9 @@ if [[ "$OS_SLUG" == "linux" ]]; then
         "$JDK_HOME/bin/jpackage" \
             --type deb \
             --name GymStack \
+            --vendor "Taha-67" \
             --linux-package-name gymstack \
-            --linux-deb-maintainer "Taha-67 <225175886+Taha-67@users.noreply.github.com>" \
+            --linux-deb-maintainer "225175886+Taha-67@users.noreply.github.com" \
             --linux-menu-group Office \
             --linux-shortcut \
             --app-version "$VERSION" \
@@ -249,6 +250,8 @@ else
     "$JDK_HOME/bin/jpackage" \
         --type app-image \
         --name GymStack \
+        --vendor "Taha-67" \
+        --mac-app-category public.app-category.business \
         --app-version "$VERSION" \
         --dest "$PAYLOAD" \
         --input "$APP_INPUT" \

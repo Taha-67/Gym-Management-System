@@ -46,9 +46,26 @@ test('showcase loads at the Pages project path and links to the demo', async ({ 
     const target = await link.getAttribute('href');
     await expect(page.locator(target)).toHaveCount(1);
   }
-  await expect(page.getByRole('link', { name: 'Windows x64 ZIP' })).toHaveAttribute(
-    'href', /\/releases\/latest\/download\/GymStack-Local-Setup\.zip$/,
-  );
+  const downloadTabs = page.getByRole('group', { name: 'Choose operating system and architecture' });
+  for (const [label, expectedHref, expectedBadge] of [
+    ['Windows x64', /\/releases\/latest\/download\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
+    ['macOS Silicon', /\/releases\/latest\/download\/GymStack-1\.2\.0-macos-arm64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['macOS Intel', /\/releases\/latest\/download\/GymStack-1\.2\.0-macos-x64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['Linux x64', /\/releases\/latest\/download\/GymStack-1\.2\.0-linux-x64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+    ['Linux ARM64', /\/releases\/latest\/download\/GymStack-1\.2\.0-linux-arm64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+  ]) {
+    const tab = downloadTabs.getByRole('button', { name: label, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#dl-primary')).toHaveAttribute('href', expectedHref);
+    await expect(page.locator('#spec-verification')).toHaveText(expectedBadge);
+    if (label.startsWith('Linux')) {
+      await expect(page.locator('#dl-secondary')).toBeVisible();
+    } else {
+      await expect(page.locator('#dl-secondary')).toBeHidden();
+    }
+  }
+  await expect(page.locator('#all-packages .pkg-item')).toHaveCount(5);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('link', { name: 'Open the interactive demo' }).click();
   await expect(page).toHaveURL(/\/Gym-Management-System\/demo\/$/);

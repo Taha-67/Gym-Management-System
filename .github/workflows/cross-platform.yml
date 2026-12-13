@@ -6,6 +6,14 @@ on:
   push:
     branches: [main, feature/cross-platform]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish multi-platform v1.2.0+ release assets from verified main tag
+        type: boolean
+        default: false
+      verified_sha:
+        description: Full main commit SHA verified for release publication
+        type: string
 
 permissions:
   contents: read
@@ -26,13 +34,13 @@ jobs:
           - name: Windows x64
             runs-on: windows-latest
             os: windows
-            artifact: GymStack-Windows-x64-Preview
+            artifact: GymStack-Windows-x64
           - name: Linux x64
-            runs-on: ubuntu-24.04
+            runs-on: ubuntu-22.04
             os: linux
             artifact: GymStack-Linux-x64
           - name: Linux ARM64
-            runs-on: ubuntu-24.04-arm
+            runs-on: ubuntu-22.04-arm
             os: linux
             artifact: GymStack-Linux-arm64
           - name: macOS Apple Silicon (arm64)
@@ -59,7 +67,7 @@ jobs:
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev xdg-utils desktop-file-utils libgtk-3-0t64 libgl1 libxtst6 libxrender1 libxi6
+          sudo apt-get install -y xvfb openbox fakeroot dpkg-dev xdg-utils desktop-file-utils libgtk-3-0 libgl1 libxtst6 libxrender1 libxi6
           sudo mkdir -p /usr/share/desktop-directories
 
       - name: Run unit tests and native desktop smoke suite (Windows)
@@ -99,7 +107,7 @@ jobs:
         run: ./scripts/verify-unix.sh
 
       - uses: actions/upload-artifact@v7
-        if: vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true'
+        if: vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true' && github.event_name != 'pull_request'
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -109,3 +117,39 @@ jobs:
             dist/*.dmg
             dist/*.sha256
           if-no-files-found: error
+
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.ref == 'refs/heads/main' && inputs.verified_sha == github.sha &&
+      vars.GYMSTACK_REDISTRIBUTION_APPROVED == 'true'
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: gymstack-release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: GymStack-*
+          path: dist
+          merge-multiple: true
+      - name: Verify checksums and publish multi-platform release
+        run: |
+          version=$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('pom.xml').getroot().findtext('{*}version'))")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}" | tail -1 | cut -f1)" = "$GITHUB_SHA"
+          (cd dist && for sum in *.sha256; do sha256sum -c "$sum"; done)
+          gh release create "v$version" --verify-tag --title "GymStack $version" --notes-file "docs/releases/v$version.md" \
+            dist/GymStack-Local-Setup.zip dist/GymStack-Local-Setup.zip.sha256 \
+            "dist/GymStack-${version}-macos-arm64.dmg" "dist/GymStack-${version}-macos-arm64.dmg.sha256" \
+            "dist/GymStack-${version}-macos-x64.dmg" "dist/GymStack-${version}-macos-x64.dmg.sha256" \
+            "dist/GymStack-${version}-linux-x64.tar.gz" "dist/GymStack-${version}-linux-x64.tar.gz.sha256" \
+            "dist/GymStack-${version}-linux-x64.deb" "dist/GymStack-${version}-linux-x64.deb.sha256" \
+            "dist/GymStack-${version}-linux-arm64.tar.gz" "dist/GymStack-${version}-linux-arm64.tar.gz.sha256" \
+            "dist/GymStack-${version}-linux-arm64.deb" "dist/GymStack-${version}-linux-arm64.deb.sha256"

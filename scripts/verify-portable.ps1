@@ -1,8 +1,11 @@
 [CmdletBinding()]
-param([string]$Archive = (Join-Path $PSScriptRoot '../dist/GymStack-Local-Setup.zip'))
+param([string]$Archive = '')
 
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Run this check on Windows.' }
+if ([string]::IsNullOrWhiteSpace($Archive)) {
+    $Archive = Join-Path $PSScriptRoot '../dist/GymStack-Local-Setup.zip'
+}
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
 $expectedHash = (Get-Content -LiteralPath "$Archive.sha256" -Raw).Trim() -split '\s+', 2
 if ($expectedHash[0] -ne (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash) {

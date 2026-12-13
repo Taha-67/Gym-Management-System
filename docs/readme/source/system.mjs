@@ -5,7 +5,7 @@ import {
 
 function architecture(mobile) {
   if (mobile) {
-    const launch = box(23, 58, 434, 69, 'Portable launcher', 'GymStack.exe · Java 21 runtime', sage, 0);
+    const launch = box(23, 58, 434, 69, 'Native launcher', 'Win, macOS, Linux · Java 21', sage, 0);
     const app = box(23, 158, 434, 68, 'JavaFX presentation', 'Views, inputs and navigation', sage, 1.1);
     const domain = box(23, 257, 434, 68, 'Domain models & services', 'Membership, capacity and fee validation', sage, 2.2);
     const store = box(23, 356, 434, 68, 'File store', 'Validated reads · Atomic save replacement', sageBright, 3.3);
@@ -23,7 +23,7 @@ function architecture(mobile) {
   return label(35, 43, 'DESKTOP RUNTIME · LOCAL DATA', 16) +
     label(1162, 43, 'VALIDATED READS · ATOMIC LOCAL SAVES', 12, muted, 'text-anchor="end"') +
     heavy(35, 101, 'From interaction to disk.', 48) +
-    box(35, 145, 335, 68, 'Portable launcher', 'GymStack.exe · Bundled Java 21', sage, 0) +
+    box(35, 145, 335, 68, 'Native launcher', 'Win · macOS · Linux · Java 21', sage, 0) +
     flow('M370 179H457', .15, sage, 4.4) +
     reveal(box(459, 145, 340, 68, 'JavaFX presentation', 'Dashboard, records, forms and dialogs', sage, 1.1), .18) +
     flow('M629 213V255', .45, sage, 4.4) +
@@ -34,8 +34,8 @@ function architecture(mobile) {
     flow('M1004 325V354H1090V382', 1.3, sageBright, 5.0) +
     reveal(box(844, 383, 150, 63, 'Demo', 'Fictional data', amber, 4.0) +
       box(1010, 383, 154, 63, 'Live', 'Gym records', sageBright, 4.0), .54) +
-    text(35, 273, 'The launcher opens the same JavaFX', 21, muted) +
-    text(35, 305, 'application from the portable ZIP.', 21, muted) +
+    text(35, 273, 'The native launcher starts the same', 21, muted) +
+    text(35, 305, 'JavaFX app completely offline.', 21, muted) +
     text(35, 394, 'Separate records and preferences', 21, muted) +
     text(35, 426, 'for each local workspace.', 21, muted) +
     line('M35 344H370', '#2b3a33', 1.2);
@@ -43,7 +43,7 @@ function architecture(mobile) {
 
 const stack = [
   { title: 'Desktop runtime', tools: ['Java 21', 'JavaFX', 'JNA'] },
-  { title: 'Build and package', tools: ['Maven Wrapper', 'PowerShell', 'GitHub Actions'] },
+  { title: 'Build and package', tools: ['Maven Wrapper', 'jpackage CI', 'GitHub Actions'] },
   { title: 'Showcase and checks', tools: ['JavaScript', 'Playwright', 'GitHub Pages'] }
 ];
 function technology(mobile) {
@@ -93,16 +93,16 @@ function capabilityMatrix(mobile) {
 }
 
 const setup = [
-  ['Download', 'Windows x64 ZIP'],
+  ['Download', 'ZIP, DMG, deb or tar.gz'],
   ['Verify', 'Compare SHA-256'],
-  ['Extract', 'Keep the folder intact'],
-  ['Open', 'Double-click GymStack.exe']
+  ['Install', 'Extract or drag app'],
+  ['Open', 'Launch GymStack']
 ];
 function installation(mobile) {
   const x = mobile ? 23 : 38;
   const flowPath = mobile ? 'M44 105V408' : 'M92 168H1109';
-  const title = heavy(x, mobile ? 56 : 77, 'From ZIP to front desk.', mobile ? 38 : 51) +
-    label(x, mobile ? 83 : 110, 'PORTABLE · WINDOWS 11 x64', mobile ? 16 : 16.5);
+  const title = heavy(x, mobile ? 56 : 77, 'Package to front desk.', mobile ? 38 : 51) +
+    label(x, mobile ? 83 : 110, mobile ? 'WIN · MACOS · LINUX · OFFLINE' : 'WINDOWS x64 · MACOS SILICON/INTEL · LINUX x64/ARM64', mobile ? 16 : 16.5);
   const blocks = setup.map(([name, description], i) => {
     const bx = mobile ? 69 : 68 + 282 * i;
     const by = mobile ? 108 + i * 83 : 194;
@@ -113,11 +113,11 @@ function installation(mobile) {
       reveal(box(bx, by, bw, 67, name, description, sage, i * 1.1), .14 + i * .18);
   }).join('');
   return title + flow(flowPath, .1, sage, 5.4) + blocks +
-    text(x, mobile ? 455 : 300, 'Bundled Java and JavaFX · Ordinary operation runs locally.', mobile ? 16 : 21, muted);
+    text(x, mobile ? 455 : 300, 'Bundled Java 21 and JavaFX · Ordinary operation runs locally.', mobile ? 16 : 21, muted);
 }
 
 const documents = [
-  ['Install guide', 'Windows setup and saved data'],
+  ['Install guide', 'Win, macOS and Linux setup'],
   ['Design notes', 'Desktop structure and behavior'],
   ['Verification', 'Native and browser evidence'],
   ['Asset notices', 'Third-party licenses and provenance']
@@ -138,14 +138,14 @@ function documentation(mobile) {
 }
 
 const systems = [
-  ['architecture', 'System architecture', 'The Windows launcher starts JavaFX. Domain models and services validate operations and persist separate Demo and Live data locally.', [1200, 476], [480, 607], architecture],
-  ['technology', 'Technology showcase', 'Java 21, JavaFX and JNA; Maven Wrapper, PowerShell and GitHub Actions; JavaScript, Playwright and GitHub Pages.', [1200, 385], [480, 479], technology],
+  ['architecture', 'System architecture', 'The native launcher starts JavaFX. Domain models and services validate operations and persist separate Demo and Live data locally.', [1200, 476], [480, 607], architecture],
+  ['technology', 'Technology showcase', 'Java 21, JavaFX and JNA; Maven Wrapper, jpackage CI and GitHub Actions; JavaScript, Playwright and GitHub Pages.', [1200, 385], [480, 479], technology],
   ['capabilities', 'Capabilities', 'Manage members and plans, review operations, record fees and keep local workspace data.', [1200, 255], [480, 332], capabilityMatrix],
-  ['installation', 'Portable installation', 'Download the Windows x64 ZIP, verify SHA-256, extract it and launch GymStack.exe.', [1200, 330], [480, 486], installation],
+  ['installation', 'Cross-platform installation', 'Download the build for Windows, macOS or Linux, verify SHA-256, install or extract it and launch GymStack.', [1200, 330], [480, 486], installation],
   ['documentation', 'Documentation', 'Installation, design, verification and asset attribution guides.', [1200, 277], [480, 408], documentation]
 ];
 prepareHeadings(['From interaction to disk.', 'Three parts, one product.', 'What GymStack covers.',
-  'From ZIP to front desk.', 'Read the project.']);
+  'Package to front desk.', 'Read the project.']);
 for (const [id, title, description, desktop, small, render] of systems) {
   pairs(id, (mobile, name) =>
     asset(name, ...(mobile ? small : desktop), title, description, render(mobile), { folder: 'system' }));

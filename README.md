@@ -3,21 +3,21 @@
   <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="docs/readme/still/brand/hero-mobile.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/still/brand/hero.svg">
   <source media="(max-width: 700px)" srcset="docs/readme/brand/hero-mobile.svg">
-  <img src="docs/readme/brand/hero.svg" width="100%" alt="GymStack. The gym, in view. Members, renewals and collections on one Windows workstation.">
+  <img src="docs/readme/brand/hero.svg" width="100%" alt="GymStack. The gym, in view. Members, renewals and collections on your front-desk computer across Windows, macOS and Linux.">
 </picture>
 </h1>
 
 <p align="center">
-  <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip"><img src="docs/readme/links/download.svg" width="146" alt="Download GymStack for Windows x64"></a>
+  <a href="https://taha-67.github.io/Gym-Management-System/#download"><img src="docs/readme/links/download.svg" width="146" alt="Download GymStack v1.2.0"></a>
   <a href="https://taha-67.github.io/Gym-Management-System/"><img src="docs/readme/links/website.svg" width="146" alt="Product website"></a>
   <a href="https://taha-67.github.io/Gym-Management-System/demo/"><img src="docs/readme/links/demo.svg" width="146" alt="Interactive browser demo"></a>
   <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest"><img src="docs/readme/links/release.svg" width="146" alt="Latest release"></a>
   <a href="INSTALL.md"><img src="docs/readme/links/install.svg" width="146" alt="Installation guide"></a>
 </p>
 
-GymStack is a local Windows desktop application for single-branch gyms. The JavaFX application stores records on the workstation. The interactive browser demo runs representative workflows with fictional, browser-local data.
+GymStack is an offline desktop application for single-branch gyms running natively on **Windows x64, macOS (Apple Silicon &amp; Intel) and Linux (x64 &amp; ARM64)**. The JavaFX application stores records locally on the front-desk computer. The interactive browser demo runs representative workflows with fictional, browser-local data.
 
-[Gym operations](#gym-operations) · [Native gallery](#native-gallery) · [System design](#system-design) · [Install on Windows](#install-on-windows) · [Project documentation](#project-documentation)
+[Gym operations](#gym-operations) · [Native gallery](#native-gallery) · [System design](#system-design) · [Install &amp; setup](#install-and-setup) · [Project documentation](#project-documentation)
 
 <h2 id="gym-operations">
 <picture>
@@ -151,7 +151,7 @@ A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the 
 
 [![Native GymStack Dashboard with revenue, membership status and five renewal rows](site/assets/dashboard.webp)](site/assets/dashboard.webp)
 
-<sub>Native JavaFX application · Shared page banner · Fictional Demo workspace</sub>
+<sub>Native JavaFX application · Shared page banner · Captured on Windows 11 x64 in Demo workspace</sub>
 
 | People and plans | Subscriptions and collections |
 | --- | --- |
@@ -185,27 +185,27 @@ A fee can be recorded as cash, UPI, card or bank transfer. GymStack records the 
   <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="docs/readme/still/system/architecture-mobile.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/still/system/architecture.svg">
   <source media="(max-width: 700px)" srcset="docs/readme/system/architecture-mobile.svg">
-  <img src="docs/readme/system/architecture.svg" width="100%" loading="lazy" alt="System architecture. GymStack.exe starts the bundled Java 21 runtime and JavaFX UI. Domain services validate operations before writing through the local file store to separate Demo and Live saves.">
+  <img src="docs/readme/system/architecture.svg" width="100%" loading="lazy" alt="System architecture. Native launcher starts the bundled Java 21 runtime and JavaFX UI. Domain services validate operations before writing through the local file store to separate Demo and Live saves.">
 </picture>
 </a>
 
-JavaFX views call local domain services for trainer capacity, membership and fee validation. The file store validates data, locks the active directory and stages replacements atomically. Each workspace has independent preferences. The portable launcher uses `%LOCALAPPDATA%\GymStack\data` for local saves, preferences and window state.
+JavaFX views call local domain services for trainer capacity, membership and fee validation. The file store validates data, locks the active directory and stages replacements atomically. Each workspace has independent preferences and stores records in OS-native user directories (`%LOCALAPPDATA%\GymStack\data` on Windows, `~/Library/Application Support/GymStack/data` on macOS, and `$XDG_DATA_HOME/GymStack/data` or `~/.local/share/GymStack/data` on Linux).
 
 <a href="docs/readme/system/technology.svg">
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="docs/readme/still/system/technology-mobile.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/still/system/technology.svg">
   <source media="(max-width: 700px)" srcset="docs/readme/system/technology-mobile.svg">
-  <img src="docs/readme/system/technology.svg" width="100%" loading="lazy" alt="Technology composition. Desktop uses Java 21, JavaFX and JNA; build and delivery use Maven Wrapper, PowerShell and GitHub Actions; the showcase uses JavaScript, GitHub Pages and Playwright.">
+  <img src="docs/readme/system/technology.svg" width="100%" loading="lazy" alt="Technology composition. Desktop uses Java 21, JavaFX and JNA; build and delivery use Maven Wrapper, jpackage CI and GitHub Actions; the showcase uses JavaScript, GitHub Pages and Playwright.">
 </picture>
 </a>
 
-<h2 id="install-on-windows">
+<h2 id="install-and-setup">
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="docs/readme/still/chapters/chapter-04-mobile.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/still/chapters/chapter-04.svg">
   <source media="(max-width: 700px)" srcset="docs/readme/chapters/chapter-04-mobile.svg">
-  <img src="docs/readme/chapters/chapter-04.svg" width="100%" loading="lazy" alt="04 / Install on Windows">
+  <img src="docs/readme/chapters/chapter-04.svg" width="100%" loading="lazy" alt="04 / Install &amp; setup">
 </picture>
 </h2>
 
@@ -223,15 +223,21 @@ JavaFX views call local domain services for trainer capacity, membership and fee
   <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="docs/readme/still/system/installation-mobile.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/still/system/installation.svg">
   <source media="(max-width: 700px)" srcset="docs/readme/system/installation-mobile.svg">
-  <img src="docs/readme/system/installation.svg" width="100%" loading="lazy" alt="Portable Windows installation. Download the ZIP, verify SHA-256, extract the complete folder, then open GymStack.exe.">
+  <img src="docs/readme/system/installation.svg" width="100%" loading="lazy" alt="Cross-platform installation. Download the package for Windows, macOS or Linux, verify SHA-256, install or extract, then open GymStack.">
 </picture>
 </a>
 
-1. Download [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip). Compare its SHA-256 against the [published checksum](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256).
-2. Extract the complete ZIP and open **GymStack.exe** from the extracted **GymStack** folder.
-3. Open **Workspace** to switch between Demo and Live.
+1. Choose your platform package from the [latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest) or the [product download selector](https://taha-67.github.io/Gym-Management-System/#download) and verify its matching `.sha256` file.
 
-The portable package targets Windows 11 x64 and includes Java 21 and JavaFX. Ordinary operation and exports run locally. See the [installation guide](INSTALL.md) for requirements, storage and troubleshooting.
+| Platform &amp; Arch | Distribution | Verification status | Signing / Notes |
+| --- | --- | --- | --- |
+| **Windows 10 / 11 (x64)** | [GymStack-Local-Setup.zip](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip) · [SHA-256](https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256) | **Physical PC + CI** (`windows-latest`) | Unsigned EXE; SmartScreen prompt on first run |
+| **macOS Silicon (arm64)** | `GymStack-1.2.0-macos-arm64.dmg` + `.sha256` | **CI VM only** (`macos-latest`) | macOS 11+; ad-hoc signed, Right-click → Open for Gatekeeper |
+| **macOS Intel (x64)** | `GymStack-1.2.0-macos-x64.dmg` + `.sha256` | **CI VM only** (`macos-15-intel`) | macOS 11+; ad-hoc signed, Right-click → Open for Gatekeeper |
+| **Linux x64** | `GymStack-1.2.0-linux-x64.tar.gz` / `.deb` + `.sha256` | **Xvfb CI only** (`ubuntu-22.04`) | Built on Ubuntu 22.04 LTS for GTK3 / glibc compatibility |
+| **Linux ARM64** | `GymStack-1.2.0-linux-arm64.tar.gz` / `.deb` + `.sha256` | **Xvfb CI only** (`ubuntu-22.04-arm`) | Built on Ubuntu 22.04 LTS ARM64 (`tar.gz` &amp; `.deb`) |
+
+2. Open **Workspace** inside GymStack at any time to switch between fictional **Demo** data and operational **Live** records. Native Windows ARM64 builds are not published because OpenJFX 21 lacks Windows ARM64 upstream artifacts. See the [installation guide](INSTALL.md) for OS-specific steps, data directories and troubleshooting.
 
 <h2 id="project-documentation">
 <picture>
@@ -251,17 +257,25 @@ The portable package targets Windows 11 x64 and includes Java 21 and JavaFX. Ord
 </picture>
 </a>
 
-[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.1.1 release notes](docs/releases/v1.1.1.md) · [v1.1.0 verification](docs/releases/v1.1.0-verification.md) · [Third-party notices and visual provenance](licenses/README.md)
+[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.2.0 release notes](docs/releases/v1.2.0.md) · [Cross-platform readiness](docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md) · [Third-party notices and visual provenance](licenses/README.md)
 
 <details>
 <summary>Build and verify locally</summary>
 
-Use a Java 21 JDK on Windows. Run `launch.cmd` to start the project. The Maven Wrapper resolves dependencies for developer builds.
+Use a Java 21 JDK on Windows (`launch.cmd`) or macOS / Linux (`./launch.sh`). The Maven Wrapper resolves dependencies for developer builds.
 
 ```powershell
+# Windows
 .\mvnw.cmd verify
 .\mvnw.cmd '-Dgymstack.desktopTest=true' verify
 .\scripts\package-local-setup.ps1
+```
+
+```sh
+# macOS / Linux
+./mvnw verify
+./mvnw -Dgymstack.desktopTest=true verify
+./scripts/package-unix.sh
 ```
 
 The product site and browser demo tests use Node.js 22.12 or later and Chromium.
@@ -272,7 +286,7 @@ npm exec --prefix tests/browser -- playwright install chromium
 npm --prefix tests/browser test
 ```
 
-[Windows build workflow](https://github.com/Taha-67/Gym-Management-System/actions/workflows/windows.yml) · [Visual asset source](docs/readme/ASSETS.md)
+[Cross-platform CI workflow](https://github.com/Taha-67/Gym-Management-System/actions/workflows/cross-platform.yml) · [Visual asset source](docs/readme/ASSETS.md)
 
 </details>
 
