@@ -19,12 +19,17 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .banner,.panel-head,.renewal-row,.renewal-foot,.activity-row{display:flex;justify-content:space-between;align-items:center;gap:.65rem}
 .banner h1{font-size:clamp(1.8rem,4vw,2.8rem);letter-spacing:-.06em;line-height:1.05;margin:.12em 0}
 .banner p,.muted,small{color:var(--muted)}
-.banner{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,#0d1212,transparent 95%),var(--gym-scene) center/cover;padding:1.15rem;border-radius:.75rem;margin-bottom:.65rem;block-size:clamp(8rem,13vw,10rem)}
+.banner{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(90deg,#0d1212,transparent 95%),var(--gym-scene) center/cover;padding:1.15rem;border-radius:.75rem;block-size:clamp(8rem,13vw,10rem)}
 .banner::before{content:"";position:absolute;z-index:-1;inset:0 auto 0 0;width:min(25rem,48%);
   background:linear-gradient(90deg,transparent,rgba(11,17,17,.84) 68%,rgba(11,17,17,.83) 83%,transparent)}
 .banner-copy{min-width:0;max-width:min(19.5rem,42%)}
 .banner-copy p{min-height:calc(2 * 1.35em);line-height:1.35}
-.banner-actions{display:grid;justify-items:end;gap:.38rem}
+.hero-layout{position:relative;margin-bottom:.65rem;--hero-inset:1.15rem}
+.banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;padding-inline:var(--hero-inset);margin-top:.35rem}
+@media(min-width:1120px){
+  .banner{align-items:flex-start;padding-top:.75rem}
+  .banner-actions{position:absolute;left:var(--hero-inset);bottom:.65rem;padding:0;margin:0}
+}
 .banner-actions :is(button,select){
   min-height:27px;padding:.14rem .5rem;font-size:.81rem;border-radius:7px;color:var(--ink);
   background:rgba(17,25,24,.76);border-color:rgba(187,207,180,.31)
@@ -114,8 +119,8 @@ form [role=alert]{color:#ffb9a4}
   aside button{width:auto;font-size:.8rem;padding:.34rem .45rem}
   .summary-row{grid-template-columns:1fr 1fr}
   .summary-row .panel:last-child{grid-column:1/-1}
-  .banner{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;gap:.55rem;padding:.65rem}
-  .banner-actions{display:flex;align-items:center;flex-wrap:wrap}
+  .hero-layout{--hero-inset:.65rem}
+  .banner{padding:var(--hero-inset)}
   .banner::before{width:94%}
   .banner-copy{max-width:min(19.5rem,83%)}
   .banner-actions :is(button,select){font-size:.72rem}

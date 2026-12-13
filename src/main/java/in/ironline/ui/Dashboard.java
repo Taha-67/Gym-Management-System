@@ -73,7 +73,7 @@ final class Dashboard {
 
         VBox content = new VBox(11);
         content.getStyleClass().add("primary-page");
-        content.getChildren().addAll(hero(shell, scroll, content), middle, activity(shell, scroll));
+        content.getChildren().addAll(hero(shell, scroll, content).section(), middle, activity(shell, scroll));
         content.getStyleClass().add("dashboard-page");
         scroll.setContent(content);
         scroll.setId("page-overview");
@@ -105,8 +105,7 @@ final class Dashboard {
         schedule.setAccessibleText(date + " · Open daily schedule");
         schedule.setTooltip(new Tooltip("Open daily schedule"));
         schedule.setGraphic(dateLine);
-        VBox headerActions = new VBox(5, schedule, actions);
-        headerActions.setAlignment(Pos.CENTER_RIGHT);
+        HBox headerActions = Ui.row(8, schedule, actions);
         PageHero hero = new PageHero("Gym overview", "Your gym at a glance.", headerActions, scroll, page);
         hero.setId("dashboard-hero");
         return hero;

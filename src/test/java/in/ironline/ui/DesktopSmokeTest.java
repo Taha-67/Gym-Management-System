@@ -262,7 +262,9 @@ class DesktopSmokeTest {
         for (int[] size : new int[][]{{1280, 800}, {960, 620}}) {
             resize(size[0], size[1]);
             press("#nav-dashboard");
-            await(() -> root("#dashboard-hero", PageHero.class) != null);
+            await(() -> root("#dashboard-hero", PageHero.class) != null
+                    && root(".dashboard-scroll", ScrollPane.class).getOpacity() == 1
+                    && !root(".dashboard-scroll", ScrollPane.class).isNeedsLayout());
             var expected = fx(() -> bounds(root(".page-hero", PageHero.class)));
             var background = fx(() -> root(".page-hero", PageHero.class).getBackground());
             var titleFont = fx(() -> root(".page-title", Label.class).getFont());
@@ -270,6 +272,10 @@ class DesktopSmokeTest {
             double titleTop = fx(() -> bounds(root(".page-title", Label.class)).getMinY());
             double subtitleTop = fx(() -> bounds(root(".page-subtitle", Label.class)).getMinY());
             var calendarBackground = fx(() -> root("#dashboard-date", Button.class).getBackground());
+            var calendar = fx(() -> bounds(root("#dashboard-date", Button.class)));
+            var quickActions = fx(() -> bounds(root("#dashboard-actions", MenuButton.class)));
+            assertEquals(calendar.getMinY(), quickActions.getMinY(), 1);
+            assertTrue(calendar.getMaxX() < quickActions.getMinX());
             for (String page : List.of("members", "trainers", "memberships", "payments", "plans")) {
                 press("#nav-" + page);
                 await(() -> root("#page-" + page, Pane.class) != null
@@ -285,10 +291,15 @@ class DesktopSmokeTest {
                     assertEquals(titleFont, root(".page-title", Label.class).getFont(), page);
                     assertEquals(subtitleFont, root(".page-subtitle", Label.class).getFont(), page);
                     Pane content = root("#page-" + page, Pane.class);
-                    assertEquals(11, bounds(content.getChildren().get(1)).getMinY() - actual.getMaxY(), 1, page);
+                    assertEquals(11, bounds(content.getChildren().get(1)).getMinY() - bounds(root(".hero-layout", Pane.class)).getMaxY(), 1, page);
                     assertEquals(titleTop, bounds(root(".page-title", Label.class)).getMinY(), 1, page);
                     assertEquals(subtitleTop, bounds(root(".page-subtitle", Label.class)).getMinY(), 1, page);
-                    assertEquals(calendarBackground, root("#page-primary", Button.class).getBackground(), page);
+                    Button action = root("#page-primary", Button.class);
+                    assertEquals(calendarBackground, action.getBackground(), page);
+                    var actionBounds = bounds(action);
+                    assertEquals(bounds(root(".page-title", Label.class)).getMinX(), actionBounds.getMinX(), 1, page);
+                    assertTrue(actionBounds.getMinY() >= bounds(root(".page-subtitle", Label.class)).getMaxY(), page);
+                    assertEquals(calendar.getMaxY() <= expected.getMaxY(), actionBounds.getMaxY() <= actual.getMaxY(), page);
                     var records = root("#records-table", TableView.class);
                     for (Node cell : records.lookupAll(".table-cell")) {
                         assertEquals(javafx.geometry.Pos.CENTER, ((javafx.scene.control.TableCell<?, ?>) cell).getAlignment(), page);
@@ -410,7 +421,7 @@ class DesktopSmokeTest {
             var analytics = bounds(root("#dashboard-revenue-chart", Pane.class));
             var queue = bounds(root("#renewal-queue", Pane.class));
             var activity = bounds(root("#dashboard-activity", Pane.class));
-            assertEquals(11, metrics.getMinY() - hero.getMaxY(), 1);
+            assertEquals(11, metrics.getMinY() - bounds(root(".hero-layout", Pane.class)).getMaxY(), 1);
             assertEquals(11, analytics.getMinY() - metrics.getMaxY(), 1);
             assertEquals(metrics.getMinY(), queue.getMinY(), 1);
             assertEquals(analytics.getMaxY(), queue.getMaxY(), 1);
@@ -495,7 +506,10 @@ class DesktopSmokeTest {
                 assertEquals(1.0, parent.getOpacity());
             }
             ScrollPane dashboard = root(".dashboard-scroll", ScrollPane.class);
-            assertTrue(dashboard.getContent().getBoundsInLocal().getHeight() <= dashboard.getViewportBounds().getHeight() + 2,
+            var hero = bounds(root(".page-hero", Pane.class));
+            double actionStrip = bounds(root(".hero-layout", Pane.class)).getMaxY() - hero.getMaxY();
+            assertTrue(bounds(root("#dashboard-date", Button.class)).getMaxY() <= dashboard.getViewportBounds().getHeight());
+            assertTrue(dashboard.getContent().getBoundsInLocal().getHeight() <= dashboard.getViewportBounds().getHeight() + actionStrip + 2,
                     () -> "Laptop dashboard content " + dashboard.getContent().getBoundsInLocal().getHeight()
                             + " exceeds viewport " + dashboard.getViewportBounds().getHeight());
             System.out.printf("Native rendering: output %.2fx%.2f, render %.2fx%.2f, heading %s, body %s%n",

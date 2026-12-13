@@ -262,7 +262,7 @@ test('the six demo tabs share the same photographic hero at each viewport size',
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('demo/');
-    const banner = page.locator('main > .banner');
+    const banner = page.locator('main > .hero-layout > .banner');
     await expect(banner.getByRole('heading', { name: 'Gym overview' })).toBeVisible();
     const photo = await banner.evaluate(node => {
       const css = getComputedStyle(node);
@@ -283,7 +283,17 @@ test('the six demo tabs share the same photographic hero at each viewport size',
         const css = getComputedStyle(node);
         return [css.backgroundImage, css.backgroundSize, css.backgroundPosition, css.borderRadius];
       })).toEqual(photo);
-      await expect(banner.getByRole('button')).toBeVisible();
+      const actions = page.locator('main > .hero-layout > .banner-actions');
+      await expect(actions.getByRole('button')).toBeVisible();
+      const placement = await actions.evaluate(row => {
+        const banner = row.previousElementSibling;
+        const frame = banner.getBoundingClientRect();
+        const caption = banner.querySelector('p').getBoundingClientRect();
+        const action = row.querySelector('button').getBoundingClientRect();
+        return { aligned: Math.abs(action.left - caption.left) < 1, below: action.top >= caption.bottom,
+          inside: action.bottom <= frame.bottom, left: action.right < frame.left + frame.width / 2 };
+      });
+      expect(placement).toMatchObject({aligned: true, below: true, inside: width === 1440, left: true});
       await expect(page.locator('main table').first()).toBeVisible();
       expect(await page.locator('main').evaluate(node => getComputedStyle(node).backgroundImage)).toBe('none');
     }

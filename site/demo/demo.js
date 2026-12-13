@@ -32,8 +32,8 @@ const input = (field,title,value='',type='text',attrs='') => '<label>'+title+'<i
 const table = (columns,rows) => '<div class="table-wrap"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+c+'</th>').join('')+
   '</tr></thead><tbody>'+ (rows.length?rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join(''):
   '<tr><td colspan="'+columns.length+'">No matching records.</td></tr>')+'</tbody></table></div>';
-const hero = (title, description, actions) => '<header class="banner"><div class="banner-copy"><h1>'+esc(title)+
-  '</h1><p>'+description.split('\n').map(esc).join('<br>')+'</p></div><div class="banner-actions">'+actions+'</div></header>';
+const hero = (title, description, actions) => '<div class="hero-layout"><header class="banner"><div class="banner-copy"><h1>'+esc(title)+
+  '</h1><p>'+description.split('\n').map(esc).join('<br>')+'</p></div></header><div class="banner-actions">'+actions+'</div></div>';
 const show = (title,html) => {
   $('#dialog-title').textContent=title;
   body.innerHTML=html;

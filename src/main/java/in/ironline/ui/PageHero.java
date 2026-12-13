@@ -18,6 +18,7 @@ final class PageHero extends StackPane {
 
     private final Region viewport;
     private final VBox page;
+    private final VBox layout = new VBox(6);
 
     PageHero(String title, String subtitle, Node actions, Region viewport, VBox page) {
         this.viewport = viewport;
@@ -29,6 +30,9 @@ final class PageHero extends StackPane {
         var copyWidth = widthProperty().multiply(.42).subtract(24).map(width -> Math.clamp(width.doubleValue(), 0, 312));
         words.prefWidthProperty().bind(copyWidth);
         words.setMaxWidth(USE_PREF_SIZE);
+        var inBanner = Bindings.createBooleanBinding(
+                () -> bannerHeight() >= 116 && viewport.getWidth() >= 1000,
+                viewport.heightProperty(), viewport.widthProperty());
         var captionHeight = copyWidth.map(width -> width < 285 ? 54.0 : 40.0);
         caption.minHeightProperty().bind(captionHeight);
         caption.prefHeightProperty().bind(captionHeight);
@@ -40,9 +44,33 @@ final class PageHero extends StackPane {
         scrim.setMouseTransparent(true);
         scrim.maxWidthProperty().bind(copyWidth.map(width -> width + 76));
         StackPane.setAlignment(scrim, Pos.CENTER_LEFT);
-        if (actions instanceof Region region) region.setMinWidth(Region.USE_PREF_SIZE);
+        if (actions instanceof Region region) {
+            region.setMinWidth(USE_PREF_SIZE);
+            region.setMaxWidth(USE_PREF_SIZE);
+        }
 
-        HBox header = Ui.row(16, words, Ui.space(), actions);
+        HBox controls = Ui.row(0, actions);
+        controls.setMinHeight(27);
+        controls.setPrefHeight(27);
+        controls.setMaxHeight(27);
+        HBox below = Ui.row(0);
+        below.getStyleClass().add("hero-actions-below");
+        below.visibleProperty().bind(inBanner.not());
+        below.managedProperty().bind(below.visibleProperty());
+        below.getChildren().add(controls);
+        inBanner.addListener((property, before, inside) -> {
+            if (inside) {
+                below.getChildren().remove(controls);
+                words.getChildren().add(controls);
+            } else {
+                words.getChildren().remove(controls);
+                below.getChildren().add(controls);
+            }
+        });
+        layout.getStyleClass().add("hero-layout");
+        layout.getChildren().addAll(this, below);
+
+        HBox header = Ui.row(0, words);
         header.getStyleClass().add("page-header");
         header.setFillHeight(false);
         header.setAlignment(Pos.CENTER_LEFT);
@@ -57,10 +85,16 @@ final class PageHero extends StackPane {
         setClip(rounded);
 
         prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> Math.clamp(102 + (viewport.getHeight() - 650) * .43, 96, 175),
+                this::bannerHeight,
                 viewport.heightProperty()));
         setMinHeight(USE_PREF_SIZE);
     }
+
+    private double bannerHeight() {
+        return Math.clamp(102 + (viewport.getHeight() - 650) * .43, 96, 175);
+    }
+
+    VBox section() { return layout; }
 
     static Button action(String title, Glyph icon, Runnable run) {
         Button button = Ui.button(title, null, "hero-action", run);

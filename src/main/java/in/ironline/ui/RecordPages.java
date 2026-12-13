@@ -329,7 +329,7 @@ final class RecordPages {
     private static Node page(String title, String description, Node action, Node tabs, Region records) {
         action.setId("page-primary");
         VBox page = new VBox(11);
-        page.getChildren().add(new PageHero(title, description, action, page, page));
+        page.getChildren().add(new PageHero(title, description, action, page, page).section());
         page.setId("page-" + title.toLowerCase(java.util.Locale.ROOT));
         page.getStyleClass().addAll("primary-page", "record-page");
         if (tabs != null) page.getChildren().add(tabs);
