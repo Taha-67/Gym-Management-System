@@ -32,7 +32,8 @@ const input = (field,title,value='',type='text',attrs='') => '<label>'+title+'<i
 const table = (columns,rows) => '<div class="table-wrap"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+c+'</th>').join('')+
   '</tr></thead><tbody>'+ (rows.length?rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join(''):
   '<tr><td colspan="'+columns.length+'">No matching records.</td></tr>')+'</tbody></table></div>';
-const heading = (title,description,action='') => '<header class="screen-title"><div><h1>'+title+'</h1><p>'+description+'</p></div>'+action+'</header>';
+const hero = (title, description, actions) => '<header class="banner"><div class="banner-copy"><h1>'+esc(title)+
+  '</h1><p>'+esc(description)+'</p></div><div class="banner-actions">'+actions+'</div></header>';
 const show = (title,html) => {
   $('#dialog-title').textContent=title;
   body.innerHTML=html;
@@ -108,9 +109,9 @@ function dashboard() {
       '<span class="days">'+(remaining===0?'Today':remaining+' '+(remaining===1?'day':'days'))+'</span>'+btn('Renew','renew',s.id)+'</div>';
   }).join('');
   const unpaid=state.subscriptions.filter(s=>!paid(s.id)).length;
-  return '<section class="banner"><div><h1>Gym overview</h1><p>Your gym at a glance.</p></div><div class="banner-actions">'+
+  return hero('Gym overview','Your gym at a glance.',
     btn(dateText(date),'calendar','', 'calendar-action')+
-    '<select id="quick" aria-label="Quick actions"><option value="">Quick actions</option><option value="new-member">Register member</option><option value="new-subscription">Add subscription</option><option value="pick-payment">Record fee</option></select></div></section>'+
+    '<select id="quick" aria-label="Quick actions"><option value="">Quick actions</option><option value="new-member">Register member</option><option value="new-subscription">Add subscription</option><option value="pick-payment">Record fee</option></select>')+
     '<div class="dashboard-grid"><div><div class="summary-row">'+metric('Members',state.members.length,state.members.filter(m=>m.trainer).length+' with a trainer')+
     metric('Trainers',state.trainers.length,state.trainers.filter(t=>assigned(t.id)).length+' with assignments')+
     panel('Memberships','<p class="metric">'+state.subscriptions.length+'</p><div class="statuses">'+statusesHtml+'</div>')+
@@ -130,29 +131,30 @@ function records() {
   switch(route.view) {
     case 'Members': {
       const list=state.members.filter(m=>!route.filter||currentMemberStatus(state,m.id)===route.filter);
-      return heading('Members','Member records and trainer allocation.',btn('Register member','new-member','','primary'))+
+      const current=state.members.filter(m=>['Active','Expiring'].includes(currentMemberStatus(state,m.id))).length;
+      return hero('Members',state.members.length+' registered members · '+current+' current memberships',btn('Register member','new-member','','primary'))+
         '<div class="tools"><select id="filter" aria-label="Member status filter">'+options([['','All statuses'],...statuses.map(s=>[s,s])],route.filter)+'</select></div>'+
         panel('Directory',table(['Member','Trainer','Membership status','Actions'],list.map(m=>[esc(m.name),esc(byId('trainers',m.trainer)?.name??'Unassigned'),
           currentMemberStatus(state,m.id),btn('Edit','edit-member',m.id)+btn('Allocate trainer','allocate',m.id)])));
     }
     case 'Trainers':
-      return heading('Trainers','Trainer specialties and available capacity.',btn('Add trainer','new-trainer','','primary'))+
+      return hero('Trainers','Trainer specialties and available capacity.',btn('Add trainer','new-trainer','','primary'))+
         panel('Trainer roster',table(['Trainer','Specialty','Capacity','Actions'],state.trainers.map(t=>[
           esc(t.name),esc(t.specialty),assigned(t.id)+' / '+t.capacity,btn('Edit','edit-trainer',t.id)+btn('Roster','roster',t.id)])));
     case 'Memberships': {
       const filters=['Active','Expiring','Expired','Upcoming','Unpaid'];
       const list=state.subscriptions.filter(s=>!route.filter || (route.filter==='Unpaid'?!paid(s.id):status(s)===route.filter));
-      return heading('Memberships','Subscriptions, renewals and payment status.',btn('Add subscription','new-subscription','','primary'))+
+      return hero('Memberships','Subscriptions, renewals and payment status.',btn('Add subscription','new-subscription','','primary'))+
         '<div class="tools"><select id="filter" aria-label="Subscription status filter">'+options([['','All subscriptions'],...filters.map(s=>[s,s])],route.filter)+'</select></div>'+
         panel('Subscriptions',table(['Member','Plan','End date','Status','Actions'],list.map(s=>[
           esc(name(s.member)),esc(plan(s.plan)),dateText(s.end),status(s)+' · '+(paid(s.id)?'Paid':'Unpaid'),
           btn('Details','subscription',s.id)+(!paid(s.id)?btn('Pay','pay',s.id,'pay'):'')+btn('Renew','renew',s.id)])));
     }
     case 'Payments':
-      return heading('Payments','Recorded fees and receipt history.',btn('Record fee','pick-payment','','primary'))+
+      return hero('Payments','Recorded fees and receipt history.',btn('Record fee','pick-payment','','primary'))+
         panel('Collection history',paymentTable(state.payments));
     case 'Plans':
-      return heading('Plans','Plan fees, terms and availability.',btn('Add plan','new-plan','','primary'))+
+      return hero('Plans','Plan fees, terms and availability.',btn('Add plan','new-plan','','primary'))+
         panel('Membership plans',table(['Plan','Term','Fee','Status','Actions'],state.plans.map(p=>[
           esc(p.name),p.months+' mo',money(p.fee),p.offered?'Offered':'Archived',btn('Edit','edit-plan',p.id)])));
   }

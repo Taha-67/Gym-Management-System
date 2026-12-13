@@ -14,20 +14,15 @@ aside nav{display:grid;gap:.35rem}
 aside button{text-align:left;width:100%;background:transparent;border-color:transparent}
 aside button[aria-current=page]{background:var(--sage);color:#172018;font-weight:650}
 main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
-main:has(> .screen-title){
-  background:linear-gradient(to bottom,rgba(11,16,17,.36),var(--base) 11rem),
-             linear-gradient(to right,var(--base) 16%,transparent 80%),
-             var(--gym-scene) right top/max(100%,50rem) auto no-repeat;
-}
 .demo-foot{display:flex;justify-content:space-between;gap:1rem;font-size:.75rem;padding:.75rem 1rem;color:var(--muted);border-top:1px solid var(--line)}
 .demo-shell:has(main:empty) + .demo-foot{visibility:hidden}
-.screen-title,.banner,.panel-head,.renewal-row,.renewal-foot,.activity-row{display:flex;justify-content:space-between;align-items:center;gap:.65rem}
-.screen-title{margin-bottom:1rem}
-.screen-title h1,.banner h1{font-size:clamp(1.8rem,4vw,2.8rem);letter-spacing:-.06em;line-height:1.05;margin:.12em 0}
-.screen-title p,.banner p,.muted,small{color:var(--muted)}
-.banner{background:linear-gradient(90deg,#0d1212,transparent 95%),var(--gym-scene) center/cover;padding:1.15rem;border-radius:.75rem;margin-bottom:.65rem}
+.banner,.panel-head,.renewal-row,.renewal-foot,.activity-row{display:flex;justify-content:space-between;align-items:center;gap:.65rem}
+.banner h1{font-size:clamp(1.8rem,4vw,2.8rem);letter-spacing:-.06em;line-height:1.05;margin:.12em 0}
+.banner p,.muted,small{color:var(--muted)}
+.banner{background:linear-gradient(90deg,#0d1212,transparent 95%),var(--gym-scene) center/cover;padding:1.15rem;border-radius:.75rem;margin-bottom:.65rem;block-size:clamp(8rem,13vw,10rem)}
+.banner-copy{min-width:0}
 .banner-actions{display:grid;justify-items:end;gap:.38rem}
-.banner-actions button,.banner-actions select{background:#151b19;color:var(--ink)}
+.banner-actions button:not(.primary),.banner-actions select{background:#151b19;color:var(--ink)}
 .summary-row{display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:.65rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:.65rem;padding:.82rem;min-width:0}
 .panel h2{font-size:1rem;line-height:1.25;letter-spacing:-.025em;margin:0}
@@ -91,8 +86,8 @@ form [role=alert]{color:#ffb9a4}
   aside button{width:auto;font-size:.8rem;padding:.34rem .45rem}
   .summary-row{grid-template-columns:1fr 1fr}
   .summary-row .panel:last-child{grid-column:1/-1}
-  .banner{align-items:start;padding:.65rem}
-  .banner-actions{flex:0 0 auto}
+  .banner{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto;align-items:start;gap:.55rem;padding:.65rem}
+  .banner-actions{display:flex;align-items:center;flex-wrap:wrap}
   .banner-actions button{font-size:.7rem}
   .banner p{font-size:.75rem}
   .chart button{font-size:.6rem}
