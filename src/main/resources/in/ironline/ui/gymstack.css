@@ -910,7 +910,7 @@
 .page-hero .page-header { -fx-padding: 0 24; -fx-background-color: transparent; -fx-alignment: center-left; }
 .page-hero .page-title { -fx-font-size: 33; }
 .page-hero .page-subtitle { -fx-font-size: 15; -fx-text-fill: #d9dcd7; }
-.dashboard-page .page-hero .hero-copy-scrim {
+.page-hero .hero-copy-scrim {
     -fx-background-color: linear-gradient(to right, transparent, rgba(11,17,17,.94) 58%, rgba(11,17,17,.92) 84%, transparent);
 }
 .hero-actions-below { -fx-padding: 0 24; }

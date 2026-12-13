@@ -10,6 +10,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
+import javafx.scene.text.Font;
+import javafx.scene.text.Text;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -62,6 +64,7 @@ final class RecordPages {
     Node members(GymOverview overview) {
         RecordsTable<Member> rows = new RecordsTable<>(shell.data().members(), "members",
                 "No members yet", "Register a member to start managing subscriptions and trainer allocation.");
+        double memberLaneWidth = memberLaneWidth(shell.data().members());
         TableColumn<Member, String> name = Ui.column("MEMBER", 190, Member::name, text -> text, "primary-cell");
         name.setCellFactory(column -> new TableCell<>() {
             private final Label initials = Ui.label("", "member-avatar");
@@ -69,7 +72,7 @@ final class RecordPages {
             private final HBox identity = Ui.row(9, initials, fullName);
             {
                 identity.setMinWidth(0);
-                identity.setPrefWidth(160);
+                identity.setPrefWidth(memberLaneWidth);
                 identity.setMaxWidth(Region.USE_PREF_SIZE);
                 initials.setPrefWidth(30);
                 initials.setMaxWidth(30);
@@ -121,6 +124,14 @@ final class RecordPages {
         TableColumn<Trainer, String> name = Ui.column("TRAINER", 184, Trainer::name, text -> text, "primary-cell");
         name.setComparator(String.CASE_INSENSITIVE_ORDER);
 
+        int usedDigits = shell.data().trainers().stream()
+                .mapToInt(trainer -> Integer.toString(overview.roster(trainer.id()).size()).length())
+                .max().orElse(1);
+        int capDigits = shell.data().trainers().stream()
+                .mapToInt(trainer -> Integer.toString(trainer.capacity()).length())
+                .max().orElse(1);
+        double usedWidth = usedDigits * 8.0 + 4.0;
+        double capWidth = capDigits * 8.0 + 4.0;
         TableColumn<Trainer, Trainer> loadCol = new TableColumn<>("LOAD");
         loadCol.setPrefWidth(160);
         loadCol.setMinWidth(160);
@@ -143,11 +154,11 @@ final class RecordPages {
                 indicator.setPrefWidth(74);
                 indicator.setMaxWidth(74);
                 indicator.getStyleClass().add("trainer-load-indicator");
-                Label used = loadNumber(assigned, Pos.CENTER_RIGHT);
-                Label capacity = loadNumber(trainer.capacity(), Pos.CENTER_LEFT);
-                HBox ratio = Ui.row(2, used, Ui.label("/", "muted"), capacity);
+                Label used = loadNumber(assigned, usedWidth, Pos.CENTER_RIGHT);
+                Label capacity = loadNumber(trainer.capacity(), capWidth, Pos.CENTER_LEFT);
+                HBox ratio = Ui.row(3, used, Ui.label("/", "muted"), capacity);
                 ratio.getStyleClass().add("trainer-load-ratio");
-                HBox load = Ui.row(8, indicator, ratio);
+                HBox load = Ui.row(10, indicator, ratio);
                 load.setMaxWidth(Region.USE_PREF_SIZE);
                 setGraphic(load);
                 setAccessibleText(assigned + " / " + trainer.capacity());
@@ -272,11 +283,22 @@ final class RecordPages {
                 PageHero.action("Record payment", Glyph.PLUS, () -> shell.forms().payment(null)), period, rows);
     }
 
-    private static Label loadNumber(int value, Pos alignment) {
+    private static double memberLaneWidth(List<Member> members) {
+        Font font = Font.font("Inter SemiBold", 13);
+        double maxName = 0;
+        for (Member member : members) {
+            Text sample = new Text(member.name());
+            sample.setFont(font);
+            maxName = Math.max(maxName, sample.getLayoutBounds().getWidth());
+        }
+        return Math.clamp(Math.ceil(maxName) + 42, 132, 184);
+    }
+
+    private static Label loadNumber(int value, double width, Pos alignment) {
         Label number = Ui.label(Integer.toString(value), "muted");
-        number.setMinWidth(24);
-        number.setPrefWidth(24);
-        number.setMaxWidth(24);
+        number.setMinWidth(width);
+        number.setPrefWidth(width);
+        number.setMaxWidth(width);
         number.setAlignment(alignment);
         return number;
     }

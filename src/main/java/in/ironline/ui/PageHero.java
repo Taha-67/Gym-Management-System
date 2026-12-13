@@ -1,6 +1,7 @@
 package in.ironline.ui;
 
 import javafx.beans.binding.Bindings;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -53,6 +54,7 @@ final class PageHero extends StackPane {
         controls.setMinHeight(27);
         controls.setPrefHeight(27);
         controls.setMaxHeight(27);
+        VBox.setMargin(controls, new Insets(2, 0, 0, 0));
         HBox below = Ui.row(0);
         below.getStyleClass().add("hero-actions-below");
         below.visibleProperty().bind(inBanner.not());
@@ -91,7 +93,7 @@ final class PageHero extends StackPane {
     }
 
     private double bannerHeight() {
-        return Math.clamp(102 + (viewport.getHeight() - 650) * .43, 96, 175);
+        return Math.clamp(102 + (viewport.getHeight() - 650) * .43, 104, 175);
     }
 
     VBox section() { return layout; }

@@ -139,7 +139,7 @@ function trainerLoad(trainer) {
   const scaled = Math.min(1, used / trainer.capacity) * 5;
   const bars = Array.from({length:5}, (_, index) => {
     const part = scaled - index;
-    const tone = part >= .7 ? 'filled' : part > .15 ? 'partial' : 'empty';
+    const tone = part >= .85 ? 'filled' : part > .15 ? 'partial' : 'empty';
     return '<span class="'+tone+'"></span>';
   }).join('');
   return '<span class="record-load"><span class="load-meter" aria-hidden="true">'+bars+'</span>'+

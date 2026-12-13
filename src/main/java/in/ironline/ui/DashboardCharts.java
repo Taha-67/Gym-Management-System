@@ -144,7 +144,7 @@ final class DashboardCharts {
             seg.setMaxHeight(7);
             HBox.setHgrow(seg, Priority.ALWAYS);
             double fillAmount = Math.max(0, Math.min(1, exact - i));
-            if (fillAmount >= 0.7) {
+            if (fillAmount >= 0.85) {
                 seg.getStyleClass().add("cap-segment-filled");
             } else if (fillAmount > 0.15) {
                 seg.getStyleClass().add("cap-segment-partial");

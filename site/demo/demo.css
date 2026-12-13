@@ -27,8 +27,8 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .hero-layout{position:relative;margin-bottom:.65rem;--hero-inset:1.15rem}
 .banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem;padding-inline:var(--hero-inset);margin-top:.35rem}
 @media(min-width:1120px){
-  .banner{align-items:flex-start;padding-top:.75rem}
-  .banner-actions{position:absolute;left:var(--hero-inset);bottom:.65rem;padding:0;margin:0}
+  .banner{align-items:flex-start;padding-top:.85rem}
+  .banner-actions{position:absolute;left:var(--hero-inset);bottom:.75rem;padding:0;margin:0}
 }
 .banner-actions :is(button,select){
   min-height:27px;padding:.14rem .5rem;font-size:.81rem;border-radius:7px;color:var(--ink);
@@ -80,7 +80,7 @@ table{border-collapse:collapse;width:100%}
 .table-wrap :is(th,td){text-align:center;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:.75rem}
 td:last-child button{margin:.1rem}
-.record-identity{display:inline-flex;align-items:center;gap:.55rem;inline-size:10rem;text-align:start}
+.record-identity{display:inline-flex;align-items:center;gap:.55rem;inline-size:9.2rem;text-align:start}
 .record-avatar{display:grid;place-items:center;flex:0 0 1.9rem;block-size:1.9rem;border-radius:50%;background:#34403b;color:#e4e9df;font-size:.75rem}
 .record-identity>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .record-load{display:inline-flex;align-items:center;gap:.5rem;white-space:nowrap}
@@ -88,7 +88,7 @@ td:last-child button{margin:.1rem}
 .load-meter>span{block-size:.4rem;border-radius:.25rem;background:#28332e}
 .load-meter>.partial{background:#7d987d}
 .load-meter>.filled{background:var(--sage)}
-.load-ratio{display:inline-grid;grid-template-columns:3ch auto 3ch;gap:.17rem;font-variant-numeric:tabular-nums;color:var(--muted)}
+.load-ratio{display:inline-grid;grid-template-columns:1.8ch auto 2.8ch;gap:.18rem;font-variant-numeric:tabular-nums;color:var(--muted)}
 .load-ratio>span:first-child{text-align:end}
 .load-ratio>span:last-child{text-align:start}
 .tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.7rem}
