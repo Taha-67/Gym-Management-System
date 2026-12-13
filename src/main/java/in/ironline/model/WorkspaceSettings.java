@@ -1,6 +1,4 @@
-package in.ironline.ui;
-
-import in.ironline.model.Payment;
+package in.ironline.model;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,22 +13,25 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-record WorkspaceSettings(String gymName, String branch, String location, LocalTime opens, LocalTime closes,
-                         Set<DayOfWeek> openDays, Payment.Method paymentMethod, boolean renewalBadge) {
-    WorkspaceSettings {
-        openDays = Set.copyOf(openDays);
+public record WorkspaceSettings(String gymName, String branch, String location, LocalTime opens, LocalTime closes,
+                                Set<DayOfWeek> openDays, Payment.Method paymentMethod, boolean renewalBadge) {
+    public WorkspaceSettings {
+        gymName = gymName == null ? "" : gymName;
+        branch = branch == null ? "" : branch;
+        location = location == null ? "" : location;
+        openDays = openDays == null ? Set.of() : Set.copyOf(openDays);
         if ((opens == null) != (closes == null) || (opens != null && !closes.isAfter(opens))) {
             throw new IllegalArgumentException("Opening and closing times must be on the same day, with closing after opening.");
         }
     }
 
-    static WorkspaceSettings defaults(boolean demo) {
+    public static WorkspaceSettings defaults(boolean demo) {
         return demo ? new WorkspaceSettings("GymStack Demo", "Central branch", "", LocalTime.of(6, 0),
                 LocalTime.of(22, 0), EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.SATURDAY), null, true)
                 : new WorkspaceSettings("", "", "", null, null, EnumSet.allOf(DayOfWeek.class), null, true);
     }
 
-    static WorkspaceSettings load(Path file, WorkspaceSettings defaults) throws IOException {
+    public static WorkspaceSettings load(Path file, WorkspaceSettings defaults) throws IOException {
         Properties values = new Properties();
         try (var input = Files.newInputStream(file)) {
             values.load(input);
@@ -58,7 +59,7 @@ record WorkspaceSettings(String gymName, String branch, String location, LocalTi
         }
     }
 
-    void save(Path file) throws IOException {
+    public void save(Path file) throws IOException {
         Properties values = new Properties();
         values.setProperty("gymName", gymName);
         values.setProperty("branch", branch);
@@ -68,6 +69,7 @@ record WorkspaceSettings(String gymName, String branch, String location, LocalTi
         values.setProperty("openDays", openDays.stream().sorted().map(DayOfWeek::name).collect(Collectors.joining(",")));
         values.setProperty("paymentMethod", paymentMethod == null ? "" : paymentMethod.name());
         values.setProperty("renewalBadge", Boolean.toString(renewalBadge));
+        Files.createDirectories(file.getParent());
         Path pending = Files.createTempFile(file.getParent(), "settings-", ".tmp");
         try {
             try (var output = Files.newOutputStream(pending)) {
@@ -79,7 +81,7 @@ record WorkspaceSettings(String gymName, String branch, String location, LocalTi
         }
     }
 
-    String hours(DayOfWeek day) {
+    public String hours(DayOfWeek day) {
         if (opens == null) return "Hours not set";
         return openDays.contains(day) ? opens + "–" + closes : "Closed";
     }

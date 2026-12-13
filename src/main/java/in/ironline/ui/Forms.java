@@ -587,7 +587,7 @@ final class Forms {
                         + current.payments().size() + " payments"),
                 fact("Backups folder", store.backupDirectory().toString()));
         if (store.hasLegacyArchive()) {
-            summary.getChildren().add(fact("Legacy archive", store.legacyFile().getFileName() + " (preserved read-only)"));
+            summary.getChildren().add(fact("Legacy archive", "legacy/" + store.legacyFile().getFileName() + " (preserved read-only)"));
         }
 
         List<BackupEntry> initialEntries;
@@ -621,7 +621,8 @@ final class Forms {
         Button exportBtn = Ui.button("Save copy…", Glyph.EXPORT, "secondary", () -> {
             FileChooser chooser = new FileChooser();
             chooser.setTitle("Save verified workspace backup");
-            if (Files.isDirectory(store.backupDirectory())) chooser.setInitialDirectory(store.backupDirectory().toFile());
+            Path defaultDir = Path.of(System.getProperty("user.home", "."));
+            if (Files.isDirectory(defaultDir)) chooser.setInitialDirectory(defaultDir.toFile());
             chooser.setInitialFileName("gymstack-" + store.workspaceKind() + "-backup.db");
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("GymStack SQLite backups (*.db)", "*.db"));
             File chosen = chooser.showSaveDialog(pane.getScene().getWindow());
@@ -653,17 +654,18 @@ final class Forms {
     }
 
     private void confirmRestoreBackup(Dialog<?> ownerDialog, Path source) {
-        GymData preview;
+        FileGymStore.WorkspaceState previewState;
         try {
-            preview = app.store().validateBackup(source);
+            previewState = app.store().validateBackup(source);
         } catch (IOException invalid) {
             detail("Backup cannot be restored", source.getFileName().toString(),
                     Ui.wrapped(invalid.getMessage(), "form-error"));
             return;
         }
+        GymData preview = previewState.data();
         String wsLabel = app.demo() ? "Demo" : "Live";
         confirm("Restore " + wsLabel + " backup?",
-                "A safety backup of your current " + wsLabel + " workspace will be created before replacing records with:\n"
+                "A safety backup of your current " + wsLabel + " workspace will be created before replacing records and settings with:\n"
                         + source.getFileName() + "\n"
                         + preview.members().size() + " members · " + preview.memberships().size()
                         + " subscriptions · " + preview.payments().size() + " payments.",
@@ -709,8 +711,8 @@ final class Forms {
         java.util.function.Consumer<Path> restoreFile = chosen -> {
             try {
                 recoveryStore.validateBackup(chosen);
-                dialog.close();
-                app.restoreStartupBackup(targetDemo, chosen, () -> errorLbl.setText("Restore failed."));
+                errorLbl.setText("");
+                app.restoreStartupBackup(targetDemo, chosen, dialog::close, errorLbl::setText);
             } catch (IOException invalid) {
                 errorLbl.setText(invalid.getMessage());
             }

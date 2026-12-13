@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -15,10 +16,14 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,11 +70,17 @@ class FileGymStoreTest {
         Path staleTmp = dir.resolve("gym-migrating-interrupted.tmp");
         Files.writeString(staleTmp, "incomplete", StandardCharsets.UTF_8);
 
+        // Migrated legacy .ser is moved to legacy/ with .sha256 verification so downgraded builds cannot silently reopen stale .ser data.
         FileGymStore liveStore = new FileGymStore(dir, false);
         GymData migratedLive = liveStore.load();
         assertNotNull(migratedLive);
         assertTrue(SqliteDatabase.equivalent(liveLegacy, migratedLive));
-        assertArrayEquals(liveSerOriginal, Files.readAllBytes(liveSer), "Original gym.ser must remain untouched");
+        assertFalse(Files.exists(liveSer), "Top-level gym.ser must be archived to legacy/ to prevent silent downgrades");
+        Path archivedLiveSer = liveStore.legacyArchiveDirectory().resolve("gym.ser");
+        assertTrue(Files.isRegularFile(archivedLiveSer));
+        assertTrue(Files.isRegularFile(archivedLiveSer.resolveSibling("gym.ser.sha256")));
+        assertArrayEquals(liveSerOriginal, Files.readAllBytes(archivedLiveSer), "Archived gym.ser bytes must match original");
+        assertTrue(liveStore.hasLegacyArchive());
         assertFalse(Files.exists(staleTmp), "Stale migration temp files should be cleaned up cleanly");
         assertTrue(Files.isRegularFile(dir.resolve("gym.db")));
         assertFalse(Files.exists(dir.resolve("demo.db")), "Live migration must not touch Demo database");
@@ -78,10 +89,12 @@ class FileGymStoreTest {
         GymData migratedDemo = demoStore.load();
         assertNotNull(migratedDemo);
         assertTrue(SqliteDatabase.equivalent(demoLegacy, migratedDemo));
-        assertArrayEquals(demoSerOriginal, Files.readAllBytes(demoSer), "Original demo.ser must remain untouched");
+        assertFalse(Files.exists(demoSer), "Top-level demo.ser must be archived to legacy/");
+        Path archivedDemoSer = demoStore.legacyArchiveDirectory().resolve("demo.ser");
+        assertArrayEquals(demoSerOriginal, Files.readAllBytes(archivedDemoSer), "Archived demo.ser bytes must match original");
         assertTrue(Files.isRegularFile(dir.resolve("demo.db")));
 
-        // Subsequent opens load cleanly from SQLite even with legacy archives intact.
+        // Subsequent opens load cleanly from SQLite with archive preserved in legacy/.
         assertTrue(SqliteDatabase.equivalent(liveLegacy, new FileGymStore(dir, false).load()));
     }
 
@@ -121,12 +134,18 @@ class FileGymStoreTest {
         assertThrows(IOException.class, store::load);
         assertArrayEquals(corruptBytes, Files.readAllBytes(db));
 
-        // Recover cleanly from verified local backup.
+        // Corrupt DB bytes must be preserved in preserved-corrupt/ before recovery replaces dbFile.
         BackupEntry latest = store.listBackups().getFirst();
-        GymData restored = store.restoreBackup(latest.file());
+        FileGymStore.WorkspaceState restoredState = store.restoreBackup(latest.file());
+        GymData restored = restoredState.data();
         assertEquals(1, restored.members().size());
         assertEquals("Asha", restored.members().getFirst().name());
         assertEquals("Asha", new FileGymStore(dir, false).load().members().getFirst().name());
+        try (var preserved = Files.list(store.preservedCorruptDirectory())) {
+            List<Path> preservedFiles = preserved.toList();
+            assertTrue(preservedFiles.stream().anyMatch(p -> p.getFileName().toString().endsWith(".db")));
+            assertTrue(preservedFiles.stream().anyMatch(p -> p.getFileName().toString().endsWith(".db.sha256")));
+        }
     }
 
     @Test
@@ -158,7 +177,7 @@ class FileGymStoreTest {
         assertFalse(entries.getFirst().createdAt().isBefore(entries.getLast().createdAt()));
         assertEquals(FileGymStore.MAX_AUTO_BACKUPS + 5,
                 store.validateBackup(entries.stream().filter(e -> e.kind() == BackupEntry.Kind.AUTO).findFirst().orElseThrow().file())
-                        .members().size());
+                        .data().members().size());
     }
 
     @Test
@@ -178,7 +197,7 @@ class FileGymStoreTest {
         FileGymStore demoStore = new FileGymStore(dir, true);
         new GymService(demoStore, CLOCK, DemoData.create(TODAY));
         IOException crossWorkspace = assertThrows(IOException.class, () -> demoStore.restoreBackup(exported));
-        assertTrue(crossWorkspace.getMessage().contains("cannot be restored"));
+        assertTrue(crossWorkspace.getMessage().contains("cannot be loaded or restored"));
 
         // Tampered backup or checksum must be rejected without changing active workspace.
         Path tampered = dir.resolve("usb-export").resolve("tampered.db");
@@ -189,14 +208,193 @@ class FileGymStoreTest {
         assertEquals(2, liveStore.load().members().size());
 
         // Valid restore reverts to 1 member while saving a safety backup of the 2-member state.
-        GymData restored = liveStore.restoreBackup(exported);
+        GymData restored = liveStore.restoreBackup(exported).data();
         assertEquals(1, restored.members().size());
         assertEquals("First Member", restored.members().getFirst().name());
         List<BackupEntry> afterRestore = liveStore.listBackups();
         assertTrue(afterRestore.stream().anyMatch(e -> e.kind() == BackupEntry.Kind.SAFETY));
         BackupEntry preRestoreSafety = afterRestore.stream()
                 .filter(e -> e.kind() == BackupEntry.Kind.SAFETY).findFirst().orElseThrow();
-        assertEquals(2, liveStore.validateBackup(preRestoreSafety.file()).members().size());
+        assertEquals(2, liveStore.validateBackup(preRestoreSafety.file()).data().members().size());
+    }
+
+    @Test
+    void migratesGenuineV120FixtureWithLegacySettingsAndDetectsModifiedLegacyResurgence() throws Exception {
+        Path liveSer = dir.resolve("gym.ser");
+        Path liveProps = dir.resolve("live-settings.properties");
+        try (InputStream serIn = FileGymStoreTest.class.getResourceAsStream("v1_2_0_gym.ser");
+             InputStream propsIn = FileGymStoreTest.class.getResourceAsStream("v1_2_0_live-settings.properties")) {
+            assertNotNull(serIn, "Genuine v1.2.0 .ser fixture must exist");
+            assertNotNull(propsIn, "Genuine v1.2.0 .properties fixture must exist");
+            Files.copy(serIn, liveSer);
+            Files.copy(propsIn, liveProps);
+        }
+        byte[] originalSerBytes = Files.readAllBytes(liveSer);
+
+        FileGymStore store = new FileGymStore(dir, false);
+        FileGymStore.WorkspaceState migrated = store.loadWorkspace();
+        assertNotNull(migrated);
+        assertFalse(migrated.settingsFallbackWarning());
+        assertEquals(2, migrated.data().members().size());
+        assertEquals(1, migrated.data().trainers().size());
+        assertEquals(1, migrated.data().plans().size());
+        assertEquals(1, migrated.data().memberships().size());
+        assertEquals(1, migrated.data().payments().size());
+        assertEquals("Ironline Studio", migrated.settings().gymName());
+        assertEquals("South Branch", migrated.settings().branch());
+        assertEquals(Payment.Method.CARD, migrated.settings().paymentMethod());
+        assertFalse(migrated.settings().renewalBadge());
+        assertArrayEquals(originalSerBytes, Files.readAllBytes(store.legacyArchiveDirectory().resolve("gym.ser")));
+        assertFalse(Files.exists(liveSer));
+
+        // Simulate downgrade/resurgence: unexpected modified gym.ser alongside existing gym.db must fail loudly.
+        writeLegacySer(liveSer, DemoData.create(TODAY));
+        IOException conflict = assertThrows(IOException.class, store::loadWorkspace);
+        assertTrue(conflict.getMessage().contains("unexpected or modified legacy file"));
+        assertTrue(Files.exists(liveSer), "Conflicting gym.ser must be preserved for manual review");
+        assertTrue(Files.exists(store.databaseFile()), "Active gym.db must remain preserved");
+    }
+
+    @Test
+    void failedSafetyBackupAbortsRestoreWhenActiveDatabaseIsValid() throws Exception {
+        FileGymStore store = new FileGymStore(dir, false);
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Original Member", "9300000001", "");
+        Path exported = dir.resolve("external").resolve("older.db");
+        store.exportBackupCopy(exported);
+
+        service.saveMember("Current Critical Member", "9300000002", "");
+
+        // Block safety backup directory by placing a regular file at backups/live.
+        Files.createDirectories(store.backupDirectory().getParent());
+        Files.writeString(store.backupDirectory(), "blocker-file", StandardCharsets.UTF_8);
+
+        IOException aborted = assertThrows(IOException.class, () -> store.restoreBackup(exported));
+        assertTrue(aborted.getMessage().toLowerCase(Locale.ROOT).contains("safety backup"));
+        GymData untouched = store.load();
+        assertEquals(2, untouched.members().size(), "Valid active DB must never be overwritten when safety backup fails");
+    }
+
+    @Test
+    void workspaceSettingsIncludedInBackupsRestoresAndAutoBackupDigest() throws Exception {
+        FileGymStore store = new FileGymStore(dir, false);
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Settings Owner", "9400000001", "");
+        WorkspaceSettings initialSettings = new WorkspaceSettings(
+                "Peak Barbell", "Main Branch", "101 Oak Street",
+                LocalTime.of(6, 0), LocalTime.of(22, 0),
+                EnumSet.allOf(DayOfWeek.class), Payment.Method.UPI, true);
+        store.saveSettings(initialSettings);
+        BackupEntry before = store.ensureRollingBackup();
+        assertNotNull(before);
+
+        WorkspaceSettings editedSettings = new WorkspaceSettings(
+                "Peak Barbell", "East Annex", "202 Pine Road",
+                LocalTime.of(7, 0), LocalTime.of(21, 0),
+                EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
+                Payment.Method.CASH, false);
+        store.saveSettings(editedSettings);
+
+        // Changing settings alone must trigger a new rolling auto backup (content digest includes settings).
+        Thread.sleep(5);
+        BackupEntry afterSettingChange = store.ensureRollingBackup();
+        assertNotEquals(before.file(), afterSettingChange.file());
+
+        FileGymStore.WorkspaceState restored = store.restoreBackup(before.file());
+        assertEquals("Main Branch", restored.settings().branch());
+        assertEquals(Payment.Method.UPI, restored.settings().paymentMethod());
+        assertTrue(restored.settings().renewalBadge());
+        assertEquals("Main Branch", WorkspaceSettings.load(store.settingsFile(), WorkspaceSettings.defaults(false)).branch());
+    }
+
+    @Test
+    void exportRejectsProtectedFilesAliasesAndInternalDirectories() throws Exception {
+        FileGymStore store = new FileGymStore(dir, false);
+        new GymService(store, CLOCK, new GymData()).saveMember("Export Guard", "9500000001", "");
+
+        assertThrows(IOException.class, () -> store.exportBackupCopy(store.databaseFile()));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("demo.db")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("gym.ser")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("live-settings.properties")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("workspace.txt")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("window.properties")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("application.lock")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(dir.resolve("nested").resolve("..").resolve("GYM.DB")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(store.backupDirectory().resolve("sneaky.db")));
+        assertThrows(IOException.class, () -> store.exportBackupCopy(store.legacyArchiveDirectory().resolve("sneaky.db")));
+
+        // Verify symlink alias targeting a protected workspace file cannot bypass export protection.
+        Path symlinkAlias = dir.resolve("exports").resolve("alias-to-gym.db");
+        Files.createDirectories(symlinkAlias.getParent());
+        try {
+            Files.createSymbolicLink(symlinkAlias, store.databaseFile());
+            assertThrows(IOException.class, () -> store.exportBackupCopy(symlinkAlias));
+        } catch (UnsupportedOperationException | IOException ignoredWithoutSymlinkPriv) {
+            // Unprivileged Windows accounts without Developer Mode cannot create symlinks; path-alias checks still run above.
+        }
+
+        // Verify export works cleanly outside protected workspace directories.
+        Path safeTarget = dir.resolve("exports").resolve("safe-backup.db");
+        BackupEntry exported = store.exportBackupCopy(safeTarget);
+        assertTrue(Files.isRegularFile(exported.file()));
+    }
+
+    @Test
+    void strictWorkspaceMetadataPreventsSwappedOrMissingIdentityAndSupportsV1ToV2Upgrade() throws Exception {
+        FileGymStore liveStore = new FileGymStore(dir, false);
+        new GymService(liveStore, CLOCK, new GymData()).saveMember("Identity Check", "9600000001", "");
+
+        // Missing/tampered workspace_kind metadata must be rejected.
+        try (Connection conn = SqliteDatabase.open(liveStore.databaseFile(), false);
+             Statement st = conn.createStatement()) {
+            st.execute("UPDATE metadata SET value = 'staging' WHERE key = 'workspace_kind'");
+        }
+        assertThrows(IOException.class, liveStore::loadWorkspace);
+
+        try (Connection conn = SqliteDatabase.open(liveStore.databaseFile(), false);
+             Statement st = conn.createStatement()) {
+            st.execute("DELETE FROM metadata WHERE key = 'workspace_kind'");
+        }
+        assertThrows(IOException.class, liveStore::loadWorkspace);
+
+        // Simulate Schema v1 database + sibling live-settings.properties upgrading safely to Schema v2.
+        Path v1Dir = dir.resolve("v1-upgrade");
+        FileGymStore v1Store = new FileGymStore(v1Dir, false);
+        new GymService(v1Store, CLOCK, new GymData()).saveMember("Legacy Sqlite User", "9700000001", "");
+        WorkspaceSettings savedProps = new WorkspaceSettings(
+                "V1 Gym", "Old Town", "Main Rd",
+                LocalTime.of(6, 0), LocalTime.of(22, 0),
+                EnumSet.allOf(DayOfWeek.class), Payment.Method.CASH, false);
+        savedProps.save(v1Store.settingsFile());
+        try (Connection conn = SqliteDatabase.open(v1Store.databaseFile(), false);
+             Statement st = conn.createStatement()) {
+            st.execute("DROP TABLE workspace_settings");
+            st.execute("UPDATE metadata SET value = '1' WHERE key = 'schema_version'");
+            st.execute("PRAGMA user_version = 1");
+        }
+
+        FileGymStore.WorkspaceState upgraded = new FileGymStore(v1Dir, false).loadWorkspace();
+        assertEquals("Legacy Sqlite User", upgraded.data().members().getFirst().name());
+        assertEquals("V1 Gym", upgraded.settings().gymName());
+        assertEquals(Payment.Method.CASH, upgraded.settings().paymentMethod());
+        try (Connection conn = SqliteDatabase.open(v1Store.databaseFile(), true);
+             Statement st = conn.createStatement();
+             var rs = st.executeQuery("PRAGMA user_version")) {
+            assertTrue(rs.next());
+            assertEquals(FileGymStore.SCHEMA_VERSION, rs.getInt(1));
+        }
+        assertTrue(v1Store.listBackups().stream().anyMatch(e -> e.kind() == BackupEntry.Kind.SAFETY),
+                "Upgrading v1 DB to v2 must create a pre-upgrade safety backup");
+    }
+
+    @Test
+    void directoryLockBlocksSecondConcurrentWriterAndAllowsReacquireAfterClose() throws Exception {
+        try (AutoCloseable firstLock = FileGymStore.lockDirectory(dir)) {
+            assertThrows(IOException.class, () -> FileGymStore.lockDirectory(dir));
+        }
+        try (AutoCloseable reacquired = FileGymStore.lockDirectory(dir)) {
+            assertNotNull(reacquired);
+        }
     }
 
     @Test

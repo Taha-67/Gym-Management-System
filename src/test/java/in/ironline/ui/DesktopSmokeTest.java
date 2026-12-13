@@ -1,6 +1,7 @@
 package in.ironline.ui;
 
 import in.ironline.model.*;
+import in.ironline.persistence.BackupEntry;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.RevenueReport;
@@ -1155,6 +1156,23 @@ class DesktopSmokeTest {
             TableView<?> table = (TableView<?>) reopened.lookup("#records-table");
             assertTrue(table.getItems().size() >= 2, "Manual backup should now appear alongside Auto snapshot");
             reopened.getScene().getWindow().hide();
+            return null;
+        });
+
+        // Verify full-workspace restore reverts both records and business settings together.
+        String branchBefore = fx(() -> app.settings().branch());
+        BackupEntry snapshotBeforeChange = app.store().createBackup(BackupEntry.Kind.MANUAL);
+        WorkspaceSettings changed = new WorkspaceSettings(app.settings().gymName(), "Temporary Override Branch",
+                app.settings().location(), app.settings().opens(), app.settings().closes(),
+                app.settings().openDays(), app.settings().paymentMethod(), app.settings().renewalBadge());
+        fx(() -> {
+            try {
+                app.saveSettings(changed);
+                app.restoreWorkspaceBackup(snapshotBeforeChange.file());
+            } catch (Exception ex) {
+                throw new RuntimeException(ex);
+            }
+            assertEquals(branchBefore, app.settings().branch());
             return null;
         });
     }

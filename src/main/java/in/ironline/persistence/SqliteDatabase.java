@@ -12,15 +12,23 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.*;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.*;
+import java.util.stream.Collectors;
 
-/** SQLite persistence engine, schema validator, and atomic backup helper for a single workspace. */
+/** SQLite persistence engine, strict identity/schema validator, and atomic snapshot helper. */
 final class SqliteDatabase {
-    static final int SCHEMA_VERSION = 1;
-    private static final Set<String> REQUIRED_TABLES = Set.of(
+    static final int SCHEMA_VERSION = 2;
+    private static final String FORMAT_ID = "gymstack-sqlite";
+    private static final Set<String> CORE_TABLES = Set.of(
             "metadata", "trainers", "members", "plans", "memberships", "payments", "activity"
+    );
+    private static final Set<String> V2_TABLES = Set.of(
+            "metadata", "trainers", "members", "plans", "memberships", "payments", "activity", "workspace_settings"
     );
 
     private SqliteDatabase() {}
@@ -38,7 +46,7 @@ final class SqliteDatabase {
         return DriverManager.getConnection(url, config.toProperties());
     }
 
-    static WorkspaceSnapshot readAndVerify(Path file) throws IOException {
+    static WorkspaceSnapshot readAndVerify(Path file, String expectedWorkspaceKind) throws IOException {
         if (!Files.exists(file)) return null;
         if (Files.isDirectory(file) || Files.size(file) == 0) {
             throw new IOException("Could not open " + file.getFileName()
@@ -55,11 +63,16 @@ final class SqliteDatabase {
                 throw new IOException(file.getFileName() + " uses schema v" + version
                         + ", which requires a newer version of GymStack. The existing file has been preserved.");
             }
-            verifyRequiredTables(conn, file);
+            verifyRequiredTables(conn, file, version >= 2 ? V2_TABLES : CORE_TABLES);
             Map<String, String> meta = readMetadata(conn);
+            validateMetadata(meta, file, version, expectedWorkspaceKind);
+            boolean demo = "demo".equals(meta.get("workspace_kind"));
             GymData data = readEntities(conn);
             validateDomainIntegrity(data);
-            return new WorkspaceSnapshot(data, meta, version);
+            WorkspaceSettings settings = version >= 2
+                    ? readSettings(conn)
+                    : WorkspaceSettings.defaults(demo);
+            return new WorkspaceSnapshot(data, settings, meta, version);
         } catch (SQLException | RuntimeException failure) {
             if (failure instanceof IOException io) throw io;
             throw new IOException("Could not open " + file.getFileName()
@@ -67,7 +80,10 @@ final class SqliteDatabase {
         }
     }
 
-    static void save(Path file, GymData data, boolean demo, Map<String, String> extraMeta) throws IOException {
+    static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
+                     Map<String, String> extraMeta) throws IOException {
+        String expectedKind = demo ? "demo" : "live";
+        WorkspaceSettings effectiveSettings = settings == null ? WorkspaceSettings.defaults(demo) : settings;
         validateDomainIntegrity(data);
         Files.createDirectories(file.getParent());
         if (!Files.exists(file)) {
@@ -75,11 +91,7 @@ final class SqliteDatabase {
             try {
                 Map<String, String> meta = new LinkedHashMap<>(extraMeta);
                 meta.putIfAbsent("created_at", Instant.now().toString());
-                writeBrandNew(staged, data, demo, meta);
-                WorkspaceSnapshot verified = readAndVerify(staged);
-                if (verified == null || !equivalent(data, verified.data())) {
-                    throw new IOException("Staged database verification failed.");
-                }
+                stageCopyVerified(data, effectiveSettings, demo, staged, meta);
                 Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally {
                 Files.deleteIfExists(staged);
@@ -87,16 +99,17 @@ final class SqliteDatabase {
             return;
         }
 
-        // Verify compatibility before opening read-write so newer schemas or corrupt DBs are never altered.
-        WorkspaceSnapshot current = readAndVerify(file);
+        WorkspaceSnapshot current = readAndVerify(file, expectedKind);
+        WorkspaceSettings settingsToPersist = settings != null ? settings : current.settings();
+        if (current.schemaVersion() < SCHEMA_VERSION) {
+            upgradeV1ToV2(file, demo, settingsToPersist);
+        }
         try (Connection conn = open(file, false)) {
-            if (current != null && current.schemaVersion() < SCHEMA_VERSION) {
-                upgradeInPlace(conn, current.schemaVersion());
-            }
             conn.setAutoCommit(false);
             try {
                 writeDataRows(conn, data);
-                upsertMetadata(conn, demo, extraMeta, data);
+                writeSettingsRow(conn, settingsToPersist);
+                upsertMetadata(conn, demo, extraMeta, data, settingsToPersist);
                 conn.commit();
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
@@ -107,11 +120,60 @@ final class SqliteDatabase {
         }
     }
 
-    static void stageCopyVerified(GymData data, boolean demo, Path destination, Map<String, String> extraMeta)
-            throws IOException {
-        writeBrandNew(destination, data, demo, extraMeta);
-        WorkspaceSnapshot verified = readAndVerify(destination);
-        if (verified == null || !equivalent(data, verified.data())) {
+    static void saveSettingsOnly(Path file, WorkspaceSettings settings, boolean demo) throws IOException {
+        Objects.requireNonNull(settings);
+        String expectedKind = demo ? "demo" : "live";
+        WorkspaceSnapshot current = readAndVerify(file, expectedKind);
+        if (current == null) {
+            throw new IOException("No workspace database exists to save settings.");
+        }
+        if (current.schemaVersion() < SCHEMA_VERSION) {
+            upgradeV1ToV2(file, demo, settings);
+            return;
+        }
+        try (Connection conn = open(file, false)) {
+            conn.setAutoCommit(false);
+            try {
+                writeSettingsRow(conn, settings);
+                upsertMetadata(conn, demo, Map.of(), current.data(), settings);
+                conn.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(conn);
+                throw failure;
+            }
+        } catch (SQLException | RuntimeException failure) {
+            throw new IOException("Could not save workspace settings cleanly. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void upgradeV1ToV2(Path file, boolean demo, WorkspaceSettings importedSettings) throws IOException {
+        String expectedKind = demo ? "demo" : "live";
+        WorkspaceSnapshot snap = readAndVerify(file, expectedKind);
+        if (snap == null || snap.schemaVersion() >= SCHEMA_VERSION) return;
+        WorkspaceSettings effective = importedSettings == null ? WorkspaceSettings.defaults(demo) : importedSettings;
+        try (Connection conn = open(file, false)) {
+            conn.setAutoCommit(false);
+            try (Statement st = conn.createStatement()) {
+                createSettingsTable(st);
+                writeSettingsRow(conn, effective);
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+                upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data(), effective);
+                conn.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(conn);
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            throw new IOException("Schema upgrade failed cleanly. Original file was preserved. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void stageCopyVerified(GymData data, WorkspaceSettings settings, boolean demo,
+                                  Path destination, Map<String, String> extraMeta) throws IOException {
+        WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(demo) : settings;
+        writeBrandNew(destination, data, effective, demo, extraMeta);
+        WorkspaceSnapshot verified = readAndVerify(destination, demo ? "demo" : "live");
+        if (verified == null || !equivalent(data, verified.data()) || !effective.equals(verified.settings())) {
             throw new IOException("Database verification failed after writing staged snapshot.");
         }
     }
@@ -124,17 +186,6 @@ final class SqliteDatabase {
             stmt.execute();
         } catch (SQLException failure) {
             throw new IOException("Could not create backup snapshot. " + failure.getMessage(), failure);
-        }
-    }
-
-    static void upgradeDatabaseFile(Path file, boolean demo) throws IOException {
-        WorkspaceSnapshot snap = readAndVerify(file);
-        if (snap == null || snap.schemaVersion() == SCHEMA_VERSION) return;
-        try (Connection conn = open(file, false)) {
-            upgradeInPlace(conn, snap.schemaVersion());
-            upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data());
-        } catch (SQLException failure) {
-            throw new IOException("Schema upgrade failed cleanly. Original file was preserved. " + failure.getMessage(), failure);
         }
     }
 
@@ -190,7 +241,7 @@ final class SqliteDatabase {
         return true;
     }
 
-    static String contentDigest(GymData data) {
+    static String contentDigest(GymData data, WorkspaceSettings settings) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             StringBuilder sb = new StringBuilder(1024);
@@ -220,14 +271,21 @@ final class SqliteDatabase {
                 sb.append("A|").append(a.date()).append('|').append(a.kind().name()).append('|').append(a.title())
                         .append('|').append(a.detail()).append('|').append(a.recordId()).append('\n');
             }
+            if (settings != null) {
+                sb.append("W|").append(settings.gymName()).append('|').append(settings.branch()).append('|')
+                        .append(settings.location()).append('|').append(settings.opens()).append('|')
+                        .append(settings.closes()).append('|')
+                        .append(settings.openDays().stream().sorted().map(DayOfWeek::name).collect(Collectors.joining(",")))
+                        .append('|').append(settings.paymentMethod()).append('|').append(settings.renewalBadge()).append('\n');
+            }
             return HexFormat.of().formatHex(md.digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException unreachable) {
             throw new IllegalStateException(unreachable);
         }
     }
 
-    private static void writeBrandNew(Path target, GymData data, boolean demo, Map<String, String> meta)
-            throws IOException {
+    private static void writeBrandNew(Path target, GymData data, WorkspaceSettings settings,
+                                      boolean demo, Map<String, String> meta) throws IOException {
         Files.deleteIfExists(target);
         try (Connection conn = open(target, false)) {
             conn.setAutoCommit(false);
@@ -235,7 +293,8 @@ final class SqliteDatabase {
                 createSchema(st);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 writeDataRows(conn, data);
-                upsertMetadata(conn, demo, meta, data);
+                writeSettingsRow(conn, settings);
+                upsertMetadata(conn, demo, meta, data, settings);
                 conn.commit();
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
@@ -313,20 +372,22 @@ final class SqliteDatabase {
                     detail TEXT NOT NULL,
                     record_id TEXT NULL
                 )""");
+        createSettingsTable(st);
     }
 
-    private static void upgradeInPlace(Connection conn, int fromVersion) throws SQLException {
-        conn.setAutoCommit(false);
-        try (Statement st = conn.createStatement()) {
-            // Sequential schema upgrade steps belong here as future versions are introduced.
-            if (fromVersion < SCHEMA_VERSION) {
-                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
-            }
-            conn.commit();
-        } catch (SQLException failure) {
-            rollbackQuietly(conn);
-            throw failure;
-        }
+    private static void createSettingsTable(Statement st) throws SQLException {
+        st.execute("""
+                CREATE TABLE IF NOT EXISTS workspace_settings (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    gym_name TEXT NOT NULL,
+                    branch TEXT NOT NULL,
+                    location TEXT NOT NULL,
+                    opens TEXT NOT NULL,
+                    closes TEXT NOT NULL,
+                    open_days TEXT NOT NULL,
+                    payment_method TEXT NOT NULL,
+                    renewal_badge INTEGER NOT NULL CHECK (renewal_badge IN (0, 1))
+                )""");
     }
 
     private static void writeDataRows(Connection conn, GymData data) throws SQLException {
@@ -431,13 +492,40 @@ final class SqliteDatabase {
         }
     }
 
-    private static void upsertMetadata(Connection conn, boolean demo, Map<String, String> extra, GymData data)
-            throws SQLException {
+    private static void writeSettingsRow(Connection conn, WorkspaceSettings settings) throws SQLException {
+        String openDays = settings.openDays().stream().sorted().map(DayOfWeek::name).collect(Collectors.joining(","));
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO workspace_settings(id, gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge)
+                VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    gym_name=excluded.gym_name,
+                    branch=excluded.branch,
+                    location=excluded.location,
+                    opens=excluded.opens,
+                    closes=excluded.closes,
+                    open_days=excluded.open_days,
+                    payment_method=excluded.payment_method,
+                    renewal_badge=excluded.renewal_badge
+                """)) {
+            ps.setString(1, settings.gymName());
+            ps.setString(2, settings.branch());
+            ps.setString(3, settings.location());
+            ps.setString(4, settings.opens() == null ? "" : settings.opens().toString());
+            ps.setString(5, settings.closes() == null ? "" : settings.closes().toString());
+            ps.setString(6, openDays);
+            ps.setString(7, settings.paymentMethod() == null ? "" : settings.paymentMethod().name());
+            ps.setInt(8, settings.renewalBadge() ? 1 : 0);
+            ps.executeUpdate();
+        }
+    }
+
+    private static void upsertMetadata(Connection conn, boolean demo, Map<String, String> extra,
+                                       GymData data, WorkspaceSettings settings) throws SQLException {
         Map<String, String> entries = new LinkedHashMap<>();
-        entries.put("format", "gymstack-sqlite");
+        entries.put("format", FORMAT_ID);
         entries.put("schema_version", Integer.toString(SCHEMA_VERSION));
         entries.put("workspace_kind", demo ? "demo" : "live");
-        entries.put("content_digest", contentDigest(data));
+        entries.put("content_digest", contentDigest(data, settings));
         entries.put("last_saved_at", Instant.now().toString());
         entries.putAll(extra);
         try (PreparedStatement ps = conn.prepareStatement(
@@ -466,14 +554,33 @@ final class SqliteDatabase {
         }
     }
 
-    private static void verifyRequiredTables(Connection conn, Path file) throws SQLException, IOException {
+    private static void verifyRequiredTables(Connection conn, Path file, Set<String> required) throws SQLException, IOException {
         Set<String> present = new HashSet<>();
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type='table'")) {
             while (rs.next()) present.add(rs.getString(1));
         }
-        if (!present.containsAll(REQUIRED_TABLES)) {
+        if (!present.containsAll(required)) {
             throw new IOException(file.getFileName() + " is missing required workspace tables. The file has been preserved.");
+        }
+    }
+
+    private static void validateMetadata(Map<String, String> meta, Path file, int version,
+                                         String expectedWorkspaceKind) throws IOException {
+        if (!FORMAT_ID.equals(meta.get("format"))) {
+            throw new IOException(file.getFileName() + " is missing a valid GymStack format marker. The file has been preserved.");
+        }
+        String kind = meta.get("workspace_kind");
+        if (!"demo".equals(kind) && !"live".equals(kind)) {
+            throw new IOException(file.getFileName() + " is missing a valid workspace identity (demo/live). The file has been preserved.");
+        }
+        if (expectedWorkspaceKind != null && !expectedWorkspaceKind.equals(kind)) {
+            throw new IOException(file.getFileName() + " belongs to the " + kind
+                    + " workspace and cannot be loaded or restored into " + expectedWorkspaceKind + ".");
+        }
+        String metaVer = meta.get("schema_version");
+        if (!Integer.toString(version).equals(metaVer)) {
+            throw new IOException(file.getFileName() + " has inconsistent schema metadata. The file has been preserved.");
         }
     }
 
@@ -484,6 +591,35 @@ final class SqliteDatabase {
             while (rs.next()) meta.put(rs.getString(1), rs.getString(2));
         }
         return meta;
+    }
+
+    private static WorkspaceSettings readSettings(Connection conn) throws SQLException, IOException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge FROM workspace_settings WHERE id = 1")) {
+            if (!rs.next()) {
+                throw new IOException("Workspace settings row is missing from database.");
+            }
+            var days = EnumSet.noneOf(DayOfWeek.class);
+            String openDaysRaw = Objects.requireNonNull(rs.getString(6));
+            if (!openDaysRaw.isEmpty()) {
+                for (String day : openDaysRaw.split(",")) days.add(DayOfWeek.valueOf(day));
+            }
+            String opensRaw = Objects.requireNonNull(rs.getString(4));
+            String closesRaw = Objects.requireNonNull(rs.getString(5));
+            String methodRaw = Objects.requireNonNull(rs.getString(7));
+            return new WorkspaceSettings(
+                    Objects.requireNonNull(rs.getString(1)),
+                    Objects.requireNonNull(rs.getString(2)),
+                    Objects.requireNonNull(rs.getString(3)),
+                    opensRaw.isEmpty() ? null : LocalTime.parse(opensRaw),
+                    closesRaw.isEmpty() ? null : LocalTime.parse(closesRaw),
+                    days,
+                    methodRaw.isEmpty() ? null : Payment.Method.valueOf(methodRaw),
+                    rs.getInt(8) != 0);
+        } catch (IllegalArgumentException | DateTimeParseException invalid) {
+            throw new IOException("Stored workspace settings contain invalid values.", invalid);
+        }
     }
 
     private static GymData readEntities(Connection conn) throws SQLException {
@@ -608,5 +744,5 @@ final class SqliteDatabase {
         }
     }
 
-    record WorkspaceSnapshot(GymData data, Map<String, String> metadata, int schemaVersion) {}
+    record WorkspaceSnapshot(GymData data, WorkspaceSettings settings, Map<String, String> metadata, int schemaVersion) {}
 }

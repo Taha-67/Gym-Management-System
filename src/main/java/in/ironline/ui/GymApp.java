@@ -1,6 +1,7 @@
 package in.ironline.ui;
 
 import in.ironline.model.GymData;
+import in.ironline.model.WorkspaceSettings;
 import in.ironline.persistence.FileGymStore;
 import in.ironline.service.DemoData;
 import in.ironline.service.GymService;
@@ -137,21 +138,35 @@ public final class GymApp extends Application {
 
     private Workspace open(boolean demo) throws IOException {
         FileGymStore nextStore = new FileGymStore(directory, demo);
+        WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
+        boolean settingsFallbackWarning = false;
+        FileGymStore.WorkspaceState preLoaded = nextStore.loadWorkspace();
+        if (preLoaded == null && Files.exists(settingsPath(demo))) {
+            try {
+                WorkspaceSettings.load(settingsPath(demo), defaults);
+            } catch (IOException unreadable) {
+                settingsFallbackWarning = true;
+            }
+        }
         GymService service = new GymService(nextStore, clock,
                 demo ? DemoData.create(LocalDate.now(clock)) : new GymData());
+        FileGymStore.WorkspaceState loaded = preLoaded != null ? preLoaded : nextStore.loadWorkspace();
+        WorkspaceSettings resolvedSettings = loaded != null && loaded.settings() != null ? loaded.settings() : defaults;
+        settingsFallbackWarning = settingsFallbackWarning || (loaded != null && loaded.settingsFallbackWarning());
+        if (!settingsFallbackWarning) {
+            try {
+                resolvedSettings.save(settingsPath(demo));
+            } catch (IOException ignored) {
+                // SQLite holds the authoritative settings copy.
+            }
+        }
         String backupWarning = null;
         try {
             nextStore.ensureRollingBackup();
         } catch (IOException backupFailure) {
             backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
         }
-        WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
-        try {
-            return new Workspace(demo, nextStore, service,
-                    WorkspaceSettings.load(settingsPath(demo), defaults), false, backupWarning);
-        } catch (IOException unreadable) {
-            return new Workspace(demo, nextStore, service, defaults, true, backupWarning);
-        }
+        return new Workspace(demo, nextStore, service, resolvedSettings, settingsFallbackWarning, backupWarning);
     }
 
     private void use(Workspace workspace) {
@@ -169,25 +184,36 @@ public final class GymApp extends Application {
     FileGymStore store() { return store; }
 
     void saveSettings(WorkspaceSettings updated) throws IOException {
-        updated.save(settingsPath(demo));
+        store.saveSettings(updated);
         settings = updated;
-    }
-
-    void restoreWorkspaceBackup(Path source) throws IOException {
-        store.restoreBackup(source);
-        service.reload();
         store.ensureRollingBackup();
     }
 
-    void restoreStartupBackup(boolean targetDemo, Path source, Runnable onFailureNotice) {
+    void restoreWorkspaceBackup(Path source) throws IOException {
+        FileGymStore.WorkspaceState restored = store.restoreBackup(source);
+        service.reload();
+        if (restored.settings() != null) {
+            settings = restored.settings();
+        }
+        store.ensureRollingBackup();
+    }
+
+    void restoreStartupBackup(boolean targetDemo, Path source, Runnable onSuccess, Consumer<String> onFailure) {
         run(() -> {
+            if (lock == null) lock = FileGymStore.lockDirectory(directory);
             new FileGymStore(directory, targetDemo).restoreBackup(source);
             return null;
-        }, ignored -> load(), message -> onFailureNotice.run());
+        }, ignored -> {
+            if (onSuccess != null) onSuccess.run();
+            load();
+        }, message -> {
+            if (onFailure != null) onFailure.accept(message);
+        });
     }
 
     private void switchToDemoFromError() {
         run(() -> {
+            if (lock == null) lock = FileGymStore.lockDirectory(directory);
             writeWorkspaceMarker(true);
             return null;
         }, ignored -> load(), message -> startupError(message, false));
