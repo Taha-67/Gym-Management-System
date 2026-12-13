@@ -20,7 +20,14 @@ nav{display:flex;gap:clamp(.7rem,3vw,2.4rem);align-items:center;flex-wrap:wrap}
 nav a,.site-foot>a:last-child{font-size:.86rem;color:var(--muted);text-decoration:none}
 nav a:last-child{color:var(--sage)}
 .hero{position:relative;isolation:isolate;padding-top:clamp(3rem,8vw,7rem)}
-.hero-art{position:absolute;z-index:-1;inset:0 0 auto;height:75%;background:linear-gradient(90deg,var(--base) 10%,transparent 85%),linear-gradient(0deg,var(--base),transparent 64%),url(assets/gym.webp) 67% 0%/auto 82% no-repeat;opacity:.78}
+.hero-art{
+  position:absolute;z-index:-1;inset:0 0 auto;height:clamp(15.5rem,23vw,21rem);
+  background:linear-gradient(90deg,var(--base) 12%,rgba(12,16,16,.42) 58%,transparent 96%),
+             linear-gradient(0deg,var(--base),transparent 52%),
+             url(assets/gym.webp) right top/auto 100% no-repeat;
+  opacity:.82;
+}
+.hero h1 span{color:var(--sage)}
 .hero-copy{max-width:690px}
 .eyebrow{color:var(--sage);font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;font-weight:650}
 h1{font-size:clamp(4rem,10.8vw,10rem);line-height:.88;letter-spacing:-.088em;margin:.23em 0}
@@ -56,5 +63,5 @@ dd,.note{color:var(--muted);font-size:.9rem;margin-top:.35rem}
 .download .note{margin-top:1rem}
 .site-foot{border:0;border-top:1px solid var(--line)}
 @media(max-width:800px){.wrap{width:calc(100% - 40px)}.walkthrough,.architecture{grid-template-columns:1fr;gap:1.1rem}.steps{display:grid;grid-template-columns:repeat(2,1fr)}}
-@media(max-width:560px){.wrap{width:calc(100% - 28px)}.site-head{align-items:flex-start;gap:.7rem}.site-head nav{justify-content:flex-end;line-height:1.2}.site-head nav a{font-size:.75rem}.hero-art{background-size:auto,auto,auto 70%;background-position:0 0,0 0,72% 0}.hero-screen figcaption{flex-direction:column;gap:0}.demo-callout{grid-template-columns:1fr}.demo-callout img{max-height:290px;justify-self:start}.button{font-size:.8rem}}
+@media(max-width:560px){.wrap{width:calc(100% - 28px)}.site-head{align-items:flex-start;gap:.7rem}.site-head nav{justify-content:flex-end;line-height:1.2}.site-head nav a{font-size:.75rem}.hero-art{background-size:auto,auto,auto 85%}.hero-screen figcaption{flex-direction:column;gap:0}.demo-callout{grid-template-columns:1fr}.demo-callout img{max-height:290px;justify-self:start}.button{font-size:.8rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
