@@ -204,6 +204,177 @@ public final class PdfDocuments {
         }
     }
 
+    public static byte[] reportPdf(BusinessReports.ReportSnapshot snap, BusinessReports.ReportKind kind,
+                                   WorkspaceSettings settings, boolean demo) throws IOException {
+        WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(demo) : settings;
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Fonts fonts = loadFonts(doc);
+            List<String> headers = reportHeaders(kind);
+            float[] widths = reportColWidths(kind);
+            List<List<String>> rows = reportRows(snap, kind, effective);
+
+            int rowIdx = 0;
+            int pageNum = 0;
+            do {
+                pageNum++;
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                float pageW = page.getMediaBox().getWidth();
+                float pageH = page.getMediaBox().getHeight();
+                float contentW = pageW - MARGIN * 2;
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    float y = pageH - MARGIN;
+                    if (pageNum == 1) {
+                        float headerH = 98f;
+                        fillRect(cs, MARGIN, y - headerH, contentW, headerH, OBSIDIAN);
+                        fillRect(cs, MARGIN, y - 4, contentW, 4, SAGE);
+                        String gymTitle = effective.gymName().isBlank() ? "GymStack" : effective.gymName();
+                        drawText(cs, fonts.semiBold, 15, Color.WHITE, MARGIN + 18, y - 30, gymTitle);
+                        String meta = joinNonBlank(" · ", effective.branch(), effective.location(), effective.taxId().isBlank() ? "" : "Tax ID: " + effective.taxId());
+                        if (!meta.isBlank()) {
+                            drawText(cs, fonts.regular, 9, new Color(195, 206, 199), MARGIN + 18, y - 48, meta);
+                        }
+                        drawText(cs, fonts.medium, 10.5f, SAGE_LIGHT, MARGIN + 18, y - 70, kind.title());
+                        drawRightText(cs, fonts.semiBold, 10, Color.WHITE, pageW - MARGIN - 18, y - 30, snap.range().label());
+                        drawRightText(cs, fonts.regular, 9, new Color(195, 206, 199), pageW - MARGIN - 18, y - 48,
+                                "As of " + Formats.date(snap.generatedOn(), effective));
+                        if (demo) {
+                            drawRightText(cs, fonts.semiBold, 8.5f, SAGE_LIGHT, pageW - MARGIN - 18, y - 70, "DEMO WORKSPACE");
+                        }
+                        y -= (headerH + 14);
+
+                        // KPI summary bar
+                        float kpiW = (contentW - 24) / 3f;
+                        float kpiH = 54f;
+                        drawKpiBox(cs, fonts, MARGIN, y - kpiH, kpiW, kpiH,
+                                "COLLECTED (" + snap.paymentCount() + " PAYMENTS)",
+                                Formats.moneyTotals(snap.collectedByCurrency(), effective));
+                        drawKpiBox(cs, fonts, MARGIN + kpiW + 12, y - kpiH, kpiW, kpiH,
+                                "ACTIVE / EXPIRING MEMBERS",
+                                (snap.activeMembers() + snap.expiringMembers()) + " of " + snap.totalMembers());
+                        drawKpiBox(cs, fonts, MARGIN + (kpiW + 12) * 2, y - kpiH, kpiW, kpiH,
+                                "UNPAID SUBSCRIPTIONS (" + snap.unpaidSubscriptionsCount() + ")",
+                                Formats.moneyTotals(snap.unpaidByCurrency(), effective));
+                        y -= (kpiH + 16);
+                    } else {
+                        drawText(cs, fonts.semiBold, 11, INK, MARGIN, y - 16,
+                                kind.title() + " (" + snap.range().label() + ") — continued");
+                        y -= 30;
+                    }
+
+                    // Table Header
+                    float thH = 26f;
+                    fillRect(cs, MARGIN, y - thH, contentW, thH, SLATE_PANEL);
+                    float colX = MARGIN + 10;
+                    for (int c = 0; c < headers.size(); c++) {
+                        drawText(cs, fonts.semiBold, 8.5f, Color.WHITE, colX, y - 17, headers.get(c).toUpperCase(Locale.ROOT));
+                        colX += widths[c];
+                    }
+                    y -= thH;
+
+                    float rowH = 24f;
+                    if (rows.isEmpty()) {
+                        fillRect(cs, MARGIN, y - 34, contentW, 34, TINT_BG);
+                        strokeRect(cs, MARGIN, y - 34, contentW, 34, BORDER);
+                        drawText(cs, fonts.regular, 9.5f, MUTED, MARGIN + 12, y - 21, "No matching records in the selected date range.");
+                    } else {
+                        int rowsDrawnOnPage = 0;
+                        while (rowIdx < rows.size() && y - rowH >= MARGIN + 30) {
+                            List<String> row = rows.get(rowIdx++);
+                            if (rowsDrawnOnPage % 2 == 1) {
+                                fillRect(cs, MARGIN, y - rowH, contentW, rowH, TINT_BG);
+                            }
+                            strokeRect(cs, MARGIN, y - rowH, contentW, rowH, BORDER);
+                            float rx = MARGIN + 10;
+                            for (int c = 0; c < row.size(); c++) {
+                                String cellText = fitText(fonts.regular, 8.8f, row.get(c), widths[c] - 8);
+                                drawText(cs, fonts.regular, 8.8f, INK, rx, y - 16, cellText);
+                                rx += widths[c];
+                            }
+                            y -= rowH;
+                            rowsDrawnOnPage++;
+                        }
+                    }
+
+                    drawText(cs, fonts.regular, 8f, MUTED, MARGIN, MARGIN - 12,
+                            "GymStack Business Report · " + (demo ? "Demo workspace" : "Live workspace"));
+                    drawRightText(cs, fonts.regular, 8f, MUTED, pageW - MARGIN, MARGIN - 12, "Page " + pageNum);
+                }
+            } while (rowIdx < rows.size());
+
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void drawKpiBox(PDPageContentStream cs, Fonts fonts, float x, float y, float w, float h,
+                                   String label, String value) throws IOException {
+        drawCard(cs, x, y, w, h);
+        drawText(cs, fonts.semiBold, 7.5f, MUTED, x + 10, y + h - 16, label);
+        String fitted = fitText(fonts.semiBold, 11.5f, value, w - 20);
+        drawText(cs, fonts.semiBold, 11.5f, INK, x + 10, y + 14, fitted);
+    }
+
+    private static List<String> reportHeaders(BusinessReports.ReportKind kind) {
+        return switch (kind) {
+            case REVENUE -> List.of("Payment method", "Count", "Share", "Collected");
+            case MEMBERSHIPS -> List.of("Plan", "Term", "Fee", "Starts", "Active", "Unpaid", "Collected");
+            case RENEWALS -> List.of("Member", "Plan", "End date", "Status", "Fee status", "Amount");
+            case LEDGER -> List.of("Receipt", "Paid on", "Member", "Plan", "Method", "Amount");
+        };
+    }
+
+    private static float[] reportColWidths(BusinessReports.ReportKind kind) {
+        return switch (kind) {
+            case REVENUE -> new float[]{165, 80, 90, 160};
+            case MEMBERSHIPS -> new float[]{110, 65, 70, 50, 50, 50, 100};
+            case RENEWALS -> new float[]{115, 90, 75, 75, 65, 75};
+            case LEDGER -> new float[]{95, 75, 105, 80, 70, 70};
+        };
+    }
+
+    private static List<List<String>> reportRows(BusinessReports.ReportSnapshot snap, BusinessReports.ReportKind kind,
+                                                 WorkspaceSettings settings) {
+        return switch (kind) {
+            case REVENUE -> snap.methodBreakdown().stream().map(m -> List.of(
+                    m.method().toString(),
+                    Integer.toString(m.paymentCount()),
+                    String.format(Locale.ROOT, "%.1f%%", m.sharePercent()),
+                    m.totalsByCurrency().isEmpty()
+                            ? Formats.money(java.math.BigDecimal.ZERO, settings.currencyCode(), settings)
+                            : Formats.moneyTotals(m.totalsByCurrency(), settings))).toList();
+            case MEMBERSHIPS -> snap.planBreakdown().stream().map(p -> List.of(
+                    p.planName(), p.term().toString(),
+                    Formats.money(p.listedFee(), p.currencyCode(), settings),
+                    Long.toString(p.startsInRange()),
+                    Long.toString(p.activeSubscribers()),
+                    Long.toString(p.unpaidCount()),
+                    p.collectedByCurrency().isEmpty()
+                            ? Formats.money(java.math.BigDecimal.ZERO, p.currencyCode(), settings)
+                            : Formats.moneyTotals(p.collectedByCurrency(), settings))).toList();
+            case RENEWALS -> snap.renewalPipeline().stream().map(r -> List.of(
+                    r.memberName(), r.planName(),
+                    Formats.date(r.endDate(), settings),
+                    r.status().toString(),
+                    r.paid() ? "Paid" : "Unpaid",
+                    Formats.money(r.fee(), r.currencyCode(), settings))).toList();
+            case LEDGER -> snap.ledgerPayments().stream().map(p -> List.of(
+                    p.receiptNumber(),
+                    Formats.date(p.paidOn(), settings),
+                    p.memberName(), p.planName(), p.method().toString(),
+                    Formats.money(p.amount(), p.currencyCode(), settings))).toList();
+        };
+    }
+
+    private static String fitText(PDFont font, float size, String text, float maxWidth) throws IOException {
+        String safe = sanitize(font, text);
+        if (textWidth(font, size, safe) <= maxWidth) return safe;
+        while (safe.length() > 1 && textWidth(font, size, safe + "…") > maxWidth) {
+            safe = safe.substring(0, safe.length() - 1);
+        }
+        return safe + "…";
+    }
+
     static Fonts loadFonts(PDDocument doc) throws IOException {
         PDType0Font regular = loadTtf(doc, "/in/ironline/ui/fonts/Inter-Regular.ttf");
         PDType0Font medium = loadTtf(doc, "/in/ironline/ui/fonts/Inter-Medium.ttf");

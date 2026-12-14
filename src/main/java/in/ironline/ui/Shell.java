@@ -44,7 +44,8 @@ final class Shell {
         MEMBERS("Members", Glyph.MEMBERS),
         TRAINERS("Trainers", Glyph.TRAINERS),
         MEMBERSHIPS("Memberships", Glyph.PLANS),
-        PAYMENTS("Payments", Glyph.PAYMENTS);
+        PAYMENTS("Payments", Glyph.PAYMENTS),
+        REPORTS("Reports", Glyph.CHART);
 
         final String title;
         final Glyph icon;
@@ -81,6 +82,7 @@ final class Shell {
     private final Popup alertsPopup = new Popup();
     private final Forms forms;
     private final RecordPages records;
+    private final ReportsPage reportsPage;
 
     private VBox sidebarDock;
     private MenuButton workspaceMenu;
@@ -104,6 +106,7 @@ final class Shell {
         this.app = app;
         forms = new Forms(app, this);
         records = new RecordPages(this);
+        reportsPage = new ReportsPage(app, this);
 
         shellRoot.getStyleClass().add("app-shell");
         shellRoot.getChildren().add(frame);
@@ -302,7 +305,9 @@ final class Shell {
         plansLink.setToggleGroup(group);
         plansLink.setTooltip(new Tooltip("Plans"));
         plansLink.setOnAction(e -> openPlans());
-        navItemsBox.getChildren().add(plansLink);
+        navItemsBox.getChildren().remove(plansLink);
+        int membershipsIndex = navItemsBox.getChildren().indexOf(navigation.get(Section.MEMBERSHIPS));
+        navItemsBox.getChildren().add(membershipsIndex + 1, plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
         Button settings = Ui.button("Settings", Glyph.SETTINGS, "rail-shortcut", forms::workspaceSettings);
         settings.setId("workspace-settings");
@@ -491,6 +496,7 @@ final class Shell {
             case TRAINERS -> records.trainers(summary);
             case MEMBERSHIPS -> showPlans ? records.plans() : records.memberships(summary);
             case PAYMENTS -> records.payments();
+            case REPORTS -> reportsPage.build();
         };
         Node outgoing = main.getCenter();
         boolean changedPage = outgoing != null && !java.util.Objects.equals(page.getId(), outgoing.getId());
@@ -522,6 +528,7 @@ final class Shell {
         back.clear();
         forward.clear();
         records.clearFilters();
+        reportsPage.resetDefaults();
         revenuePeriod = Revenue.Period.SIX;
         section = Section.DASHBOARD;
         showPlans = false;
