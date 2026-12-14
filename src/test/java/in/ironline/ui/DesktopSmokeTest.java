@@ -92,6 +92,7 @@ class DesktopSmokeTest {
             assertEquals("North branch", fx(() -> app.settings().branch()));
             assertFalse(fx(() -> app.settings().renewalBadge()));
             verifyBackupsDialog(evidence);
+            verifyV140DesktopFeatures(evidence);
             fx(() -> { root("#workspace-menu", MenuButton.class).getItems().getLast().fire(); return null; });
             captureScene(dialog().getScene(), evidence.resolve("reset-demo-dialog.png"));
             fireDialog();
@@ -861,7 +862,7 @@ class DesktopSmokeTest {
         fill("#member-name", "Mina Example");
         fill("#member-phone", "bad number");
         fireDialog();
-        await(() -> "Enter a 10-digit phone number, optionally prefixed with +91.".equals(error()));
+        await(() -> "Enter a 10-digit phone number or an international number with +country code.".equals(error()));
         assertEquals(0, fx(() -> app.service().data().members().size()));
         await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#form-error")));
         captureScene(dialog().getScene(), evidence.resolve("member-validation.png"));
@@ -1173,6 +1174,48 @@ class DesktopSmokeTest {
                 throw new RuntimeException(ex);
             }
             assertEquals(branchBefore, app.settings().branch());
+            return null;
+        });
+    }
+
+    private void verifyV140DesktopFeatures(Path evidence) throws Exception {
+        resize(1366, 768);
+        press("#nav-reports");
+        await(() -> root("#page-reports", Pane.class) != null && root("#report-kpi-revenue", Label.class) != null);
+        Thread.sleep(220);
+        fx(() -> {
+            assertNotNull(root("#report-kpi-revenue", Label.class).getText());
+            assertTrue(root("#records-table", TableView.class).getItems().size() >= 4);
+            return null;
+        });
+        capture(stage, evidence.resolve("reports.png"));
+        for (String tabId : List.of("#report-tab-memberships", "#report-tab-renewals", "#report-tab-ledger", "#report-tab-revenue")) {
+            press(tabId);
+            Thread.sleep(100);
+        }
+        press("#nav-payments");
+        await(() -> root("#records-table", TableView.class) != null);
+        selectRow(0);
+        clickAction("Details");
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage)
+                && dialog().lookup("#receipt-save-pdf") != null);
+        Thread.sleep(150);
+        captureScene(dialog().getScene(), evidence.resolve("receipt-details.png"));
+        fx(() -> {
+            ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire();
+            return null;
+        });
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().stream()
+                    .filter(item -> "Import CSV…".equals(item.getText())).findFirst().orElseThrow().fire();
+            return null;
+        });
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w -> w != stage)
+                && dialog().lookup("#csv-import-kind") != null);
+        Thread.sleep(150);
+        captureScene(dialog().getScene(), evidence.resolve("csv-import.png"));
+        fx(() -> {
+            ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire();
             return null;
         });
     }

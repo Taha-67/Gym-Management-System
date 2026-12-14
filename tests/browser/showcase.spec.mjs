@@ -292,7 +292,7 @@ test('the six demo tabs share the same photographic hero at each viewport size',
     });
     const expected = await geometry();
     expect(photo[0]).toContain('gym.webp');
-    for (const name of ['Members', 'Trainers', 'Memberships', 'Payments', 'Plans']) {
+    for (const name of ['Members', 'Trainers', 'Memberships', 'Payments', 'Plans', 'Reports']) {
       await page.locator('#navigation').getByRole('button', { name, exact: true }).click();
       await expect(banner.getByRole('heading', { name, exact: true })).toBeVisible();
       expect(await geometry()).toEqual(expected);
@@ -315,4 +315,61 @@ test('the six demo tabs share the same photographic hero at each viewport size',
       expect(await page.locator('main').evaluate(node => getComputedStyle(node).backgroundImage)).toBe('none');
     }
   }
+});
+
+test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in browser demo', async ({ page }) => {
+  await page.goto('demo/');
+  const dialog = page.getByRole('dialog');
+
+  // Switch currency to USD and set receipt prefix + tax ID
+  await button(page, 'Settings').click();
+  await dialog.getByLabel('Workspace currency').selectOption('USD');
+  await dialog.getByLabel('Date format').selectOption('MEDIUM_MDY');
+  await dialog.getByLabel('Receipt prefix').fill('ACME');
+  await dialog.getByLabel('Tax / GST ID').fill('TAX-9901');
+  await button(dialog, 'Save preferences').click();
+
+  // Historical INR payments retain INR symbol, while new USD plan & payment use USD + ACME prefix
+  await nav(page, 'Plans').click();
+  await button(page, 'Add plan').click();
+  await dialog.getByLabel('Plan name').fill('Global Pro');
+  await dialog.getByLabel('Fee in USD').fill('75.50');
+  await button(dialog, 'Save plan').click();
+  await expect(row(page, 'Global Pro')).toContainText('$75.50');
+
+  await nav(page, 'Memberships').click();
+  await button(page, 'Add subscription').click();
+  await dialog.getByLabel('Member', { exact: true }).selectOption({ label: 'Meera Paul' });
+  await dialog.getByLabel('Plan', { exact: true }).selectOption({ index: 4 });
+  await button(dialog, 'Save subscription').click();
+
+  await nav(page, 'Payments').click();
+  await button(page, 'Record fee').click();
+  await select(dialog.getByLabel('Subscription', { exact: true }), /Meera Paul/);
+  await button(dialog, 'Save payment').click();
+  await expect(row(page, 'Meera Paul')).toContainText('$75.50');
+  await expect(row(page, 'Meera Paul')).toContainText('ACME-');
+  await button(row(page, 'Meera Paul'), 'Receipt').click();
+  await expect(dialog).toContainText('TAX-9901');
+  await expect(dialog).toContainText('$75.50');
+  await expect(dialog).toContainText('DEMO / SAMPLE RECEIPT');
+  await page.keyboard.press('Escape');
+
+  // CSV Import preview & duplicate check
+  await nav(page, 'Members').click();
+  await button(page, 'Import CSV').click();
+  const csvBuffer = Buffer.from('Name,Phone,Email\nElena Vance,9876500111,elena@example.invalid\nDup Member,9800000100,\n', 'utf8');
+  await page.locator('#csv-file-input').setInputFiles({ name: 'members.csv', mimeType: 'text/csv', buffer: csvBuffer });
+  await expect(page.locator('#csv-preview-area')).toContainText('1 ready');
+  await expect(page.locator('#csv-preview-area')).toContainText('1 duplicates skipped');
+  await page.locator('#csv-commit-btn').click();
+  await expect(row(page, 'Elena Vance')).toBeVisible();
+
+  // Reports navigation & category switching + Axe accessibility verification
+  await nav(page, 'Reports').click();
+  for (const label of ['Plans & Status', 'Renewals & Unpaid', 'Payment Ledger', 'Revenue']) {
+    await button(page, label).click();
+    await expect(page.locator('main table').first()).toBeVisible();
+  }
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
