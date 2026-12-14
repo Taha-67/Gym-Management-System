@@ -72,10 +72,19 @@ class BusinessReportsTest {
                 () -> BusinessReports.DateRange.custom(TODAY, TODAY.minusDays(1), null, settings));
 
         // Verify all 4 CSV report formats & spreadsheet injection protection on Meera =Evil -> renewal CSV
+        String revenueCsv = BusinessReports.toCsv(snap, BusinessReports.ReportKind.REVENUE, settings);
+        assertTrue(revenueCsv.contains("Count Share (%)") && revenueCsv.contains("Collected in Range"));
+        String planCsv = BusinessReports.toCsv(snap, BusinessReports.ReportKind.MEMBERSHIPS, settings);
+        assertTrue(planCsv.contains("Active Now") && planCsv.contains("Unpaid Now"));
         String renewalCsv = BusinessReports.toCsv(snap, BusinessReports.ReportKind.RENEWALS, settings);
         assertTrue(renewalCsv.contains("Meera =Evil")); // starts with M, safe
         String ledgerCsv = BusinessReports.toCsv(snap, BusinessReports.ReportKind.LEDGER, settings);
         assertTrue(ledgerCsv.contains("GS-2026-0001") && ledgerCsv.contains("GS-2026-0002"));
+
+        // Verify mixed-currency method breakdown separates INR and USD cleanly
+        var cardRow = snap.methodBreakdown().stream().filter(m -> m.method() == Payment.Method.CARD).findFirst().orElseThrow();
+        assertEquals(new BigDecimal("120.00"), cardRow.totalsByCurrency().get("USD"));
+        assertFalse(cardRow.totalsByCurrency().containsKey("INR"));
 
         // Verify PDF export across all 4 ReportKind tabs parses cleanly via PDFBox
         for (BusinessReports.ReportKind kind : BusinessReports.ReportKind.values()) {

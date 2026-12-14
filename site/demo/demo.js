@@ -253,20 +253,20 @@ function reportsView() {
   }
   const rep = businessReport(state, reportState.from, reportState.through, refDate);
   const kpiHtml = '<div class="report-kpis">' +
-    panel('Collected in range', '<p class="metric">' + moneyTotals(rep.collected, s) + '</p><small>' + rep.filteredPayments.length + ' payments</small>') +
-    panel('Active & expiring', '<p class="metric">' + state.members.filter(m => ['Active', 'Expiring'].includes(currentMemberStatus(state, m.id, refDate))).length + ' / ' + state.members.length + '</p><small>Across all plans</small>') +
-    panel('Renewal / unpaid queue', '<p class="metric">' + rep.renewals.length + '</p><small>' + rep.unpaidCount + ' unpaid subscriptions</small>') +
+    panel('Collected in range', '<p class="metric">' + moneyTotals(rep.collected, s) + '</p><small>' + rep.filteredPayments.length + ' payments in selected dates</small>') +
+    panel('Current active members', '<p class="metric">' + state.members.filter(m => ['Active', 'Expiring'].includes(currentMemberStatus(state, m.id, refDate))).length + ' / ' + state.members.length + '</p><small>As of today · all plans</small>') +
+    panel('Current renewal / unpaid queue', '<p class="metric">' + rep.renewals.length + '</p><small>' + rep.unpaidCount + ' open unpaid terms as of today</small>') +
     '</div>';
 
   let detailHtml = '';
   if (reportState.tab === 'revenue') {
-    detailHtml = panel('Collections by method', table(['Payment method', 'Payments', 'Share', 'Collected'],
+    detailHtml = panel('Collections by method (in selected range)', table(['Payment method', 'Payments', 'Count share', 'Collected in range'],
       rep.methodBreakdown.map(r => [esc(r.method), String(r.count), esc(r.share), moneyTotals(r.totals, s)])));
   } else if (reportState.tab === 'plans') {
-    detailHtml = panel('Plan performance', table(['Plan', 'Listed fee', 'Started in range', 'Active', 'Unpaid', 'Collected'],
+    detailHtml = panel('Plan performance (range vs current)', table(['Plan', 'Listed fee', 'Started in range', 'Active now', 'Unpaid now', 'Collected in range'],
       rep.planBreakdown.map(r => [esc(r.plan.name), money(r.plan.fee, r.plan.currency, s), String(r.starts), String(r.activeSubs), String(r.unpaid), moneyTotals(r.collected, s)])));
   } else if (reportState.tab === 'renewals') {
-    detailHtml = panel('Renewals & unpaid pipeline', table(['Member', 'Plan', 'End date', 'Status', 'Fee', 'Payment'],
+    detailHtml = panel('Current renewal & unpaid pipeline (as of today)', table(['Member', 'Plan', 'End date', 'Current status', 'Fee', 'Payment'],
       rep.renewals.map(sub => [esc(name(sub.member)), esc(plan(sub.plan)), dateText(sub.end, s), status(sub, refDate), money(sub.fee, sub.currency, s), paid(sub.id) ? 'Paid' : 'Unpaid'])));
   } else {
     detailHtml = panel('Payment & tax ledger', paymentTable(rep.filteredPayments));

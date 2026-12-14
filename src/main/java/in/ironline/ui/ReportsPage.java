@@ -122,9 +122,9 @@ final class ReportsPage {
             kpis.getColumnConstraints().add(cc);
         }
         kpis.addRow(0,
-                kpiCard("COLLECTED REVENUE", kpiRevenue, kpiPayments),
-                kpiCard("ACTIVE & EXPIRING MEMBERS", kpiMembers, kpiMembersNote),
-                kpiCard("UNPAID / OVERDUE EXPOSURE", kpiUnpaid, kpiUnpaidNote));
+                kpiCard("COLLECTED IN RANGE", kpiRevenue, kpiPayments),
+                kpiCard("CURRENT ACTIVE MEMBERS", kpiMembers, kpiMembersNote),
+                kpiCard("CURRENT UNPAID EXPOSURE", kpiUnpaid, kpiUnpaidNote));
 
         StackPane tableHost = new StackPane();
         VBox.setVgrow(tableHost, Priority.ALWAYS);
@@ -137,9 +137,10 @@ final class ReportsPage {
                     : Formats.moneyTotals(snap.averageTicketByCurrency(), settings);
             kpiPayments.setText(snap.paymentCount() + " payments · Avg " + avg);
             kpiMembers.setText((snap.activeMembers() + snap.expiringMembers()) + " / " + snap.totalMembers());
-            kpiMembersNote.setText(snap.expiringMembers() + " expiring · " + snap.expiredMembers() + " expired");
+            kpiMembersNote.setText("As of " + Formats.date(snap.generatedOn(), settings) + ": "
+                    + snap.expiringMembers() + " expiring · " + snap.expiredMembers() + " expired");
             kpiUnpaid.setText(Formats.moneyTotals(snap.unpaidByCurrency(), settings));
-            kpiUnpaidNote.setText(snap.unpaidSubscriptionsCount() + " unpaid · " + snap.renewalPipeline().size() + " in pipeline");
+            kpiUnpaidNote.setText("All open unpaid: " + snap.unpaidSubscriptionsCount() + " · " + snap.renewalPipeline().size() + " in renewal queue");
             tableHost.getChildren().setAll(buildTable(snap, activeKind, settings));
         };
 
@@ -261,13 +262,13 @@ final class ReportsPage {
                         "No payments in period", "Adjust the date range to review collections by payment method.");
                 rows.columns(
                         Ui.column("PAYMENT METHOD", 200, MethodRow::method, Object::toString, "primary-cell"),
-                        Ui.column("PAYMENTS", 110, r -> Integer.toString(r.paymentCount()), s -> s, "numeric-cell"),
-                        Ui.column("SHARE", 110, r -> String.format(Locale.ROOT, "%.1f%%", r.sharePercent()), s -> s, "numeric-cell"),
-                        Ui.column("COLLECTED", 180, r -> r.totalsByCurrency().isEmpty()
+                        Ui.column("PAYMENTS", 100, r -> Integer.toString(r.paymentCount()), s -> s, "numeric-cell"),
+                        Ui.column("COUNT SHARE", 120, r -> String.format(Locale.ROOT, "%.1f%%", r.sharePercent()), s -> s, "numeric-cell"),
+                        Ui.column("COLLECTED IN RANGE", 180, r -> r.totalsByCurrency().isEmpty()
                                 ? Formats.money(BigDecimal.ZERO, settings.currencyCode(), settings)
                                 : Formats.moneyTotals(r.totalsByCurrency(), settings), s -> s, "numeric-cell")
                 );
-                rows.mount(Ui.row(10, Ui.label("Collections breakdown by method", "section-title")), null);
+                rows.mount(Ui.row(10, Ui.label("Collections by payment method (in selected range)", "section-title")), null);
                 yield rows;
             }
             case MEMBERSHIPS -> {
@@ -277,14 +278,14 @@ final class ReportsPage {
                         Ui.column("PLAN", 170, PlanRow::planName, s -> s, "primary-cell"),
                         Ui.column("TERM", 100, PlanRow::term, Object::toString, ""),
                         Ui.column("FEE", 100, r -> Formats.money(r.listedFee(), r.currencyCode(), settings), s -> s, "numeric-cell"),
-                        Ui.column("STARTS", 85, r -> Long.toString(r.startsInRange()), s -> s, "numeric-cell"),
-                        Ui.column("ACTIVE", 85, r -> Long.toString(r.activeSubscribers()), s -> s, "numeric-cell"),
-                        Ui.column("UNPAID", 85, r -> Long.toString(r.unpaidCount()), s -> s, "numeric-cell"),
-                        Ui.column("COLLECTED", 130, r -> r.collectedByCurrency().isEmpty()
+                        Ui.column("STARTS IN RANGE", 105, r -> Long.toString(r.startsInRange()), s -> s, "numeric-cell"),
+                        Ui.column("ACTIVE NOW", 90, r -> Long.toString(r.activeSubscribers()), s -> s, "numeric-cell"),
+                        Ui.column("UNPAID NOW", 90, r -> Long.toString(r.unpaidCount()), s -> s, "numeric-cell"),
+                        Ui.column("COLLECTED IN RANGE", 140, r -> r.collectedByCurrency().isEmpty()
                                 ? Formats.money(BigDecimal.ZERO, r.currencyCode(), settings)
                                 : Formats.moneyTotals(r.collectedByCurrency(), settings), s -> s, "numeric-cell")
                 );
-                rows.mount(Ui.row(10, Ui.label("Plan performance and active subscriber counts", "section-title")), null);
+                rows.mount(Ui.row(10, Ui.label("Plan performance (range starts/collected vs current active/unpaid)", "section-title")), null);
                 yield rows;
             }
             case RENEWALS -> {
@@ -299,7 +300,7 @@ final class ReportsPage {
                                 p -> "Paid".equals(p) ? "chip-active" : "chip-expiring"),
                         Ui.column("AMOUNT", 110, r -> Formats.money(r.fee(), r.currencyCode(), settings), s -> s, "numeric-cell")
                 );
-                rows.mount(Ui.row(10, Ui.label("Expiring, expired and unpaid member subscriptions", "section-title")), null);
+                rows.mount(Ui.row(10, Ui.label("Current renewal & unpaid queue (as of today)", "section-title")), null);
                 yield rows;
             }
             case LEDGER -> {

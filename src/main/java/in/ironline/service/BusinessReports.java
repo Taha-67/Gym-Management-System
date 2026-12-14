@@ -195,7 +195,7 @@ public final class BusinessReports {
         WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(false) : settings;
         return switch (kind) {
             case REVENUE -> CsvCodec.write(
-                    List.of("Payment Method", "Payments", "Share (%)", "Collected"),
+                    List.of("Payment Method", "Payments", "Count Share (%)", "Collected in Range"),
                     snap.methodBreakdown().stream().map(m -> List.of(
                             m.method().toString(),
                             Integer.toString(m.paymentCount()),
@@ -203,7 +203,7 @@ public final class BusinessReports {
                             Formats.moneyTotals(m.totalsByCurrency(), effective))).toList(),
                     true);
             case MEMBERSHIPS -> CsvCodec.write(
-                    List.of("Plan", "Term", "Listed Fee", "Status", "Started in Range", "Active Members", "Unpaid", "Collected in Range"),
+                    List.of("Plan", "Term", "Listed Fee", "Status", "Started in Range", "Active Now", "Unpaid Now", "Collected in Range"),
                     snap.planBreakdown().stream().map(p -> List.of(
                             p.planName(), p.term().toString(),
                             Formats.money(p.listedFee(), p.currencyCode(), effective),
@@ -216,7 +216,7 @@ public final class BusinessReports {
                                     : Formats.moneyTotals(p.collectedByCurrency(), effective))).toList(),
                     true);
             case RENEWALS -> CsvCodec.write(
-                    List.of("Member", "Phone", "Plan", "End Date", "Status", "Fee Status", "Currency", "Fee"),
+                    List.of("Member", "Phone", "Plan", "End Date", "Current Status", "Current Fee Status", "Currency", "Fee"),
                     snap.renewalPipeline().stream().map(r -> List.of(
                             r.memberName(), r.memberPhone(), r.planName(),
                             Formats.date(r.endDate(), effective),
