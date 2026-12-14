@@ -3,8 +3,10 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.persistence.BackupEntry;
 import in.ironline.persistence.FileGymStore;
+import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
+import in.ironline.service.Money;
 import in.ironline.service.RevenueReport;
 import javafx.application.Platform;
 import javafx.event.ActionEvent;
@@ -78,10 +80,58 @@ final class Forms {
         renewals.setId("settings-renewal-badge");
         renewals.setSelected(settings.renewalBadge());
 
+        record LocaleChoice(String tag, String label) { @Override public String toString() { return label; } }
+        List<LocaleChoice> locales = new ArrayList<>(List.of(
+                new LocaleChoice("en-IN", "English (India)"),
+                new LocaleChoice("en-US", "English (United States)"),
+                new LocaleChoice("en-GB", "English (United Kingdom)"),
+                new LocaleChoice("en-AU", "English (Australia)"),
+                new LocaleChoice("en-CA", "English (Canada)"),
+                new LocaleChoice("en-SG", "English (Singapore)"),
+                new LocaleChoice("hi-IN", "Hindi (India)"),
+                new LocaleChoice("de-DE", "German (Germany)"),
+                new LocaleChoice("fr-FR", "French (France)"),
+                new LocaleChoice("es-ES", "Spanish (Spain)"),
+                new LocaleChoice("ja-JP", "Japanese (Japan)"),
+                new LocaleChoice("ar-AE", "Arabic (UAE)")
+        ));
+        if (locales.stream().noneMatch(c -> c.tag().equalsIgnoreCase(settings.localeTag()))) {
+            locales.addFirst(new LocaleChoice(settings.localeTag(), settings.localeTag()));
+        }
+        ComboBox<LocaleChoice> localeBox = Ui.choice(locales, "Locale", LocaleChoice::label);
+        localeBox.setId("settings-locale");
+        localeBox.setValue(locales.stream().filter(c -> c.tag().equalsIgnoreCase(settings.localeTag())).findFirst().orElse(locales.getFirst()));
+
+        List<Money.CurrencyOption> currencies = new ArrayList<>(Money.PRESETS);
+        if (currencies.stream().noneMatch(c -> c.code().equalsIgnoreCase(settings.currencyCode()))) {
+            currencies.addFirst(new Money.CurrencyOption(settings.currencyCode(), settings.currencyCode()));
+        }
+        ComboBox<Money.CurrencyOption> currencyBox = Ui.choice(currencies, "Currency", Money.CurrencyOption::label);
+        currencyBox.setId("settings-currency");
+        currencyBox.setValue(currencies.stream().filter(c -> c.code().equalsIgnoreCase(settings.currencyCode())).findFirst().orElse(currencies.getFirst()));
+
+        List<String> zones = new ArrayList<>(List.of(
+                "Asia/Kolkata", "UTC", "America/New_York", "America/Chicago", "America/Los_Angeles",
+                "America/Toronto", "Europe/London", "Europe/Berlin", "Europe/Paris",
+                "Asia/Dubai", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"
+        ));
+        if (!zones.contains(settings.timeZoneId())) zones.addFirst(settings.timeZoneId());
+        ComboBox<String> zoneBox = Ui.choice(zones, "Time zone", z -> z);
+        zoneBox.setId("settings-timezone");
+        zoneBox.setValue(settings.timeZoneId());
+
+        ComboBox<WorkspaceSettings.DateStyle> dateStyleBox = Ui.choice(
+                List.of(WorkspaceSettings.DateStyle.values()), "Date format", WorkspaceSettings.DateStyle::toString);
+        dateStyleBox.setId("settings-date-format");
+        dateStyleBox.setValue(settings.dateFormat());
+
         VBox profile = settingsSection("Gym profile", Ui.row(12, field("Gym name", name), field("Branch", branch)),
                 field("Location", location));
         VBox hours = settingsSection("Business hours", weekdays,
                 Ui.row(12, field("Opens (24-hour)", opens), field("Closes (24-hour)", closes)));
+        VBox regional = settingsSection("Region, currency and timezone",
+                Ui.row(12, field("Locale", localeBox), field("Workspace currency", currencyBox)),
+                Ui.row(12, field("Time zone", zoneBox), field("Date format", dateStyleBox)));
         VBox operations = settingsSection("Billing and notifications", field("Default payment method", method), renewals);
         String storageSummary = app.store().databaseFile().getFileName() + " · SQLite v" + FileGymStore.SCHEMA_VERSION
                 + (app.store().hasLegacyArchive() ? " (legacy .ser preserved)" : "");
@@ -114,12 +164,16 @@ final class Forms {
             WorkspaceSettings updated;
             try {
                 updated = new WorkspaceSettings(name.getText().strip(), branch.getText().strip(), location.getText().strip(),
-                        opening, closing, days, defaultMethod, renewals.isSelected());
+                        opening, closing, days, defaultMethod, renewals.isSelected(),
+                        localeBox.getValue().tag(), currencyBox.getValue().code(),
+                        zoneBox.getValue(), dateStyleBox.getValue(),
+                        settings.gymPhone(), settings.gymEmail(), settings.taxId(),
+                        settings.receiptPrefix(), settings.receiptFooter(), settings.logo());
             } catch (IllegalArgumentException invalid) {
                 throw new GymException(invalid.getMessage());
             }
             return () -> app.saveSettings(updated);
-        }, "Workspace settings saved.", profile, hours, operations, reliability);
+        }, "Workspace settings saved.", profile, hours, regional, operations, reliability);
     }
 
     private static VBox settingsSection(String title, Node... fields) {
@@ -169,11 +223,13 @@ final class Forms {
         results.getChildren().setAll(fact("Business hours", settings.hours(day.getDayOfWeek())),
                 fact("Subscriptions starting", Integer.toString(starts.size())),
                 fact("Subscriptions ending", Integer.toString(ends.size())),
-                fact("Payments recorded", payments.size() + "  ·  " + money(GymOverview.total(payments))));
+                fact("Payments recorded", payments.size() + "  ·  "
+                        + Formats.moneyTotals(GymOverview.totalByCurrency(payments), settings)));
         for (Membership term : starts) results.getChildren().add(scheduleSubscription(dialog, term, view, "Starts"));
         for (Membership term : ends) results.getChildren().add(scheduleSubscription(dialog, term, view, "Ends"));
         for (Payment payment : payments) {
-            results.getChildren().add(detailAction(dialog, payment.memberName() + " · " + money(payment.amount()),
+            results.getChildren().add(detailAction(dialog,
+                    payment.memberName() + " · " + money(payment.amount(), payment.currencyCode()),
                     Glyph.PAYMENTS, "text-button", () -> paymentDetails(payment)));
         }
         if (starts.isEmpty() && ends.isEmpty() && payments.isEmpty()) {
@@ -353,11 +409,14 @@ final class Forms {
     }
 
     void plan(Plan current) {
+        String activeCurrency = current == null ? app.settings().currencyCode() : current.currencyCode();
+        String currencySym = Money.symbol(activeCurrency, app.settings().locale()).trim();
         TextField name = text("plan-name", current == null ? "" : current.name(), "Plan name");
         ComboBox<Plan.Term> term = Ui.choice(List.of(Plan.Term.values()), "Choose term", Object::toString);
         term.setId("plan-term");
         term.setValue(current == null ? Plan.Term.MONTHLY : current.term());
-        TextField price = text("plan-fee", current == null ? "" : current.fee().toPlainString(), "e.g. 1500");
+        TextField price = text("plan-fee", current == null ? "" : current.fee().toPlainString(),
+                Money.fractionDigits(activeCurrency) == 0 ? "e.g. 1500" : "e.g. 1500");
         CheckBox offered = new CheckBox("Offer this plan for new subscriptions and renewals");
         offered.setId("plan-offered");
         offered.setSelected(current == null || current.offered());
@@ -365,19 +424,12 @@ final class Forms {
                 current == null ? "Create plan" : "Save changes", name, () -> {
                     String newName = name.getText();
                     Plan.Term newTerm = selected(term, "Choose a subscription term.");
-                    BigDecimal newFee;
-                    try {
-                        String value = price.getText().strip();
-                        if (!value.matches("[0-9]{1,7}(\\.[0-9]{1,2})?")) throw new NumberFormatException();
-                        newFee = new BigDecimal(value);
-                    } catch (NumberFormatException invalid) {
-                        throw new GymException("Enter a fee in rupees with up to two decimal digits, such as 1500.50.");
-                    }
+                    BigDecimal newFee = Money.parseFee(price.getText(), activeCurrency);
                     UUID id = current == null ? null : current.id();
                     boolean available = offered.isSelected();
-                    return () -> service().savePlan(id, newName, newTerm, newFee, available);
+                    return () -> service().savePlan(id, newName, newTerm, newFee, available, activeCurrency);
                 }, current == null ? "Plan created." : "Plan updated.",
-                field("Plan name", name), Ui.row(12, field("Term", term), field("Fee in ₹", price)), offered);
+                field("Plan name", name), Ui.row(12, field("Term", term), field("Fee in " + currencySym, price)), offered);
     }
 
     void membership(Member current) {
@@ -424,7 +476,7 @@ final class Forms {
                 fact("Start", date(term.start())),
                 fact("Expiry", date(term.end())),
                 factChip("Status", status.toString(), RecordPages.statusColor(status)),
-                fact("Fee", money(term.fee())),
+                fact("Fee", money(term.fee(), term.currencyCode())),
                 factChip("Payment", paid == null ? "Unpaid" : paid.receiptNumber() + " · " + date(paid.paidOn()),
                         paid == null ? "chip-expiring" : "chip-active"));
 
@@ -490,10 +542,10 @@ final class Forms {
         ComboBox<Payment.Method> method = Ui.choice(List.of(Payment.Method.values()), "Choose method", Object::toString);
         method.setId("payment-method");
         method.setValue(app.settings().paymentMethod());
-        Label amount = Ui.wrapped(current == null ? "Choose a subscription to see the amount." : money(current.fee()), "preview");
+        Label amount = Ui.wrapped(current == null ? "Choose a subscription to see the amount." : money(current.fee(), current.currencyCode()), "preview");
         membership.valueProperty().addListener((property, old, value) -> amount.setText(value == null
-                ? "Choose a subscription to see the amount." : "Amount due  " + money(value.fee())));
-        if (current != null) amount.setText("Amount due  " + money(current.fee()));
+                ? "Choose a subscription to see the amount." : "Amount due  " + money(value.fee(), value.currencyCode())));
+        if (current != null) amount.setText("Amount due  " + money(current.fee(), current.currencyCode()));
         form("Record membership fee", "Record a full fee received from the member.",
                 "Save payment", current == null ? membership : method, () -> {
                     UUID id = selected(membership, "Choose an unpaid subscription.").id();
@@ -510,7 +562,7 @@ final class Forms {
                 fact("Plan", payment.planName()),
                 fact("Paid on", date(payment.paidOn())),
                 fact("Method", payment.method().toString()),
-                fact("Amount", money(payment.amount())));
+                fact("Amount", money(payment.amount(), payment.currencyCode())));
         Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), "Recorded payment", facts);
         FlowPane quick = detailActions(Ui.button("Save receipt", Glyph.EXPORT, "primary",
                 () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow())));
@@ -529,7 +581,7 @@ final class Forms {
         StackPane chartFrame = new StackPane(chart);
         chartFrame.getStyleClass().add("analysis-chart");
         chartFrame.setPrefHeight(214);
-        VBox body = new VBox(14, collectionTotals(report.total(), report.paymentCount()), chartFrame,
+        VBox body = new VBox(14, collectionTotals(report.totalsByCurrency(), report.paymentCount()), chartFrame,
                 detailActions(detailAction(dialog, "Open Payments", Glyph.PAYMENTS, "primary",
                         () -> shell.showPayments(report.range()))));
         body.getStyleClass().add("dialog-content");
@@ -538,7 +590,7 @@ final class Forms {
     }
 
     void monthRevenue(RevenueReport.Month month) {
-        String monthName = month.month().format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", in.ironline.service.Formats.INDIA));
+        String monthName = Formats.fullMonthYear(month.month());
         Dialog<ButtonType> dialog = dialog(monthName, "Monthly collections");
         DialogPane pane = dialog.getDialogPane();
         pane.setPrefWidth(690);
@@ -548,7 +600,7 @@ final class Forms {
         rows.columns(Ui.column("RECEIPT", 126, Payment::receiptNumber, value -> value, "primary-cell"),
                 Ui.textColumn("MEMBER", 145, Payment::memberName),
                 Ui.column("PAID ON", 100, Payment::paidOn, in.ironline.service.Formats::date, ""),
-                Ui.column("AMOUNT", 105, Payment::amount, in.ironline.service.Formats::money, "numeric-cell"));
+                Ui.column("AMOUNT", 105, p -> Formats.money(p.amount(), p.currencyCode()), value -> value, "numeric-cell"));
         java.util.function.Consumer<Payment> open = payment -> {
             dialog.close();
             Platform.runLater(() -> paymentDetails(payment));
@@ -556,7 +608,7 @@ final class Forms {
         rows.details(open);
         rows.mount(Ui.row(10, Ui.space(), rows.action("Details", null, "", open)), null);
         rows.setPrefHeight(39 + Math.min(5, Math.max(3, month.payments().size())) * 44 + 45);
-        VBox body = new VBox(12, collectionTotals(month.total(), month.payments().size()), rows,
+        VBox body = new VBox(12, collectionTotals(month.totalsByCurrency(), month.payments().size()), rows,
                 detailActions(detailAction(dialog, "Open Payments", Glyph.PAYMENTS, "primary",
                         () -> shell.showPayments(month.range()))));
         body.getStyleClass().add("dialog-content");
@@ -564,8 +616,8 @@ final class Forms {
         dialog.show();
     }
 
-    private static HBox collectionTotals(BigDecimal total, int count) {
-        return Ui.row(14, Ui.label(money(total), "analysis-amount"),
+    private static HBox collectionTotals(java.util.Map<String, BigDecimal> totalsByCurrency, int count) {
+        return Ui.row(14, Ui.label(Formats.moneyTotals(totalsByCurrency, Formats.activeSettings()), "analysis-amount"),
                 Ui.label(count + (count == 1 ? " payment" : " payments"), "muted"));
     }
 
@@ -1025,7 +1077,7 @@ final class Forms {
 
     private ComboBox<Plan> planChoices(List<Plan> plans) {
         ComboBox<Plan> menu = Ui.choice(plans, "Choose a plan",
-                value -> value.name() + "  ·  " + value.term() + "  ·  " + money(value.fee()));
+                value -> value.name() + "  ·  " + value.term() + "  ·  " + money(value.fee(), value.currencyCode()));
         menu.setId("subscription-plan");
         return menu;
     }
@@ -1033,7 +1085,7 @@ final class Forms {
     private static String termPreview(Plan plan, LocalDate start) {
         if (plan == null || start == null) return "Choose a plan and date to see the fee and expiry.";
         if (start.getYear() < 1900 || start.getYear() > 9998) return "Enter a year between 1900 and 9998.";
-        return money(plan.fee()) + " total  ·  Expires " + date(Membership.expiryFor(start, plan.term()));
+        return money(plan.fee(), plan.currencyCode()) + " total  ·  Expires " + date(Membership.expiryFor(start, plan.term()));
     }
 
     private List<Member> sortedMembers() {

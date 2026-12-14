@@ -91,7 +91,7 @@ final class DashboardCharts {
             Line line = new Line();
             line.getStyleClass().add("chart-rule");
             rules.add(line);
-            Label tick = Ui.label(compactRupees(ceiling * i / intervals), "chart-axis-label");
+            Label tick = Ui.label(Formats.compactMoney(ceiling * i / intervals), "chart-axis-label");
             ticks.add(tick);
             chart.getChildren().addAll(line, tick);
         }
@@ -108,11 +108,11 @@ final class DashboardCharts {
             ink.setArcWidth(10);
             ink.setArcHeight(10);
             ink.getStyleClass().addAll("collection-bar", latest ? "current-bar" : "previous-bar");
-            String caption = month.format(DateTimeFormatter.ofPattern(months.size() > 12 ? "MMM yy" : "MMM", Formats.INDIA));
-            String exactMonth = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Formats.INDIA));
-            String fullAmount = Formats.money(amount);
+            String caption = Formats.shortMonth(month, months.size() > 12, Formats.activeSettings());
+            String exactMonth = Formats.fullMonthYear(month);
+            String fullAmount = Formats.moneyTotals(bucket.totalsByCurrency(), Formats.activeSettings());
             Label monthLabel = Ui.label(caption, latest ? "chart-axis-current" : "chart-axis-label");
-            Label valueLabel = Ui.label(compactRupees(amount.doubleValue()), "chart-amount");
+            Label valueLabel = Ui.label(Formats.compactMoney(amount.doubleValue()), "chart-amount");
             Button inspect = new Button();
             inspect.getStyleClass().add("chart-hit");
             int count = bucket.payments().size();
@@ -159,12 +159,6 @@ final class DashboardCharts {
     private static double chartCeiling(double peak) {
         double base = Math.pow(10, Math.floor(Math.log10(Math.max(1, peak))));
         return Math.ceil(peak / base) * base;
-    }
-
-    private static String compactRupees(double number) {
-        if (number >= 100_000) return BigDecimal.valueOf(number / 100_000).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "L";
-        if (number >= 1000) return BigDecimal.valueOf(number / 1000).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "k";
-        return BigDecimal.valueOf(number).stripTrailingZeros().toPlainString();
     }
 
 }

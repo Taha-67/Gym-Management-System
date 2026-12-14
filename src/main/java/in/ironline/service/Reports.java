@@ -25,17 +25,22 @@ public final class Reports {
 
     private Reports() {}
 
-    public static void write(Path file, String body) throws IOException {
+    public static void checkDestination(Path file) throws IOException {
         Path normalized = file.toAbsolutePath().normalize();
         String name = normalized.getFileName().toString().toLowerCase(Locale.ROOT);
         if (PROTECTED_WORKSPACE_NAMES.contains(name)
                 || (name.endsWith(".sha256") && PROTECTED_WORKSPACE_NAMES.contains(name.substring(0, name.length() - 7)))) {
             throw new IOException("Export destination cannot overwrite protected workspace file " + normalized.getFileName() + ".");
         }
+    }
+
+    public static void writeBytes(Path file, byte[] bytes) throws IOException {
+        Path normalized = file.toAbsolutePath().normalize();
+        checkDestination(normalized);
         Files.createDirectories(normalized.getParent());
         Path staged = Files.createTempFile(normalized.getParent(), "report-", ".tmp");
         try {
-            Files.writeString(staged, body, StandardCharsets.UTF_8);
+            Files.write(staged, bytes);
             try {
                 Files.move(staged, normalized, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {
@@ -46,27 +51,46 @@ public final class Reports {
         }
     }
 
+    public static void write(Path file, String body) throws IOException {
+        writeBytes(file, body.getBytes(StandardCharsets.UTF_8));
+    }
+
     public static String receipt(Payment payment, Membership term, boolean demo) {
-        return heading("Membership fee receipt", demo)
-                + "Receipt       " + payment.receiptNumber() + "\n"
-                + "Payment ID    " + payment.id() + "\n"
-                + "Received on   " + date(payment.paidOn()) + "\n"
-                + "Received from " + payment.memberName() + "\n"
-                + "Membership    " + payment.planName() + " · " + term.term() + "\n"
-                + "Period        " + date(term.start()) + " to " + date(term.end()) + "\n"
-                + "Method        " + payment.method() + "\n"
-                + "Amount        " + money(payment.amount()) + "\n";
+        return receipt(payment, term, demo, Formats.activeSettings());
+    }
+
+    public static String receipt(Payment payment, Membership term, boolean demo, WorkspaceSettings settings) {
+        WorkspaceSettings effective = settings == null ? Formats.activeSettings() : settings;
+        StringBuilder out = new StringBuilder();
+        out.append(heading("Membership fee receipt", demo, effective));
+        out.append("Receipt       ").append(payment.receiptNumber()).append('\n')
+                .append("Payment ID    ").append(payment.id()).append('\n')
+                .append("Received on   ").append(date(payment.paidOn(), effective)).append('\n')
+                .append("Received from ").append(payment.memberName()).append('\n')
+                .append("Membership    ").append(payment.planName()).append(" · ").append(term.term()).append('\n')
+                .append("Period        ").append(date(term.start(), effective)).append(" to ").append(date(term.end(), effective)).append('\n')
+                .append("Method        ").append(payment.method()).append('\n')
+                .append("Currency      ").append(payment.currencyCode()).append('\n')
+                .append("Amount        ").append(money(payment.amount(), payment.currencyCode(), effective)).append('\n');
+        if (!effective.taxId().isBlank()) {
+            out.append("Tax ID        ").append(effective.taxId()).append('\n');
+        }
+        if (!effective.receiptFooter().isBlank()) {
+            out.append("\n").append(effective.receiptFooter()).append('\n');
+        }
+        return out.toString();
     }
 
     public static String records(GymData data, LocalDate today, boolean demo) {
+        WorkspaceSettings effective = Formats.activeSettings();
         GymOverview view = new GymOverview(data, today);
-        StringBuilder report = new StringBuilder(heading("Gym records", demo));
-        line(report, "As of", date(today));
-        line(report, "Recorded revenue", money(view.revenue()));
+        StringBuilder report = new StringBuilder(heading("Gym records", demo, effective));
+        line(report, "As of", date(today, effective));
+        line(report, "Recorded revenue", Formats.moneyTotals(view.revenueByCurrency(), effective));
         report.append("\nMEMBERS (").append(data.members().size()).append(")\n");
         for (Member member : data.members()) {
             line(report, member.shortCode(), member.name(), member.phone(), member.email(),
-                    "joined " + date(member.joinedOn()), view.trainerName(member), view.status(member).toString());
+                    "joined " + date(member.joinedOn(), effective), view.trainerName(member), view.status(member).toString());
         }
         report.append("\nTRAINERS (").append(data.trainers().size()).append(")\n");
         for (Trainer trainer : data.trainers()) {
@@ -75,19 +99,23 @@ public final class Reports {
         }
         report.append("\nPLANS (").append(data.plans().size()).append(")\n");
         for (Plan plan : data.plans()) {
-            line(report, plan.name(), plan.term().toString(), money(plan.fee()), plan.offered() ? "Offered" : "Retired");
+            line(report, plan.name(), plan.term().toString(), money(plan.fee(), plan.currencyCode(), effective),
+                    plan.offered() ? "Offered" : "Retired");
         }
         report.append("\nMEMBERSHIPS (").append(data.memberships().size()).append(")\n");
         for (Membership term : data.memberships().stream().sorted(Comparator.comparing(Membership::start).reversed()).toList()) {
             Member member = view.member(term.memberId());
             line(report, view.memberName(term), member == null ? code(term.memberId()) : member.shortCode(),
-                    term.planName(), term.term().toString(), date(term.start()) + " to " + date(term.end()),
-                    view.status(term).toString(), money(term.fee()), view.payment(term.id()) == null ? "Unpaid" : "Paid");
+                    term.planName(), term.term().toString(),
+                    date(term.start(), effective) + " to " + date(term.end(), effective),
+                    view.status(term).toString(), money(term.fee(), term.currencyCode(), effective),
+                    view.payment(term.id()) == null ? "Unpaid" : "Paid");
         }
         report.append("\nPAYMENTS (").append(data.payments().size()).append(")\n");
         for (Payment payment : data.payments().stream().sorted(Comparator.comparing(Payment::paidOn).reversed()).toList()) {
-            line(report, payment.receiptNumber(), date(payment.paidOn()), payment.memberName(),
-                    payment.planName(), payment.method().toString(), money(payment.amount()));
+            line(report, payment.receiptNumber(), date(payment.paidOn(), effective), payment.memberName(),
+                    payment.planName(), payment.method().toString(),
+                    money(payment.amount(), payment.currencyCode(), effective));
         }
         return report.toString();
     }
@@ -96,9 +124,14 @@ public final class Reports {
         return "MBR-" + id.toString().substring(0, 8).toUpperCase(java.util.Locale.ROOT);
     }
 
-    private static String heading(String title, boolean demo) {
-        return "GYMSTACK / GYM MANAGEMENT SYSTEM\n" + title
-                + (demo ? "\nDEMONSTRATION WORKSPACE · FICTITIOUS RECORDS" : "") + "\n\n";
+    private static String heading(String title, boolean demo, WorkspaceSettings settings) {
+        String gym = settings == null || settings.gymName().isBlank() ? "GYMSTACK / GYM MANAGEMENT SYSTEM" : settings.gymName();
+        StringBuilder sb = new StringBuilder(gym);
+        if (settings != null && !settings.branch().isBlank()) sb.append(" · ").append(settings.branch());
+        sb.append('\n').append(title);
+        if (demo) sb.append("\nDEMONSTRATION WORKSPACE · FICTITIOUS RECORDS");
+        sb.append("\n\n");
+        return sb.toString();
     }
 
     private static void line(StringBuilder report, String... fields) {

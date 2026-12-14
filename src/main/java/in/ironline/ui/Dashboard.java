@@ -92,7 +92,7 @@ final class Dashboard {
     }
 
     private static PageHero hero(Shell shell, ScrollPane scroll, VBox page) {
-        String date = shell.today().format(DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Formats.INDIA));
+        String date = Formats.heroDate(shell.today());
         javafx.scene.control.MenuButton actions = new javafx.scene.control.MenuButton("Quick actions");
         actions.setId("dashboard-actions");
         actions.getStyleClass().add("hero-action");
@@ -232,7 +232,7 @@ final class Dashboard {
             var payment = view.payment(membership.id());
             Label plan = Ui.label(membership.planName(), "muted");
             plan.setMinWidth(0);
-            Label due = Ui.label("· " + membership.end().format(Formats.SHORT_DATE), "muted");
+            Label due = Ui.label("· " + Formats.shortDate(membership.end()), "muted");
             due.setMinWidth(Region.USE_PREF_SIZE);
             VBox words = new VBox(1, person, Ui.row(4, plan, due));
             words.setMinWidth(0);
@@ -305,7 +305,7 @@ final class Dashboard {
         Label pendingLabel = Ui.label(pending + (pending == 1 ? " renewal pending" : " renewals pending"), "renewal-pending");
         Label nextDue = Ui.label(pending == 0 ? "Next due: —"
                 : "Next due: " + (memberships.getFirst().end().equals(shell.today()) ? "Today"
-                : memberships.getFirst().end().format(Formats.SHORT_DATE)), "renewal-next");
+                : Formats.shortDate(memberships.getFirst().end())), "renewal-next");
         nextDue.setMinWidth(Region.USE_PREF_SIZE);
         HBox footer = Ui.row(7, Glyph.CLOCK.draw(16), pendingLabel, Ui.space(), nextDue);
         footer.getStyleClass().add("renewal-footer");
@@ -318,7 +318,7 @@ final class Dashboard {
         List<LocalDate> laterExpiries = shell.data().members().stream().map(member -> view.displayMembership(member.id()))
                 .filter(Objects::nonNull).map(Membership::end).filter(end -> end.isAfter(cutoff)).toList();
         String next = laterExpiries.stream().min(Comparator.naturalOrder())
-                .map(Formats.SHORT_DATE::format).orElse("None scheduled");
+                .map(Formats::shortDate).orElse("None scheduled");
         LocalDate outlookEnd = today.plusDays(30);
         long expiringLater = laterExpiries.stream().filter(end -> !end.isAfter(outlookEnd)).count();
         long startingSoon = shell.data().memberships().stream().filter(term -> view.member(term.memberId()) != null
@@ -329,7 +329,7 @@ final class Dashboard {
                 outlookRow("Next expiry after the queue", next),
                 outlookRow("Expiring in 8–30 days", Long.toString(expiringLater)),
                 outlookRow("Starting in the next 7 days", Long.toString(startingSoon)),
-                outlookRow("Queue through", cutoff.format(Formats.SHORT_DATE)));
+                outlookRow("Queue through", Formats.shortDate(cutoff)));
         items.getChildren().addAll(outlook.subList(0, rows));
     }
 
@@ -352,6 +352,6 @@ final class Dashboard {
     private static String stamp(Shell shell, java.time.LocalDate date) {
         if (date.equals(shell.today())) return "Today";
         if (date.equals(shell.today().minusDays(1))) return "Yesterday";
-        return date.format(Formats.SHORT_DATE);
+        return Formats.shortDate(date);
     }
 }

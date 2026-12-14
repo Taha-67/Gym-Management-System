@@ -5,6 +5,7 @@ import in.ironline.model.WorkspaceSettings;
 import in.ironline.persistence.FileGymStore;
 import in.ironline.service.DemoData;
 import in.ironline.service.GymService;
+import in.ironline.service.Formats;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
@@ -48,7 +49,7 @@ public final class GymApp extends Application {
         thread.setDaemon(true);
         return thread;
     });
-    private final Clock clock = Clock.system(ZoneId.of("Asia/Kolkata"));
+    private final Clock clock = Clock.systemDefaultZone();
     private Path directory;
     private Stage stage;
     private Scene scene;
@@ -56,7 +57,7 @@ public final class GymApp extends Application {
     private Shell shell;
     private FileGymStore store;
     private GymService service;
-    private WorkspaceSettings settings;
+    private volatile WorkspaceSettings settings = WorkspaceSettings.defaults(true);
     private boolean demo;
     private boolean busy;
 
@@ -140,18 +141,23 @@ public final class GymApp extends Application {
         FileGymStore nextStore = new FileGymStore(directory, demo);
         WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
         boolean settingsFallbackWarning = false;
+        var activeRef = new java.util.concurrent.atomic.AtomicReference<>(defaults);
         FileGymStore.WorkspaceState preLoaded = nextStore.loadWorkspace();
-        if (preLoaded == null && Files.exists(settingsPath(demo))) {
+        if (preLoaded != null && preLoaded.settings() != null) {
+            activeRef.set(preLoaded.settings());
+        } else if (Files.exists(settingsPath(demo))) {
             try {
-                WorkspaceSettings.load(settingsPath(demo), defaults);
+                activeRef.set(WorkspaceSettings.load(settingsPath(demo), defaults));
             } catch (IOException unreadable) {
                 settingsFallbackWarning = true;
             }
         }
+        LocalDate initialToday = LocalDate.now(clock.withZone(activeRef.get().zoneId()));
         GymService service = new GymService(nextStore, clock,
-                demo ? DemoData.create(LocalDate.now(clock)) : new GymData());
+                demo ? DemoData.create(initialToday) : new GymData(), activeRef::get);
         FileGymStore.WorkspaceState loaded = preLoaded != null ? preLoaded : nextStore.loadWorkspace();
         WorkspaceSettings resolvedSettings = loaded != null && loaded.settings() != null ? loaded.settings() : defaults;
+        activeRef.set(resolvedSettings);
         settingsFallbackWarning = settingsFallbackWarning || (loaded != null && loaded.settingsFallbackWarning());
         if (!settingsFallbackWarning) {
             try {
@@ -167,15 +173,20 @@ public final class GymApp extends Application {
             String backupMsg = "Automatic backup warning: " + backupFailure.getMessage();
             backupWarning = backupWarning == null ? backupMsg : backupWarning + " · " + backupMsg;
         }
-        return new Workspace(demo, nextStore, service, resolvedSettings, settingsFallbackWarning, backupWarning);
+        return new Workspace(demo, nextStore, service, activeRef, settingsFallbackWarning, backupWarning);
     }
 
     private void use(Workspace workspace) {
         demo = workspace.demo();
         store = workspace.store();
         service = workspace.service();
-        settings = workspace.settings();
+        activeSettingsRef = workspace.settingsRef();
+        settings = activeSettingsRef.get();
+        Formats.configure(settings);
     }
+
+    private java.util.concurrent.atomic.AtomicReference<WorkspaceSettings> activeSettingsRef =
+            new java.util.concurrent.atomic.AtomicReference<>(WorkspaceSettings.defaults(true));
 
     private Path settingsPath(boolean demo) {
         return directory.resolve(demo ? "demo-settings.properties" : "live-settings.properties");
@@ -187,6 +198,8 @@ public final class GymApp extends Application {
     void saveSettings(WorkspaceSettings updated) throws IOException {
         String mirrorWarning = store.saveSettings(updated);
         settings = updated;
+        activeSettingsRef.set(updated);
+        Formats.configure(updated);
         String backupWarning = null;
         try {
             store.ensureRollingBackup();
@@ -206,6 +219,8 @@ public final class GymApp extends Application {
         service.reload();
         if (restored.settings() != null) {
             settings = restored.settings();
+            activeSettingsRef.set(settings);
+            Formats.configure(settings);
         }
         String backupWarning = null;
         try {
@@ -303,5 +318,6 @@ public final class GymApp extends Application {
     }
 
     private record Workspace(boolean demo, FileGymStore store, GymService service,
-                             WorkspaceSettings settings, boolean settingsUnreadable, String backupWarning) {}
+                             java.util.concurrent.atomic.AtomicReference<WorkspaceSettings> settingsRef,
+                             boolean settingsUnreadable, String backupWarning) {}
 }

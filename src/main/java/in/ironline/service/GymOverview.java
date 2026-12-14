@@ -82,8 +82,26 @@ public final class GymOverview {
 
     public BigDecimal revenue() { return total(data.payments()); }
 
+    public Map<String, BigDecimal> revenueByCurrency() { return totalByCurrency(data.payments()); }
+
     public static BigDecimal total(List<Payment> records) {
         return records.stream().map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public static BigDecimal totalForCurrency(List<Payment> records, String currencyCode) {
+        String code = Money.normalizeCurrency(currencyCode);
+        return records.stream()
+                .filter(p -> code.equals(p.currencyCode()))
+                .map(Payment::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public static Map<String, BigDecimal> totalByCurrency(List<Payment> records) {
+        Map<String, BigDecimal> totals = new TreeMap<>();
+        for (Payment payment : records) {
+            totals.merge(payment.currencyCode(), payment.amount(), BigDecimal::add);
+        }
+        return Collections.unmodifiableMap(totals);
     }
 
     public Map<YearMonth, BigDecimal> monthlyRevenue(int months) {

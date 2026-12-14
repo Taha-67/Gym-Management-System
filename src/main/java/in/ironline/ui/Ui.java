@@ -17,8 +17,6 @@ import java.util.List;
 import java.util.function.Function;
 
 final class Ui {
-    private static final DateTimeFormatter STRICT_DATE = Formats.DATE.withResolverStyle(ResolverStyle.STRICT);
-
     private Ui() {}
 
     static Label label(String text, String style) {
@@ -97,7 +95,7 @@ final class Ui {
     static DatePicker date(LocalDate value) {
         DatePicker picker = new DatePicker(value);
         picker.setMaxWidth(Double.MAX_VALUE);
-        picker.setPromptText("dd MMM yyyy");
+        picker.setPromptText(Formats.activeSettings().dateFormat().fullPattern().replace('u', 'y'));
         picker.setConverter(new StringConverter<>() {
             @Override public String toString(LocalDate date) { return date == null ? "" : Formats.date(date); }
             @Override public LocalDate fromString(String text) {
@@ -116,18 +114,12 @@ final class Ui {
         try {
             return parseDate(picker.getEditor().getText());
         } catch (DateTimeParseException invalid) {
-            throw new GymException("Enter a date such as 09 Dec 2026 or use the calendar.");
+            throw new GymException("Enter a date such as " + Formats.activeSettings().dateFormat().example() + " or use the calendar.");
         }
     }
 
     private static LocalDate parseDate(String text) {
-        if (text == null || text.isBlank()) return null;
-        String clean = text.strip();
-        try {
-            return LocalDate.parse(clean, STRICT_DATE);
-        } catch (DateTimeParseException invalidDisplayDate) {
-            return LocalDate.parse(clean, DateTimeFormatter.ISO_LOCAL_DATE);
-        }
+        return Formats.parseUserDate(text);
     }
 
     static <T, V> TableColumn<T, V> column(String title, double width, Function<T, V> value,

@@ -1,5 +1,6 @@
 package in.ironline.ui;
 
+import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.RevenueReport;
 import javafx.beans.binding.Bindings;
@@ -43,7 +44,7 @@ final class Revenue {
     private Revenue() {}
 
     static VBox panel(Shell shell, GymOverview view, ScrollPane viewport) {
-        var total = Ui.label(money(view.revenue()), "headline-amount");
+        var total = Ui.label(Formats.moneyTotals(view.revenueByCurrency(), Formats.activeSettings()), "headline-amount");
         total.setId("revenue-all-time");
         var selectedTotal = Ui.label("", "period-total");
         selectedTotal.setId("revenue-selected-total");
@@ -69,8 +70,8 @@ final class Revenue {
         Consumer<Period> update = value -> {
             shell.revenuePeriod(value);
             RevenueReport report = report(shell);
-            String amount = money(report.total());
-            selectedTotal.setText(report.total().compareTo(view.revenue()) == 0 ? "Matches all-time" : amount);
+            String amount = Formats.moneyTotals(report.totalsByCurrency(), Formats.activeSettings());
+            selectedTotal.setText(report.totalsByCurrency().equals(view.revenueByCurrency()) ? "Matches all-time" : amount);
             selectedTotal.setAccessibleText("Selected period total, " + amount);
             selected.setVisible(value != Period.ALL);
             selected.setManaged(value != Period.ALL);

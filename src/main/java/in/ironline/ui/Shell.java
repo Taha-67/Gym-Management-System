@@ -622,14 +622,15 @@ final class Shell {
         }
         for (Payment payment : data().payments().reversed()) {
             if (matches(query, payment.receiptNumber(), payment.memberName(), payment.planName())) {
-                hits.add(new JumpEntry(payment.receiptNumber(), payment.memberName() + " · " + money(payment.amount()),
+                hits.add(new JumpEntry(payment.receiptNumber(),
+                        payment.memberName() + " · " + money(payment.amount(), payment.currencyCode()),
                         "Receipt", () -> forms.paymentDetails(payment)));
                 if (hits.size() >= 7) return hits;
             }
         }
         for (Plan plan : data().plans()) {
             if (matches(query, plan.name(), plan.term().toString())) {
-                hits.add(new JumpEntry(plan.name(), plan.term() + " · " + money(plan.fee()),
+                hits.add(new JumpEntry(plan.name(), plan.term() + " · " + money(plan.fee(), plan.currencyCode()),
                         "Plan", this::openPlans));
                 if (hits.size() >= 7) return hits;
             }
@@ -666,7 +667,7 @@ final class Shell {
                 long days = ChronoUnit.DAYS.between(today(), term.end());
                 String remaining = days == 0 ? "Today" : days == 1 ? "1 day" : days + " days";
                 Label name = Ui.label(view.memberName(term), "item-title");
-                Label sub = Ui.label(term.planName() + " · " + term.end().format(Formats.SHORT_DATE), "muted");
+                Label sub = Ui.label(term.planName() + " · " + Formats.shortDate(term.end()), "muted");
                 Label daysLbl = Ui.label(remaining, "renewal-days");
                 Button renewBtn = Ui.button("Renew", null, "mini-accent", () -> {
                     alertsPopup.hide();

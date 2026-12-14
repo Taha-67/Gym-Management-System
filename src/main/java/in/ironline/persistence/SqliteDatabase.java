@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 /** SQLite persistence engine, strict identity/schema validator, and atomic snapshot helper. */
 final class SqliteDatabase {
-    static final int SCHEMA_VERSION = 2;
+    static final int SCHEMA_VERSION = 3;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final Set<String> CORE_TABLES = Set.of(
             "metadata", "trainers", "members", "plans", "memberships", "payments", "activity"
@@ -67,10 +67,10 @@ final class SqliteDatabase {
             Map<String, String> meta = readMetadata(conn);
             validateMetadata(meta, file, version, expectedWorkspaceKind);
             boolean demo = "demo".equals(meta.get("workspace_kind"));
-            GymData data = readEntities(conn);
+            GymData data = readEntities(conn, version);
             validateDomainIntegrity(data);
             WorkspaceSettings settings = version >= 2
-                    ? readSettings(conn)
+                    ? readSettings(conn, version)
                     : WorkspaceSettings.defaults(demo);
             return new WorkspaceSnapshot(data, settings, meta, version);
         } catch (SQLException | RuntimeException failure) {
@@ -102,7 +102,7 @@ final class SqliteDatabase {
         WorkspaceSnapshot current = readAndVerify(file, expectedKind);
         WorkspaceSettings settingsToPersist = settings != null ? settings : current.settings();
         if (current.schemaVersion() < SCHEMA_VERSION) {
-            upgradeV1ToV2(file, demo, settingsToPersist);
+            upgradeToCurrentSchema(file, demo, settingsToPersist, current.schemaVersion());
         }
         try (Connection conn = open(file, false)) {
             conn.setAutoCommit(false);
@@ -128,7 +128,7 @@ final class SqliteDatabase {
             throw new IOException("No workspace database exists to save settings.");
         }
         if (current.schemaVersion() < SCHEMA_VERSION) {
-            upgradeV1ToV2(file, demo, settings);
+            upgradeToCurrentSchema(file, demo, settings, current.schemaVersion());
             return;
         }
         try (Connection conn = open(file, false)) {
@@ -146,18 +146,33 @@ final class SqliteDatabase {
         }
     }
 
-    static void upgradeV1ToV2(Path file, boolean demo, WorkspaceSettings importedSettings) throws IOException {
+    static void upgradeToCurrentSchema(Path file, boolean demo, WorkspaceSettings importedSettings) throws IOException {
         String expectedKind = demo ? "demo" : "live";
         WorkspaceSnapshot snap = readAndVerify(file, expectedKind);
         if (snap == null || snap.schemaVersion() >= SCHEMA_VERSION) return;
-        WorkspaceSettings effective = importedSettings == null ? WorkspaceSettings.defaults(demo) : importedSettings;
+        upgradeToCurrentSchema(file, demo, importedSettings, snap.schemaVersion());
+    }
+
+    private static void upgradeToCurrentSchema(Path file, boolean demo, WorkspaceSettings importedSettings,
+                                               int fromVersion) throws IOException {
+        String expectedKind = demo ? "demo" : "live";
+        WorkspaceSnapshot snap = readAndVerify(file, expectedKind);
+        if (snap == null || snap.schemaVersion() >= SCHEMA_VERSION) return;
+        WorkspaceSettings baseSettings = fromVersion >= 2
+                ? snap.settings()
+                : (importedSettings == null ? WorkspaceSettings.defaults(demo) : importedSettings);
         try (Connection conn = open(file, false)) {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
-                createSettingsTable(st);
-                writeSettingsRow(conn, effective);
+                if (fromVersion < 2) {
+                    createSettingsTable(st);
+                }
+                if (fromVersion < 3) {
+                    addV3Columns(conn);
+                }
+                writeSettingsRow(conn, baseSettings);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
-                upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data(), effective);
+                upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data(), baseSettings);
                 conn.commit();
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
@@ -166,6 +181,42 @@ final class SqliteDatabase {
         } catch (SQLException failure) {
             throw new IOException("Schema upgrade failed cleanly. Original file was preserved. " + failure.getMessage(), failure);
         }
+    }
+
+    private static void addV3Columns(Connection conn) throws SQLException {
+        ensureColumn(conn, "plans", "currency_code TEXT NOT NULL DEFAULT 'INR'");
+        ensureColumn(conn, "memberships", "currency_code TEXT NOT NULL DEFAULT 'INR'");
+        ensureColumn(conn, "payments", "currency_code TEXT NOT NULL DEFAULT 'INR'");
+        ensureColumn(conn, "payments", "receipt_code TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "workspace_settings", "locale_tag TEXT NOT NULL DEFAULT 'en-IN'");
+        ensureColumn(conn, "workspace_settings", "currency_code TEXT NOT NULL DEFAULT 'INR'");
+        ensureColumn(conn, "workspace_settings", "time_zone_id TEXT NOT NULL DEFAULT 'Asia/Kolkata'");
+        ensureColumn(conn, "workspace_settings", "date_format TEXT NOT NULL DEFAULT 'MEDIUM_DMY'");
+        ensureColumn(conn, "workspace_settings", "gym_phone TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "workspace_settings", "gym_email TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "workspace_settings", "tax_id TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "workspace_settings", "receipt_prefix TEXT NOT NULL DEFAULT 'GS'");
+        ensureColumn(conn, "workspace_settings", "receipt_footer TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "workspace_settings", "logo_png BLOB NULL");
+    }
+
+    private static void ensureColumn(Connection conn, String table, String definition) throws SQLException {
+        String columnName = definition.substring(0, definition.indexOf(' '));
+        Set<String> columns = tableColumns(conn, table);
+        if (!columns.contains(columnName)) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE " + table + " ADD COLUMN " + definition);
+            }
+        }
+    }
+
+    private static Set<String> tableColumns(Connection conn, String table) throws SQLException {
+        Set<String> cols = new HashSet<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) cols.add(rs.getString("name"));
+        }
+        return cols;
     }
 
     static void stageCopyVerified(GymData data, WorkspaceSettings settings, boolean demo,
@@ -213,7 +264,8 @@ final class SqliteDatabase {
         for (int i = 0; i < a.plans().size(); i++) {
             Plan x = a.plans().get(i), y = b.plans().get(i);
             if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.name(), y.name())
-                    || x.term() != y.term() || x.fee().compareTo(y.fee()) != 0 || x.offered() != y.offered()) {
+                    || x.term() != y.term() || x.fee().compareTo(y.fee()) != 0 || x.offered() != y.offered()
+                    || !Objects.equals(x.currencyCode(), y.currencyCode())) {
                 return false;
             }
         }
@@ -223,14 +275,16 @@ final class SqliteDatabase {
                     || !Objects.equals(x.memberName(), y.memberName()) || !Objects.equals(x.planId(), y.planId())
                     || !Objects.equals(x.planName(), y.planName()) || x.term() != y.term()
                     || x.fee().compareTo(y.fee()) != 0 || !Objects.equals(x.start(), y.start())
-                    || !Objects.equals(x.end(), y.end())) return false;
+                    || !Objects.equals(x.end(), y.end()) || !Objects.equals(x.currencyCode(), y.currencyCode())) return false;
         }
         for (int i = 0; i < a.payments().size(); i++) {
             Payment x = a.payments().get(i), y = b.payments().get(i);
             if (!Objects.equals(x.id(), y.id()) || !Objects.equals(x.membershipId(), y.membershipId())
                     || !Objects.equals(x.memberName(), y.memberName()) || !Objects.equals(x.planName(), y.planName())
                     || x.amount().compareTo(y.amount()) != 0 || !Objects.equals(x.paidOn(), y.paidOn())
-                    || x.method() != y.method()) return false;
+                    || x.method() != y.method()
+                    || !Objects.equals(x.currencyCode(), y.currencyCode())
+                    || !Objects.equals(x.receiptCode(), y.receiptCode())) return false;
         }
         for (int i = 0; i < a.activity().size(); i++) {
             Activity x = a.activity().get(i), y = b.activity().get(i);
@@ -255,17 +309,20 @@ final class SqliteDatabase {
             }
             for (Plan p : data.plans()) {
                 sb.append("P|").append(p.id()).append('|').append(p.name()).append('|').append(p.term().name())
-                        .append('|').append(p.fee().toPlainString()).append('|').append(p.offered()).append('\n');
+                        .append('|').append(p.fee().toPlainString()).append('|').append(p.offered())
+                        .append('|').append(p.currencyCode()).append('\n');
             }
             for (Membership s : data.memberships()) {
                 sb.append("S|").append(s.id()).append('|').append(s.memberId()).append('|').append(s.memberName()).append('|')
                         .append(s.planId()).append('|').append(s.planName()).append('|').append(s.term().name()).append('|')
-                        .append(s.fee().toPlainString()).append('|').append(s.start()).append('|').append(s.end()).append('\n');
+                        .append(s.fee().toPlainString()).append('|').append(s.start()).append('|').append(s.end())
+                        .append('|').append(s.currencyCode()).append('\n');
             }
             for (Payment y : data.payments()) {
                 sb.append("Y|").append(y.id()).append('|').append(y.membershipId()).append('|').append(y.memberName()).append('|')
                         .append(y.planName()).append('|').append(y.amount().toPlainString()).append('|')
-                        .append(y.paidOn()).append('|').append(y.method().name()).append('\n');
+                        .append(y.paidOn()).append('|').append(y.method().name())
+                        .append('|').append(y.currencyCode()).append('|').append(y.receiptCode()).append('\n');
             }
             for (Activity a : data.activity()) {
                 sb.append("A|").append(a.date()).append('|').append(a.kind().name()).append('|').append(a.title())
@@ -276,7 +333,13 @@ final class SqliteDatabase {
                         .append(settings.location()).append('|').append(settings.opens()).append('|')
                         .append(settings.closes()).append('|')
                         .append(settings.openDays().stream().sorted().map(DayOfWeek::name).collect(Collectors.joining(",")))
-                        .append('|').append(settings.paymentMethod()).append('|').append(settings.renewalBadge()).append('\n');
+                        .append('|').append(settings.paymentMethod()).append('|').append(settings.renewalBadge())
+                        .append('|').append(settings.localeTag()).append('|').append(settings.currencyCode())
+                        .append('|').append(settings.timeZoneId()).append('|').append(settings.dateFormat().name())
+                        .append('|').append(settings.gymPhone()).append('|').append(settings.gymEmail())
+                        .append('|').append(settings.taxId()).append('|').append(settings.receiptPrefix())
+                        .append('|').append(settings.receiptFooter()).append('|')
+                        .append(settings.logo().isEmpty() ? "" : Base64.getEncoder().encodeToString(settings.logo().bytes())).append('\n');
             }
             return HexFormat.of().formatHex(md.digest(sb.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException unreachable) {
@@ -337,7 +400,8 @@ final class SqliteDatabase {
                     name TEXT NOT NULL,
                     term TEXT NOT NULL,
                     fee TEXT NOT NULL,
-                    offered INTEGER NOT NULL CHECK (offered IN (0, 1))
+                    offered INTEGER NOT NULL CHECK (offered IN (0, 1)),
+                    currency_code TEXT NOT NULL DEFAULT 'INR'
                 )""");
         st.execute("""
                 CREATE TABLE memberships (
@@ -350,7 +414,8 @@ final class SqliteDatabase {
                     term TEXT NOT NULL,
                     fee TEXT NOT NULL,
                     start_date TEXT NOT NULL,
-                    end_date TEXT NOT NULL
+                    end_date TEXT NOT NULL,
+                    currency_code TEXT NOT NULL DEFAULT 'INR'
                 )""");
         st.execute("""
                 CREATE TABLE payments (
@@ -361,7 +426,9 @@ final class SqliteDatabase {
                     plan_name TEXT NOT NULL,
                     amount TEXT NOT NULL,
                     paid_on TEXT NOT NULL,
-                    method TEXT NOT NULL
+                    method TEXT NOT NULL,
+                    currency_code TEXT NOT NULL DEFAULT 'INR',
+                    receipt_code TEXT NOT NULL DEFAULT ''
                 )""");
         st.execute("""
                 CREATE TABLE activity (
@@ -386,7 +453,17 @@ final class SqliteDatabase {
                     closes TEXT NOT NULL,
                     open_days TEXT NOT NULL,
                     payment_method TEXT NOT NULL,
-                    renewal_badge INTEGER NOT NULL CHECK (renewal_badge IN (0, 1))
+                    renewal_badge INTEGER NOT NULL CHECK (renewal_badge IN (0, 1)),
+                    locale_tag TEXT NOT NULL DEFAULT 'en-IN',
+                    currency_code TEXT NOT NULL DEFAULT 'INR',
+                    time_zone_id TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+                    date_format TEXT NOT NULL DEFAULT 'MEDIUM_DMY',
+                    gym_phone TEXT NOT NULL DEFAULT '',
+                    gym_email TEXT NOT NULL DEFAULT '',
+                    tax_id TEXT NOT NULL DEFAULT '',
+                    receipt_prefix TEXT NOT NULL DEFAULT 'GS',
+                    receipt_footer TEXT NOT NULL DEFAULT '',
+                    logo_png BLOB NULL
                 )""");
     }
 
@@ -430,7 +507,7 @@ final class SqliteDatabase {
             ps.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO plans(sort_order, id, name, term, fee, offered) VALUES(?, ?, ?, ?, ?, ?)")) {
+                "INSERT INTO plans(sort_order, id, name, term, fee, offered, currency_code) VALUES(?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Plan p : data.plans()) {
                 ps.setInt(1, i++);
@@ -439,12 +516,13 @@ final class SqliteDatabase {
                 ps.setString(4, p.term().name());
                 ps.setString(5, p.fee().toPlainString());
                 ps.setInt(6, p.offered() ? 1 : 0);
+                ps.setString(7, p.currencyCode());
                 ps.addBatch();
             }
             ps.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO memberships(sort_order, id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "INSERT INTO memberships(sort_order, id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date, currency_code) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Membership s : data.memberships()) {
                 ps.setInt(1, i++);
@@ -457,12 +535,13 @@ final class SqliteDatabase {
                 ps.setString(8, s.fee().toPlainString());
                 ps.setString(9, s.start().toString());
                 ps.setString(10, s.end().toString());
+                ps.setString(11, s.currencyCode());
                 ps.addBatch();
             }
             ps.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Payment y : data.payments()) {
                 ps.setInt(1, i++);
@@ -473,6 +552,8 @@ final class SqliteDatabase {
                 ps.setString(6, y.amount().toPlainString());
                 ps.setString(7, y.paidOn().toString());
                 ps.setString(8, y.method().name());
+                ps.setString(9, y.currencyCode());
+                ps.setString(10, y.receiptCode());
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -495,8 +576,12 @@ final class SqliteDatabase {
     private static void writeSettingsRow(Connection conn, WorkspaceSettings settings) throws SQLException {
         String openDays = settings.openDays().stream().sorted().map(DayOfWeek::name).collect(Collectors.joining(","));
         try (PreparedStatement ps = conn.prepareStatement("""
-                INSERT INTO workspace_settings(id, gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge)
-                VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO workspace_settings(
+                    id, gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge,
+                    locale_tag, currency_code, time_zone_id, date_format, gym_phone, gym_email, tax_id,
+                    receipt_prefix, receipt_footer, logo_png
+                )
+                VALUES(1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     gym_name=excluded.gym_name,
                     branch=excluded.branch,
@@ -505,7 +590,17 @@ final class SqliteDatabase {
                     closes=excluded.closes,
                     open_days=excluded.open_days,
                     payment_method=excluded.payment_method,
-                    renewal_badge=excluded.renewal_badge
+                    renewal_badge=excluded.renewal_badge,
+                    locale_tag=excluded.locale_tag,
+                    currency_code=excluded.currency_code,
+                    time_zone_id=excluded.time_zone_id,
+                    date_format=excluded.date_format,
+                    gym_phone=excluded.gym_phone,
+                    gym_email=excluded.gym_email,
+                    tax_id=excluded.tax_id,
+                    receipt_prefix=excluded.receipt_prefix,
+                    receipt_footer=excluded.receipt_footer,
+                    logo_png=excluded.logo_png
                 """)) {
             ps.setString(1, settings.gymName());
             ps.setString(2, settings.branch());
@@ -515,6 +610,17 @@ final class SqliteDatabase {
             ps.setString(6, openDays);
             ps.setString(7, settings.paymentMethod() == null ? "" : settings.paymentMethod().name());
             ps.setInt(8, settings.renewalBadge() ? 1 : 0);
+            ps.setString(9, settings.localeTag());
+            ps.setString(10, settings.currencyCode());
+            ps.setString(11, settings.timeZoneId());
+            ps.setString(12, settings.dateFormat().name());
+            ps.setString(13, settings.gymPhone());
+            ps.setString(14, settings.gymEmail());
+            ps.setString(15, settings.taxId());
+            ps.setString(16, settings.receiptPrefix());
+            ps.setString(17, settings.receiptFooter());
+            if (settings.logo().isEmpty()) ps.setNull(18, Types.BLOB);
+            else ps.setBytes(18, settings.logo().bytes());
             ps.executeUpdate();
         }
     }
@@ -593,10 +699,15 @@ final class SqliteDatabase {
         return meta;
     }
 
-    private static WorkspaceSettings readSettings(Connection conn) throws SQLException, IOException {
+    private static WorkspaceSettings readSettings(Connection conn, int version) throws SQLException, IOException {
+        String sql = version >= 3
+                ? "SELECT gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge, "
+                        + "locale_tag, currency_code, time_zone_id, date_format, gym_phone, gym_email, tax_id, "
+                        + "receipt_prefix, receipt_footer, logo_png FROM workspace_settings WHERE id = 1"
+                : "SELECT gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge "
+                        + "FROM workspace_settings WHERE id = 1";
         try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT gym_name, branch, location, opens, closes, open_days, payment_method, renewal_badge FROM workspace_settings WHERE id = 1")) {
+             ResultSet rs = st.executeQuery(sql)) {
             if (!rs.next()) {
                 throw new IOException("Workspace settings row is missing from database.");
             }
@@ -608,6 +719,18 @@ final class SqliteDatabase {
             String opensRaw = Objects.requireNonNull(rs.getString(4));
             String closesRaw = Objects.requireNonNull(rs.getString(5));
             String methodRaw = Objects.requireNonNull(rs.getString(7));
+            if (version < 3) {
+                return new WorkspaceSettings(
+                        Objects.requireNonNull(rs.getString(1)),
+                        Objects.requireNonNull(rs.getString(2)),
+                        Objects.requireNonNull(rs.getString(3)),
+                        opensRaw.isEmpty() ? null : LocalTime.parse(opensRaw),
+                        closesRaw.isEmpty() ? null : LocalTime.parse(closesRaw),
+                        days,
+                        methodRaw.isEmpty() ? null : Payment.Method.valueOf(methodRaw),
+                        rs.getInt(8) != 0);
+            }
+            byte[] logoBytes = rs.getBytes(18);
             return new WorkspaceSettings(
                     Objects.requireNonNull(rs.getString(1)),
                     Objects.requireNonNull(rs.getString(2)),
@@ -616,13 +739,23 @@ final class SqliteDatabase {
                     closesRaw.isEmpty() ? null : LocalTime.parse(closesRaw),
                     days,
                     methodRaw.isEmpty() ? null : Payment.Method.valueOf(methodRaw),
-                    rs.getInt(8) != 0);
+                    rs.getInt(8) != 0,
+                    rs.getString(9),
+                    rs.getString(10),
+                    rs.getString(11),
+                    WorkspaceSettings.DateStyle.valueOf(rs.getString(12)),
+                    rs.getString(13),
+                    rs.getString(14),
+                    rs.getString(15),
+                    rs.getString(16),
+                    rs.getString(17),
+                    WorkspaceSettings.GymLogo.of(logoBytes));
         } catch (IllegalArgumentException | DateTimeParseException invalid) {
             throw new IOException("Stored workspace settings contain invalid values.", invalid);
         }
     }
 
-    private static GymData readEntities(Connection conn) throws SQLException {
+    private static GymData readEntities(Connection conn, int version) throws SQLException {
         List<Trainer> trainers = new ArrayList<>();
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery("SELECT id, name, phone, specialty, capacity FROM trainers ORDER BY sort_order, rowid")) {
@@ -650,20 +783,27 @@ final class SqliteDatabase {
             }
         }
         List<Plan> plans = new ArrayList<>();
+        String planSql = version >= 3
+                ? "SELECT id, name, term, fee, offered, currency_code FROM plans ORDER BY sort_order, rowid"
+                : "SELECT id, name, term, fee, offered FROM plans ORDER BY sort_order, rowid";
         try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT id, name, term, fee, offered FROM plans ORDER BY sort_order, rowid")) {
+             ResultSet rs = st.executeQuery(planSql)) {
             while (rs.next()) {
                 plans.add(new Plan(
                         UUID.fromString(rs.getString(1)),
                         Objects.requireNonNull(rs.getString(2)),
                         Plan.Term.valueOf(rs.getString(3)),
                         new BigDecimal(rs.getString(4)),
-                        rs.getInt(5) != 0));
+                        rs.getInt(5) != 0,
+                        version >= 3 ? rs.getString(6) : WorkspaceSettings.DEFAULT_CURRENCY));
             }
         }
         List<Membership> memberships = new ArrayList<>();
+        String membershipSql = version >= 3
+                ? "SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date, currency_code FROM memberships ORDER BY sort_order, rowid"
+                : "SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date FROM memberships ORDER BY sort_order, rowid";
         try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date FROM memberships ORDER BY sort_order, rowid")) {
+             ResultSet rs = st.executeQuery(membershipSql)) {
             while (rs.next()) {
                 memberships.add(new Membership(
                         UUID.fromString(rs.getString(1)),
@@ -674,12 +814,16 @@ final class SqliteDatabase {
                         Plan.Term.valueOf(rs.getString(6)),
                         new BigDecimal(rs.getString(7)),
                         LocalDate.parse(rs.getString(8)),
-                        LocalDate.parse(rs.getString(9))));
+                        LocalDate.parse(rs.getString(9)),
+                        version >= 3 ? rs.getString(10) : WorkspaceSettings.DEFAULT_CURRENCY));
             }
         }
         List<Payment> payments = new ArrayList<>();
+        String paymentSql = version >= 3
+                ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code FROM payments ORDER BY sort_order, rowid"
+                : "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid";
         try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid")) {
+             ResultSet rs = st.executeQuery(paymentSql)) {
             while (rs.next()) {
                 payments.add(new Payment(
                         UUID.fromString(rs.getString(1)),
@@ -688,7 +832,9 @@ final class SqliteDatabase {
                         Objects.requireNonNull(rs.getString(4)),
                         new BigDecimal(rs.getString(5)),
                         LocalDate.parse(rs.getString(6)),
-                        Payment.Method.valueOf(rs.getString(7))));
+                        Payment.Method.valueOf(rs.getString(7)),
+                        version >= 3 ? rs.getString(8) : WorkspaceSettings.DEFAULT_CURRENCY,
+                        version >= 3 ? rs.getString(9) : ""));
             }
         }
         List<Activity> activity = new ArrayList<>();

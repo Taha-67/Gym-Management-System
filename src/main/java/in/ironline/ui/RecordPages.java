@@ -190,11 +190,10 @@ final class RecordPages {
     Node memberships(GymOverview overview) {
         RecordsTable<Membership> rows = new RecordsTable<>(shell.data().memberships(), "memberships",
                 "No subscriptions yet", "Add a member and an offered plan before starting a subscription.");
-        var compactDate = java.time.format.DateTimeFormatter.ofPattern("dd MMM yy", Formats.INDIA);
         TableColumn<Membership, LocalDate> start = Ui.column("START", 94,
-                Membership::start, compactDate::format, "");
+                Membership::start, Formats::compactDate, "");
         TableColumn<Membership, LocalDate> expiry = Ui.column("EXPIRY", 94,
-                Membership::end, compactDate::format, "");
+                Membership::end, Formats::compactDate, "");
         TableColumn<Membership, Membership.Status> status = Ui.chipColumn("STATUS", 104,
                 overview::status, RecordPages::statusColor);
         start.setMinWidth(92);
@@ -210,7 +209,7 @@ final class RecordPages {
         plan.setMinWidth(94);
         rows.columns(member, plan, Ui.column("TERM", 88, Membership::term, Object::toString, ""), start, expiry,
                 status,
-                Ui.column("FEE", 88, Membership::fee, Formats::money, "numeric-cell"),
+                Ui.column("FEE", 88, term -> money(term.fee(), term.currencyCode()), value -> value, "numeric-cell"),
                 paidCol);
         rows.defaultSort(start, TableColumn.SortType.DESCENDING);
         rows.details(term -> shell.forms().membershipDetails(term, overview));
@@ -235,7 +234,7 @@ final class RecordPages {
         TableColumn<Plan, String> name = Ui.column("PLAN", 220, Plan::name, text -> text, "primary-cell");
         name.setComparator(String.CASE_INSENSITIVE_ORDER);
         rows.columns(name, Ui.column("TERM", 146, Plan::term, Object::toString, ""),
-                Ui.column("FEE", 122, Plan::fee, Formats::money, "numeric-cell"),
+                Ui.column("FEE", 122, plan -> money(plan.fee(), plan.currencyCode()), value -> value, "numeric-cell"),
                 Ui.chipColumn("OFFER", 145, plan -> plan.offered() ? "Offered" : "Retired",
                         value -> "Offered".equals(value) ? "chip-active" : "chip-neutral"));
         rows.defaultSort(name, TableColumn.SortType.ASCENDING);
@@ -260,13 +259,13 @@ final class RecordPages {
                 Ui.textColumn("MEMBER", 180, Payment::memberName),
                 Ui.textColumn("PLAN", 144, Payment::planName), date,
                 Ui.column("METHOD", 119, Payment::method, Object::toString, ""),
-                Ui.column("AMOUNT", 112, Payment::amount, Formats::money, "numeric-cell"));
+                Ui.column("AMOUNT", 112, payment -> money(payment.amount(), payment.currencyCode()), value -> value, "numeric-cell"));
         rows.defaultSort(date, TableColumn.SortType.DESCENDING);
         rows.details(shell.forms()::paymentDetails);
         Node toolbar = toolbar(rows, paymentFilter, "Search payments",
                 Arrays.stream(Payment.Method.values()).map(Object::toString).toList(),
                 (payment, state) -> matches(state.query, payment.receiptNumber(), payment.memberName(), payment.planName(),
-                        Formats.date(payment.paidOn()), payment.method().toString(), money(payment.amount()))
+                        Formats.date(payment.paidOn()), payment.method().toString(), money(payment.amount(), payment.currencyCode()))
                         && (state.unfiltered() || payment.method().toString().equals(state.selection)),
                 rows.action("Details", null, "", shell.forms()::paymentDetails),
                 rows.action("Save receipt", Glyph.EXPORT, "", shell::receipt));
@@ -278,7 +277,7 @@ final class RecordPages {
             period.getStyleClass().add("payment-range");
         }
         rows.mount(toolbar, Ui.label((paymentRange == null ? "All-time collected  " : "Collected in period  ")
-                + money(GymOverview.total(source)), "emphasis"));
+                + Formats.moneyTotals(GymOverview.totalByCurrency(source), Formats.activeSettings()), "emphasis"));
         return page("Payments", "Review recorded fees,\npayment methods and receipts.",
                 PageHero.action("Record payment", Glyph.PLUS, () -> shell.forms().payment(null)), period, rows);
     }

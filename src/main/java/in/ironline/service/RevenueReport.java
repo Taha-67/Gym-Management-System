@@ -5,14 +5,25 @@ import in.ironline.model.Payment;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 
-public record RevenueReport(Range range, List<Month> months, BigDecimal total, int paymentCount) {
-    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Formats.INDIA);
+public record RevenueReport(Range range, List<Month> months, BigDecimal total, int paymentCount,
+                            Map<String, BigDecimal> totalsByCurrency) {
+    public RevenueReport(Range range, List<Month> months, BigDecimal total, int paymentCount) {
+        this(range, months, total, paymentCount, computeTotals(months));
+    }
+
+    private static Map<String, BigDecimal> computeTotals(List<Month> months) {
+        Map<String, BigDecimal> combined = new TreeMap<>();
+        for (Month month : months) {
+            month.totalsByCurrency().forEach((code, amount) -> combined.merge(code, amount, BigDecimal::add));
+        }
+        return java.util.Collections.unmodifiableMap(combined);
+    }
 
     public record Range(YearMonth from, YearMonth through) {
         public boolean includes(LocalDate date) {
@@ -22,11 +33,17 @@ public record RevenueReport(Range range, List<Month> months, BigDecimal total, i
 
         public String label() {
             if (from == null) return "All history";
-            return from.equals(through) ? through.format(MONTH) : from.format(MONTH) + " – " + through.format(MONTH);
+            return from.equals(through) ? Formats.monthYear(through)
+                    : Formats.monthYear(from) + " – " + Formats.monthYear(through);
         }
     }
 
-    public record Month(YearMonth month, List<Payment> payments, BigDecimal total) {
+    public record Month(YearMonth month, List<Payment> payments, BigDecimal total,
+                        Map<String, BigDecimal> totalsByCurrency) {
+        public Month(YearMonth month, List<Payment> payments, BigDecimal total) {
+            this(month, payments, total, GymOverview.totalByCurrency(payments));
+        }
+
         public Range range() { return new Range(month, month); }
     }
 

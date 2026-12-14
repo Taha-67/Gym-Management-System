@@ -13,6 +13,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import static in.ironline.model.Activity.Kind.*;
 
 public final class GymService {
@@ -20,18 +24,28 @@ public final class GymService {
 
     private final GymStore store;
     private final Clock clock;
+    private final Supplier<WorkspaceSettings> settingsSupplier;
     private volatile GymData data;
 
     public GymService(GymStore store, Clock clock, GymData initial) throws IOException {
+        this(store, clock, initial, () -> WorkspaceSettings.defaults(false));
+    }
+
+    public GymService(GymStore store, Clock clock, GymData initial, Supplier<WorkspaceSettings> settingsSupplier) throws IOException {
         this.store = store;
         this.clock = clock;
+        this.settingsSupplier = settingsSupplier == null ? () -> WorkspaceSettings.defaults(false) : settingsSupplier;
         GymData saved = store.load();
         if (saved == null) store.save(initial);
         data = saved == null ? initial : saved;
     }
 
     public GymData data() { return data; }
-    public LocalDate today() { return LocalDate.now(clock); }
+    public WorkspaceSettings settings() {
+        WorkspaceSettings current = settingsSupplier.get();
+        return current == null ? WorkspaceSettings.defaults(false) : current;
+    }
+    public LocalDate today() { return LocalDate.now(clock.withZone(settings().zoneId())); }
 
     public void saveMember(String name, String phone, String email) throws GymException, IOException {
         saveMember(null, name, phone, email);
@@ -128,15 +142,21 @@ public final class GymService {
 
     public void savePlan(UUID id, String name, Plan.Term term, BigDecimal fee, boolean offered)
             throws GymException, IOException {
+        savePlan(id, name, term, fee, offered, settings().currencyCode());
+    }
+
+    public void savePlan(UUID id, String name, Plan.Term term, BigDecimal fee, boolean offered, String currencyCode)
+            throws GymException, IOException {
         String cleanName = required(name, "Plan name", 40);
-        BigDecimal cleanFee = money(fee);
+        String normalizedCurrency = Money.normalizeCurrency(currencyCode);
+        BigDecimal cleanFee = money(fee, normalizedCurrency);
         if (term == null) throw new GymException("Select a subscription term.");
         change(draft -> {
             if (draft.plans.stream().anyMatch(plan -> plan.name().equalsIgnoreCase(cleanName)
                     && plan.term() == term && !plan.id().equals(id))) {
                 throw new GymException("A plan with this name and term already exists.");
             }
-            Plan plan = new Plan(id == null ? UUID.randomUUID() : id, cleanName, term, cleanFee, offered);
+            Plan plan = new Plan(id == null ? UUID.randomUUID() : id, cleanName, term, cleanFee, offered, normalizedCurrency);
             if (id == null) draft.plans.add(plan);
             else {
                 Plan previous = plan(draft, id);
@@ -177,7 +197,7 @@ public final class GymService {
                 && !term.end().isBefore(start) && !term.start().isAfter(end));
         if (overlaps) throw new GymException("These dates overlap the member’s existing membership. Use Renew to extend it.");
         Membership added = new Membership(UUID.randomUUID(), member.id(), member.name(),
-                plan.id(), plan.name(), plan.term(), plan.fee(), start, end);
+                plan.id(), plan.name(), plan.term(), plan.fee(), start, end, plan.currencyCode());
         draft.memberships.add(added);
         draft.log(MEMBERSHIP, renewal ? "Membership renewed" : "Membership created",
                 member.name() + " · " + plan.name(), added.id());
@@ -195,11 +215,34 @@ public final class GymService {
             if (draft.payments.stream().anyMatch(payment -> payment.membershipId().equals(membershipId))) {
                 throw new GymException("A payment is already recorded for this membership.");
             }
+            String receiptNo = nextReceiptNumber(draft.payments, settings(), date);
             Payment payment = new Payment(UUID.randomUUID(), membershipId, member.name(),
-                    membership.planName(), membership.fee(), date, method);
+                    membership.planName(), membership.fee(), date, method, membership.currencyCode(), receiptNo);
             draft.payments.add(payment);
             draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName(), payment.id());
         });
+    }
+
+    public synchronized void applyBatch(java.util.function.Function<GymData, GymData> mutation)
+            throws GymException, IOException {
+        GymData next = mutation.apply(data);
+        if (next == null) throw new GymException("Import produced no updated workspace data.");
+        store.save(next);
+        data = next;
+    }
+
+    public static String nextReceiptNumber(List<Payment> existing, WorkspaceSettings settings, LocalDate paidOn) {
+        WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(false) : settings;
+        String prefix = effective.receiptPrefix() + "-" + paidOn.getYear() + "-";
+        Pattern seqPattern = Pattern.compile("^" + Pattern.quote(prefix) + "(\\d+)$");
+        int max = 0;
+        for (Payment payment : existing) {
+            Matcher m = seqPattern.matcher(payment.receiptNumber());
+            if (m.matches()) {
+                max = Math.max(max, Integer.parseInt(m.group(1)));
+            }
+        }
+        return String.format(java.util.Locale.ROOT, "%s%04d", prefix, max + 1);
     }
 
     public synchronized void reset(GymData replacement) throws IOException {
@@ -256,21 +299,29 @@ public final class GymService {
 
     private static String phone(String value) throws GymException {
         String cleaned = value == null ? "" : value.replaceAll("[()\\s-]", "");
-        if (cleaned.startsWith("+91") && cleaned.length() == 13) cleaned = cleaned.substring(3);
-        if (!cleaned.matches("[0-9]{10}")) {
-            throw new GymException("Enter a 10-digit phone number, optionally prefixed with +91.");
+        if (cleaned.startsWith("+91") && cleaned.length() == 13 && cleaned.substring(3).matches("[0-9]{10}")) {
+            return cleaned.substring(3);
         }
-        return cleaned;
+        if (cleaned.matches("\\+[1-9][0-9]{6,14}")) {
+            return cleaned;
+        }
+        if (cleaned.matches("[0-9]{10}")) {
+            return cleaned;
+        }
+        throw new GymException("Enter a 10-digit phone number or an international number with +country code.");
     }
 
-    private static BigDecimal money(BigDecimal value) throws GymException {
+    private static BigDecimal money(BigDecimal value, String currencyCode) throws GymException {
+        int decimals = Money.fractionDigits(currencyCode);
         if (value == null || value.signum() <= 0 || value.compareTo(new BigDecimal("1000000")) > 0) {
-            throw new GymException("Enter a plan fee from ₹0.01 to ₹10,00,000.");
+            throw new GymException("Enter a positive plan fee up to 1,000,000 " + currencyCode + ".");
         }
         try {
-            return value.setScale(2, RoundingMode.UNNECESSARY);
+            return value.setScale(decimals, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
-            throw new GymException("Enter a fee with at most two decimal places.");
+            throw new GymException(decimals == 0
+                    ? currencyCode + " uses whole units with no decimal places."
+                    : "Enter a fee with at most " + decimals + " decimal places.");
         }
     }
 

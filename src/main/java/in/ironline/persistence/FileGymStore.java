@@ -78,11 +78,13 @@ public final class FileGymStore implements GymStore {
                 statusWarning = reconcileStrayLegacyFile(snapshot);
             }
             if (snapshot.schemaVersion() < SCHEMA_VERSION) {
+                int priorVersion = snapshot.schemaVersion();
                 writeBackup(BackupEntry.Kind.SAFETY, "safety");
                 SettingsLoadResult imported = readSettingsFallback();
-                SqliteDatabase.upgradeV1ToV2(dbFile, demo, imported.settings());
+                SqliteDatabase.upgradeToCurrentSchema(dbFile, demo, imported.settings());
                 snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-                return new WorkspaceState(snapshot.data(), snapshot.settings(), imported.unreadableFallback(), statusWarning);
+                return new WorkspaceState(snapshot.data(), snapshot.settings(),
+                        priorVersion < 2 && imported.unreadableFallback(), statusWarning);
             }
             return new WorkspaceState(snapshot.data(), snapshot.settings(), false, statusWarning);
         }
@@ -223,7 +225,7 @@ public final class FileGymStore implements GymStore {
             var stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind());
             if (stagedSnap.schemaVersion() < SCHEMA_VERSION) {
                 SettingsLoadResult imported = readSettingsFallback();
-                SqliteDatabase.upgradeV1ToV2(staged, demo, imported.settings());
+                SqliteDatabase.upgradeToCurrentSchema(staged, demo, imported.settings());
                 stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind());
             }
 
