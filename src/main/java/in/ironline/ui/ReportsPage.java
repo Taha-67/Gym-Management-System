@@ -65,7 +65,7 @@ final class ReportsPage {
         printBtn.setId("reports-print");
         HBox heroActions = Ui.row(8, pdfBtn, csvBtn, printBtn);
 
-        VBox page = new VBox(11);
+        VBox page = new VBox(8);
         page.setId("page-reports");
         page.getStyleClass().addAll("primary-page", "record-page");
         page.getChildren().add(new PageHero("Reports",
@@ -250,7 +250,7 @@ final class ReportsPage {
 
     private static VBox kpiCard(String caption, Label headline, Label detail) {
         Label head = Ui.label(caption, "status-heading");
-        VBox box = Ui.panel("chart-panel", 4, head, headline, detail);
+        VBox box = Ui.panel("chart-panel", 2, head, headline, detail);
         box.setAlignment(Pos.CENTER_LEFT);
         return box;
     }

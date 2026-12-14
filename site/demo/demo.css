@@ -57,8 +57,12 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .membership-total{min-width:5.8rem}
 .status-heading{margin:0 0 .2rem;font-size:.73rem;color:var(--muted);font-weight:600}
 .statuses{display:grid;gap:.1rem}
-.statuses button{font-size:.74rem;display:flex;justify-content:space-between;min-height:22px;padding:.04rem .35rem;background:transparent;border-color:transparent;text-align:left}
+.statuses button{font-size:.74rem;display:grid;grid-template-columns:auto minmax(0,1fr) 2.2ch 4ch;align-items:center;gap:.35rem;min-height:22px;padding:.04rem .35rem;background:transparent;border-color:transparent;text-align:left}
 .statuses button:hover{background:var(--panel-2);border-color:var(--line)}
+.status-dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot-active{background:#b4cd89}.dot-expiring{background:#dfba67}.dot-expired{background:#cf7f70}.dot-upcoming{background:#7ea8c7}.dot-none{background:#728079}
+.status-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-count,.status-pct{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
 .dashboard-grid{display:grid;grid-template-columns:minmax(0,1.88fr) minmax(305px,1fr);gap:.65rem}
 .revenue-head{align-items:flex-start;flex-wrap:wrap}
 .revenue-controls{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-left:auto}
@@ -76,10 +80,11 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .paid{color:var(--sage);background:#253026}
 .pay{color:var(--amber);background:#342c1e}
 .renewal-foot{border-top:1px solid var(--line);margin-top:auto;padding-top:.5rem;font-size:.75rem;color:var(--muted)}
-.chart{display:flex;gap:.3rem;align-items:end;border-bottom:1px solid var(--line);height:168px;margin-top:.7rem}
-.chart button{display:flex;flex:1;min-width:0;height:100%;flex-direction:column;justify-content:end;align-items:center;border-color:transparent;background:transparent;padding:.15rem .05rem;font-size:.69rem}
+.chart{display:flex;gap:.3rem;align-items:end;border-bottom:1px solid var(--line);height:168px;margin-top:.7rem;background:repeating-linear-gradient(to top,transparent 0,transparent 39px,rgba(120,145,130,.12) 39px,rgba(120,145,130,.12) 40px)}
+.chart button{display:flex;flex:1;min-width:0;height:100%;flex-direction:column;justify-content:end;align-items:center;gap:.2rem;border-color:transparent;background:transparent;padding:.15rem .05rem;font-size:.69rem}
 .chart button:hover{background:var(--panel-2)}
-.bar{width:min(65%,52px);min-height:2px;height:var(--bar-height);background:#8ca77d;border-radius:.2rem .2rem 0 0}
+.bar{position:relative;width:min(65%,52px);min-height:2px;height:var(--bar-height);background:linear-gradient(to bottom,#b7cca0,#6b8461);border-radius:.25rem .25rem 0 0}
+.bar::before{content:attr(data-val);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font-size:.66rem;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1;white-space:nowrap}
 .chart button:hover .bar,.chart button:focus-visible .bar{background:var(--sage)}
 .amount{color:var(--sage);font-weight:650}
 .activity-row{width:100%;border:0;border-top:1px solid var(--line);background:transparent;border-radius:0;text-align:left;padding:.5rem .15rem}

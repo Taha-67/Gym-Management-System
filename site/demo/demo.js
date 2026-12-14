@@ -114,19 +114,21 @@ const activityRow = (item, index) => '<button class="activity-row" data-action="
 function dashboard() {
   const date = activeToday();
   const s = state.settings;
+  const statusTone = kind => ({ Active: 'active', Expiring: 'expiring', Expired: 'expired', Upcoming: 'upcoming', 'No membership': 'none' })[kind] || 'none';
   const statusesHtml = statuses.map(kind => {
     const count = state.members.filter(m => currentMemberStatus(state, m.id, date) === kind).length;
     const share = state.members.length ? Math.round(count / state.members.length * 100) : 0;
-    return '<button data-action="filter-members" data-id="' + kind + '"><span>' + kind + '</span><span>' + count + ' · ' + share + '%</span></button>';
+    return '<button data-action="filter-members" data-id="' + kind + '"><span class="status-dot dot-' + statusTone(kind) + '" aria-hidden="true"></span><span class="status-name">' + kind + '</span><span class="status-count">' + count + '</span><span class="status-pct">' + share + '%</span></button>';
   }).join('');
   const groups = report(state.payments, period, date);
   const periodTotals = new Map();
   groups.forEach(g => g.totalsByCurrency.forEach((v, k) => periodTotals.set(k, (periodTotals.get(k) || 0) + v)));
   const highest = Math.max(1, ...groups.map(m => m.total));
+  const compactBar = n => n === 0 ? '0' : n >= 100000 ? (n / 100000).toFixed(1).replace(/\.0$/, '') + 'L' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n));
   const chart = groups.map(group => {
     const label = new Intl.DateTimeFormat(s.locale || 'en', { month: 'short', timeZone: 'UTC' }).format(new Date(group.month + '-01T00:00:00Z'));
     return '<button type="button" data-action="month" data-id="' + group.month + '" aria-label="' + label + ' ' + group.month.slice(0, 4) + ', ' + moneyTotals(group.totalsByCurrency, s) + ', ' +
-      group.records.length + ' payments"><span class="bar" style="--bar-height:' + Math.round(group.total / highest * 76) + '%"></span><span>' + label + '</span></button>';
+      group.records.length + ' payments"><span class="bar" data-val="' + compactBar(group.total) + '" style="--bar-height:' + Math.round(group.total / highest * 70) + '%"></span><span>' + label + '</span></button>';
   }).join('');
   const queue = state.subscriptions.filter(sub => status(sub, date) === 'Expiring').sort((a, b) => a.end.localeCompare(b.end));
   const later = state.subscriptions.filter(sub => sub.end > offset(date, 7)).sort((a, b) => a.end.localeCompare(b.end))[0];

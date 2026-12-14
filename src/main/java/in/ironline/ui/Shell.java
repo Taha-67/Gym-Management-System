@@ -306,8 +306,8 @@ final class Shell {
         plansLink.setTooltip(new Tooltip("Plans"));
         plansLink.setOnAction(e -> openPlans());
         navItemsBox.getChildren().remove(plansLink);
-        int membershipsIndex = navItemsBox.getChildren().indexOf(navigation.get(Section.MEMBERSHIPS));
-        navItemsBox.getChildren().add(membershipsIndex + 1, plansLink);
+        int paymentsIndex = navItemsBox.getChildren().indexOf(navigation.get(Section.PAYMENTS));
+        navItemsBox.getChildren().add(paymentsIndex + 1, plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
         Button settings = Ui.button("Settings", Glyph.SETTINGS, "rail-shortcut", forms::workspaceSettings);
         settings.setId("workspace-settings");
