@@ -6,6 +6,10 @@ const trainer = 'Synthetic Browser Trainer';
 const plan = 'Synthetic Browser Plan';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const row = (scope, name) => scope.getByRole('row').filter({ hasText: name });
+const recordAction = async (page, record, name) => {
+  await record.click();
+  await button(page.getByRole('group', { name: 'Selected record actions' }), name).click();
+};
 const nav = (page, name) => button(page.getByRole('navigation', { name: 'Workspace' }), name);
 const select = async (locator, label) => {
   const value = await locator.getByRole('option', { name: label }).getAttribute('value');
@@ -93,17 +97,17 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await dialog.getByLabel('Fictional name').fill(member);
   await save('Save member');
   await page.getByLabel('Member status filter').selectOption('No membership');
-  await button(row(page, member), 'Allocate trainer').click();
+  await recordAction(page, row(page, member), 'Allocate trainer');
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(row(page, member)).toContainText(trainer);
-  await button(row(page, 'Meera Paul'), 'Allocate trainer').click();
+  await recordAction(page, row(page, 'Meera Paul'), 'Allocate trainer');
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(dialog.getByRole('alert')).toContainText('at capacity');
   await page.keyboard.press('Escape');
   await nav(page, 'Trainers').click();
-  await button(row(page, trainer), 'Roster').click();
+  await recordAction(page, row(page, trainer), 'Roster');
   await expect(dialog).toContainText(member);
   await page.keyboard.press('Escape');
 
@@ -132,7 +136,7 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await select(dialog.getByLabel('Subscription', { exact: true }), new RegExp(member));
   await dialog.getByLabel('Payment method').selectOption('UPI');
   await save('Save payment');
-  await button(row(page, member), 'Receipt').click();
+  await recordAction(page, row(page, member), 'Receipt');
   await expect(dialog).toContainText(member);
   await expect(dialog).toContainText(plan);
   await expect(dialog).toContainText('₹2,345.67');
@@ -143,17 +147,17 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await nav(page, 'Memberships').click();
   await page.getByLabel('Subscription status filter').selectOption('Active');
   const paid = row(page, member);
-  await expect(paid).toContainText('Active · Paid');
-  await button(paid, 'Renew').click();
+  await expect(paid).toHaveText(/Active.*Paid/);
+  await recordAction(page, paid, 'Renew');
   await dialog.getByLabel('Start date').fill(beginning);
   await save('Save subscription');
   await expect(dialog.getByRole('alert')).toContainText('overlaps');
   await page.keyboard.press('Escape');
-  await button(paid, 'Renew').click();
+  await recordAction(page, paid, 'Renew');
   expect(await dialog.getByLabel('Start date').inputValue()).not.toBe(beginning);
   await save('Save subscription');
   await page.getByLabel('Subscription status filter').selectOption('Upcoming');
-  await expect(row(page, member)).toContainText('Upcoming · Unpaid');
+  await expect(row(page, member)).toHaveText(/Upcoming.*Unpaid/);
 
   await nav(page, 'Dashboard').click();
   await page.getByLabel('Revenue period').selectOption('3');
@@ -207,7 +211,7 @@ test('keyboard search, settings, calendar, persistence, and reset work together'
   await dialog.getByLabel('Include renewals in workspace summary').uncheck();
   await button(dialog, 'Save preferences').click();
   await expect(page.getByRole('button', { name: /due for renewal/ })).toBeHidden();
-  await page.getByRole('button').filter({ hasText: /^\d{1,2} [A-Za-z]{3} \d{4}$/ }).click();
+  await page.locator('.calendar-action').click();
   await dialog.getByLabel('Choose a day').fill('2026-12-14');
   await expect(dialog).toContainText('08:00 – 18:00');
   await expect(dialog).toContainText('Synthetic branch');
@@ -228,6 +232,7 @@ test('keyboard search, settings, calendar, persistence, and reset work together'
   await expect(dialog.getByLabel('Branch', { exact: true })).toHaveValue('Synthetic branch');
   await page.keyboard.press('Escape');
 
+  await page.locator('.toolbar-menu summary').filter({ hasText: 'Workspace' }).click();
   await button(page, 'Reset Demo').click();
   await button(dialog, 'Reset fictional records').click();
   await page.reload();
@@ -276,7 +281,7 @@ test('showcase and demo fit phones, tablets, and desktops with reduced motion', 
   }
 });
 
-test('the six demo tabs share the same photographic hero at each viewport size', async ({ page }) => {
+test('the seven demo tabs share the same photographic hero at each viewport size', async ({ page }) => {
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('demo/');
@@ -302,7 +307,7 @@ test('the six demo tabs share the same photographic hero at each viewport size',
         return [css.backgroundImage, css.backgroundSize, css.backgroundPosition, css.borderRadius];
       })).toEqual(photo);
       const actions = page.locator('main > .hero-layout > .banner-actions');
-      await expect(actions.getByRole('button')).toBeVisible();
+      for (const action of await actions.getByRole('button').all()) await expect(action).toBeVisible();
       const placement = await actions.evaluate(row => {
         const banner = row.previousElementSibling;
         const frame = banner.getBoundingClientRect();
@@ -350,7 +355,7 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
   await button(dialog, 'Save payment').click();
   await expect(row(page, 'Meera Paul')).toContainText('$75.50');
   await expect(row(page, 'Meera Paul')).toContainText('ACME-');
-  await button(row(page, 'Meera Paul'), 'Receipt').click();
+  await recordAction(page, row(page, 'Meera Paul'), 'Receipt');
   await expect(dialog).toContainText('TAX-9901');
   await expect(dialog).toContainText('$75.50');
   await expect(dialog).toContainText('DEMO / SAMPLE RECEIPT');
@@ -368,7 +373,7 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
 
   // Reports navigation & category switching + Axe accessibility verification
   await nav(page, 'Reports').click();
-  for (const label of ['Plans & Status', 'Renewals & Unpaid', 'Payment Ledger', 'Revenue']) {
+  for (const label of ['Memberships & plans', 'Renewals & unpaid pipeline', 'Payment & tax ledger', 'Revenue & collections']) {
     await button(page, label).click();
     await expect(page.locator('main table').first()).toBeVisible();
   }

@@ -170,10 +170,14 @@ export function status(subscription, date = today()) {
   return subscription.end <= offset(date, 7) ? 'Expiring' : 'Active';
 }
 
-export function currentMemberStatus(state, member, date = today(state.settings?.timezone)) {
+export function displaySubscription(state, member, date = today(state.settings?.timezone)) {
   const terms = state.subscriptions.filter(term => term.member === member).sort((a, b) => a.start.localeCompare(b.start));
-  return status(terms.find(term => ['Active', 'Expiring'].includes(status(term, date))) ??
-    terms.find(term => status(term, date) === 'Upcoming') ?? terms.at(-1), date);
+  return terms.findLast(term => ['Active', 'Expiring'].includes(status(term, date))) ??
+    terms.find(term => status(term, date) === 'Upcoming') ?? terms.at(-1);
+}
+
+export function currentMemberStatus(state, member, date = today(state.settings?.timezone)) {
+  return status(displaySubscription(state, member, date), date);
 }
 
 export function makeDemo() {
@@ -376,11 +380,13 @@ export function businessReport(state, from, through, refToday) {
     const planPayments = filteredPayments.filter(p => state.subscriptions.find(s => s.id === p.subscription)?.plan === plan.id);
     return { plan, starts, activeSubs, unpaid, collected: totalsByCurrency(planPayments) };
   });
-  const renewals = state.subscriptions
-    .filter(s => ['Expiring', 'Expired'].includes(status(s, refToday)) || !paidSet.has(s.id))
+  const openUnpaid = state.subscriptions.filter(s => !paidSet.has(s.id) && state.members.some(m => m.id === s.member));
+  const renewals = state.members.map(m => displaySubscription(state,m.id,refToday))
+    .filter(s => s && (['Expiring', 'Expired'].includes(status(s, refToday)) || !paidSet.has(s.id)))
     .sort((a, b) => a.end.localeCompare(b.end));
   return {
     filteredPayments, collected, methodBreakdown, planBreakdown, renewals,
-    unpaidCount: state.subscriptions.filter(s => !paidSet.has(s.id)).length
+    unpaidCount: openUnpaid.length,
+    unpaidTotals: totalsByCurrency(openUnpaid.map(s => ({amount:s.fee,currency:s.currency})))
   };
 }
