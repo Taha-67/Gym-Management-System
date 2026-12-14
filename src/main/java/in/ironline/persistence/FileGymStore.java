@@ -26,7 +26,7 @@ public final class FileGymStore implements GymStore {
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneOffset.UTC);
     private static final List<String> PROTECTED_NAMES = List.of(
             "demo.db", "gym.db", "demo.ser", "gym.ser",
-            "live-key.enc",
+            "live-key.enc", "live-key-pending.tmp",
             "demo-settings.properties", "live-settings.properties",
             "workspace.txt", "window.properties", "application.lock",
             "demo.db-wal", "demo.db-shm", "demo.db-journal",
@@ -64,6 +64,7 @@ public final class FileGymStore implements GymStore {
     private final boolean demo;
     private final Path dbFile;
     private final Path keyFile;
+    private final Path pendingKeyFile;
     private final Path legacyFile;
     private final Path legacyArchiveDir;
     private final Path settingsFile;
@@ -78,6 +79,7 @@ public final class FileGymStore implements GymStore {
         this.demo = demo;
         this.dbFile = this.directory.resolve(demo ? "demo.db" : "gym.db");
         this.keyFile = this.directory.resolve("live-key.enc");
+        this.pendingKeyFile = this.directory.resolve("live-key-pending.tmp");
         this.legacyFile = this.directory.resolve(demo ? "demo.ser" : "gym.ser");
         this.legacyArchiveDir = this.directory.resolve("legacy");
         this.settingsFile = this.directory.resolve(demo ? "demo-settings.properties" : "live-settings.properties");
@@ -185,14 +187,18 @@ public final class FileGymStore implements GymStore {
                     "Workspace key file (live-key.enc) is missing.");
         }
         KeyEnvelope envelope = loadEnvelopeStrict();
-        byte[] dek;
+        byte[] dek = null;
         try {
             dek = envelope.unwrapWithPassphrase(passphrase);
-        } catch (IOException failure) {
-            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
-                    failure.getMessage(), failure);
+        } catch (IOException primaryFailure) {
+            dek = tryRecoverFromPendingKey(pending -> pending.unwrapWithPassphrase(passphrase));
+            if (dek == null) {
+                throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
+                        primaryFailure.getMessage(), primaryFailure);
+            }
         }
-        verifyKeyAgainstExistingDbIfEncrypted(dek);
+        dek = verifyKeyOrRecoverPending(dek, pending -> pending.unwrapWithPassphrase(passphrase),
+                KeyUnlockRequirement.PASSPHRASE_REQUIRED);
         setUnlockedDek(dek);
         clearArray(dek);
     }
@@ -217,9 +223,17 @@ public final class FileGymStore implements GymStore {
                     "Enter your GymStack Recovery Key.");
         }
         KeyEnvelope envelope = loadEnvelopeStrict();
-        byte[] dek = envelope.unwrapWithRecoveryKey(recoveryKey);
+        byte[] dek = null;
         try {
-            verifyKeyAgainstExistingDbIfEncrypted(dek);
+            dek = envelope.unwrapWithRecoveryKey(recoveryKey);
+        } catch (IOException primaryFailure) {
+            dek = tryRecoverFromPendingKey(pending -> pending.unwrapWithRecoveryKey(recoveryKey));
+            if (dek == null) throw primaryFailure;
+        }
+        try {
+            dek = verifyKeyOrRecoverPending(dek, pending -> pending.unwrapWithRecoveryKey(recoveryKey),
+                    KeyUnlockRequirement.RECOVERY_KEY_REQUIRED);
+            envelope = loadEnvelopeStrict();
             if (replacementPassphrase != null && replacementPassphrase.length > 0) {
                 validatePassphrase(replacementPassphrase);
                 envelope.withPassphrase(dek, replacementPassphrase, recoveryKey).save(keyFile);
@@ -1202,6 +1216,8 @@ public final class FileGymStore implements GymStore {
                             + "Unlock using your Recovery Key.",
                     dpapiFailure);
         }
+        dek = verifyKeyOrRecoverPending(dek, KeyEnvelope::unwrapWithDpapi,
+                KeyUnlockRequirement.RECOVERY_KEY_REQUIRED);
         setUnlockedDek(dek);
         return dek;
     }
@@ -1299,15 +1315,27 @@ public final class FileGymStore implements GymStore {
             try {
                 SqliteDatabase.vacuumInto(dbFile, currentDek, stagedDb, targetDek);
                 SqliteDatabase.readAndVerify(stagedDb, "live", targetDek);
-                newEnvelope.save(keyFile);
+                // Stage pending key envelope before swapping gym.db so any crash between the two moves
+                // leaves live-key-pending.tmp ready for automatic recovery on next unlock.
+                newEnvelope.save(pendingKeyFile);
+                KeyEnvelope.load(pendingKeyFile, "live");
                 try {
                     Files.move(stagedDb, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } catch (AtomicMoveNotSupportedException unsupported) {
                     Files.move(stagedDb, dbFile, StandardCopyOption.REPLACE_EXISTING);
                 }
                 SqliteDatabase.restrictOwnerOnly(dbFile);
+                promotePendingKeyFile();
             } finally {
                 Files.deleteIfExists(stagedDb);
+                if (Files.isRegularFile(pendingKeyFile)) {
+                    // Remove stale pending envelope only if active keyFile already decrypts dbFile cleanly.
+                    try {
+                        verifyKeyAgainstExistingDbIfEncrypted(currentDek);
+                        Files.deleteIfExists(pendingKeyFile);
+                    } catch (IOException ignoredKeepForRecovery) {
+                    }
+                }
             }
         } else {
             newEnvelope.save(keyFile);
@@ -1364,6 +1392,69 @@ public final class FileGymStore implements GymStore {
         } catch (IOException ignored) {
             // Do not fail a committed SQLite transaction if legacy settings cleanup fails.
         }
+    }
+
+    @FunctionalInterface
+    private interface PendingUnwrapper {
+        byte[] unwrap(KeyEnvelope envelope) throws IOException;
+    }
+
+    private byte[] tryRecoverFromPendingKey(PendingUnwrapper unwrapper) {
+        if (!Files.isRegularFile(pendingKeyFile)) return null;
+        try {
+            KeyEnvelope pending = KeyEnvelope.load(pendingKeyFile, "live");
+            byte[] candidate = unwrapper.unwrap(pending);
+            try {
+                verifyKeyAgainstExistingDbIfEncrypted(candidate);
+                promotePendingKeyFile();
+                return candidate;
+            } catch (IOException mismatch) {
+                clearArray(candidate);
+                return null;
+            }
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private byte[] verifyKeyOrRecoverPending(byte[] dek, PendingUnwrapper unwrapper,
+                                             KeyUnlockRequirement fallbackReq) throws IOException {
+        try {
+            verifyKeyAgainstExistingDbIfEncrypted(dek);
+            Files.deleteIfExists(pendingKeyFile);
+            return dek;
+        } catch (IOException primaryMismatch) {
+            byte[] recovered = tryRecoverFromPendingKey(unwrapper);
+            if (recovered != null) {
+                clearArray(dek);
+                return recovered;
+            }
+            if (Files.isRegularFile(pendingKeyFile)) {
+                try {
+                    KeyEnvelope pending = KeyEnvelope.load(pendingKeyFile, "live");
+                    if (pending.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+                        clearArray(dek);
+                        throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
+                                "Enter the new workspace passphrase to finish recovering interrupted key rotation.");
+                    }
+                } catch (WorkspaceKeyRequiredException passthrough) {
+                    throw passthrough;
+                } catch (IOException ignored) {
+                }
+            }
+            clearArray(dek);
+            if (primaryMismatch instanceof WorkspaceKeyRequiredException wke) throw wke;
+            throw new WorkspaceKeyRequiredException(fallbackReq, primaryMismatch.getMessage(), primaryMismatch);
+        }
+    }
+
+    private void promotePendingKeyFile() throws IOException {
+        try {
+            Files.move(pendingKeyFile, keyFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException unsupported) {
+            Files.move(pendingKeyFile, keyFile, StandardCopyOption.REPLACE_EXISTING);
+        }
+        SqliteDatabase.restrictOwnerOnly(keyFile);
     }
 
     private void setUnlockedDek(byte[] dek) {

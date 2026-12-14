@@ -206,6 +206,10 @@ class EncryptedPersistenceMigrationTest {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1));
             }
+            try (var rs = st.executeQuery("PRAGMA temp_store")) {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt(1), "PRAGMA temp_store must be MEMORY (2)");
+            }
             assertThrows(SQLException.class, () -> st.execute("SELECT load_extension('nonexistent')"));
         }
 
@@ -285,5 +289,30 @@ class EncryptedPersistenceMigrationTest {
                 assertFalse(raw.contains("OwnerLongSecret"), "Password leak in " + file);
             }
         }
+    }
+
+    @Test
+    void interruptedKeyRotationRecoversAutomaticallyFromPendingEnvelope() throws Exception {
+        Path wsDir = temp.resolve("interrupted-rekey");
+        FileGymStore store = new FileGymStore(wsDir, false);
+        char[] pass1 = "InitialRotationKey!2026".toCharArray();
+        store.setupLiveWithPassphrase(pass1);
+        new GymService(store, CLOCK, new GymData()).saveMember("Crash Recovery Member", "9000001234", "");
+
+        byte[] preRotationEnvelope = Files.readAllBytes(store.keyEnvelopeFile());
+        char[] recovery2 = store.rotateEncryptionAndRecoveryKey(pass1);
+        assertNotNull(recovery2);
+
+        // Simulate crash right after gym.db swapped to targetDek, before live-key.enc was replaced:
+        // live-key.enc still holds preRotationEnvelope (currentDek), while live-key-pending.tmp holds newEnvelope (targetDek).
+        byte[] postRotationEnvelope = Files.readAllBytes(store.keyEnvelopeFile());
+        Files.write(wsDir.resolve("live-key-pending.tmp"), postRotationEnvelope);
+        Files.write(store.keyEnvelopeFile(), preRotationEnvelope);
+
+        FileGymStore recovering = new FileGymStore(wsDir, false);
+        recovering.unlockWithPassphrase(pass1);
+        assertEquals("Crash Recovery Member", recovering.load().members().getFirst().name());
+        assertFalse(Files.exists(wsDir.resolve("live-key-pending.tmp")), "Pending envelope must be promoted cleanly");
+        assertArrayEquals(postRotationEnvelope, Files.readAllBytes(recovering.keyEnvelopeFile()));
     }
 }

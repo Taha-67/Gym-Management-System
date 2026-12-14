@@ -92,6 +92,7 @@ final class SqliteDatabase {
         config.setBusyTimeout(5000);
         config.enforceForeignKeys(true);
         config.enableLoadExtension(false);
+        config.setTempStore(SQLiteConfig.TempStore.MEMORY);
         if (!readOnly) {
             config.setJournalMode(SQLiteConfig.JournalMode.DELETE);
             config.setSynchronous(SQLiteConfig.SynchronousMode.FULL);
