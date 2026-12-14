@@ -785,6 +785,10 @@ final class SqliteDatabase {
 
     public static void restrictOwnerOnly(Path path) {
         if (path == null || !Files.exists(path)) return;
+        if (WindowsDataProtection.isWindows()) {
+            WindowsDataProtection.restrictNtfsOwnerOnly(path);
+            return;
+        }
         try {
             if (!java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) return;
             var perms = Files.isDirectory(path)
