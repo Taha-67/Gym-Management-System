@@ -100,7 +100,7 @@ for (const [name, title, icon, primary] of actions) {
 const chapters = [
   ['01', 'Gym operations', 'From member records to the ledger.', 'MEMBERS · RECEIPTS · CSV · REPORTS'],
   ['02', 'Native gallery', 'The desktop app in Demo mode.', 'JAVAFX · DESKTOP · WIN · MAC · LINUX'],
-  ['03', 'System design', 'Launcher to atomic local saves.', 'SQLITE v3 · SERVICES · PDF · CSV'],
+  ['03', 'System design', 'Launcher to atomic local saves.', 'SQLITE v4 · SERVICES · PDF · CSV'],
   ['04', 'Install & setup', 'Download, verify and launch locally.', 'WIN · MACOS · LINUX · SHA-256'],
   ['05', 'Project documentation', 'Source, verification and notices.', 'GUIDES · TESTS · PROVENANCE']
 ];

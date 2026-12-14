@@ -199,7 +199,7 @@ A fee can be recorded as cash, UPI, card or bank transfer with sequential receip
 </picture>
 </a>
 
-JavaFX views call local domain services for trainer capacity, membership and fee validation. The local store persists records and workspace preferences inside transactional **SQLite Schema v3** databases (`demo.db` and `gym.db`), preserves per-transaction historical currencies and custom receipt logos, maintains SHA-256 verified rolling and manual backups in OS-native directories (`%LOCALAPPDATA%\GymStack\data` on Windows, `~/Library/Application Support/GymStack/data` on macOS, and `$XDG_DATA_HOME/GymStack/data` or `~/.local/share/GymStack/data` on Linux), and archives migrated legacy `.ser` files safely into `legacy/`.
+JavaFX views call local domain services for trainer capacity, membership and fee validation. The local store persists records and workspace preferences inside transactional **SQLite Schema v4** databases (`demo.db` and `gym.db`), preserves per-transaction historical currencies, immutable receipt issuance snapshots, monotonic receipt sequences, and custom receipt logos, maintains SHA-256 verified rolling and manual backups in OS-native directories (`%LOCALAPPDATA%\GymStack\data` on Windows, `~/Library/Application Support/GymStack/data` on macOS, and `$XDG_DATA_HOME/GymStack/data` or `~/.local/share/GymStack/data` on Linux), and archives migrated legacy `.ser` files safely into `legacy/`.
 
 <a href="docs/readme/system/technology.svg">
 <picture>

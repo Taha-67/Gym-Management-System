@@ -1,6 +1,6 @@
 # Install GymStack
 
-GymStack 1.4.0 runs offline with a bundled Java 21, OpenJFX 21, Apache PDFBox, and SQLite Schema v3 persistence engine on **Windows x64**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)**. Every package opens in the fictional **Demo** workspace first; open **Workspace** inside the app to switch to operational **Live** records, import/export CSV files, or manage backups.
+GymStack 1.4.0 runs offline with a bundled Java 21, OpenJFX 21, Apache PDFBox, and SQLite Schema v4 persistence engine on **Windows x64**, **macOS (Apple Silicon & Intel)**, and **Linux (x64 & ARM64)**. Every package opens in the fictional **Demo** workspace first; open **Workspace** inside the app to switch to operational **Live** records, import/export CSV files, or manage backups.
 
 ---
 
@@ -75,5 +75,5 @@ tar -xzf GymStack-1.4.0-linux-x64.tar.gz
 - **Extract complete folders:** Do not move `GymStack.exe` or `bin/GymStack` away from their sibling `app` / `lib` and `runtime` directories.
 - **Workspace already open:** GymStack locks the active workspace directory with `application.lock`. Close any existing GymStack window before relaunching or backing up files.
 - **Unreadable workspace notice:** Leave the data folder intact (unreadable `.db` files are preserved under `backups/<workspace>/preserved-corrupt/` before recovery). Use **Restore backup…** or **Workspace → Backups & restore…** to recover a SHA-256 verified snapshot, then choose **Try again**.
-- **Upgrading from v1.2.0 or v1.3.0:** Legacy `.ser` archives and Schema v2 `.db` databases migrate/upgrade automatically to SQLite Schema v3 with a pre-upgrade safety backup stored in `backups/`. Pre-v1.4.0 historical payments retain `INR` currency formatting even if workspace currency is changed later.
+- **Upgrading from v1.2.0 or v1.3.0:** Legacy `.ser` archives and Schema v2 `.db` databases migrate/upgrade automatically to SQLite Schema v4 with a pre-upgrade safety backup stored in `backups/`. Pre-v1.4.0 historical payments retain `INR` currency formatting even if workspace currency is changed later, and legacy receipts omit post-hoc gym/member contact fabrication.
 - **Developer builds:** Run `launch.cmd` on Windows or `./launch.sh` on macOS/Linux with Java 21 installed. See `licenses/` and `runtime/legal/` for third-party notices.
