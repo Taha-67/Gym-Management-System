@@ -15,14 +15,55 @@ public final class GymOverview {
     private final Map<UUID, Trainer> trainers;
     private final Map<UUID, Payment> payments;
     private final Map<UUID, List<Membership>> memberships;
+    private final Map<UUID, List<Member>> rosters;
+    private final Map<UUID, Membership> displayMemberships;
+    private final EnumMap<Membership.Status, Long> statusCounts;
 
     public GymOverview(GymData data, LocalDate today) {
         this.data = data;
         this.today = today;
-        members = data.members().stream().collect(Collectors.toMap(Member::id, Function.identity()));
-        trainers = data.trainers().stream().collect(Collectors.toMap(Trainer::id, Function.identity()));
-        payments = data.payments().stream().collect(Collectors.toMap(Payment::membershipId, Function.identity()));
-        memberships = data.memberships().stream().collect(Collectors.groupingBy(Membership::memberId));
+        members = new HashMap<>(data.members().size() * 2);
+        for (Member member : data.members()) members.put(member.id(), member);
+        trainers = new HashMap<>(data.trainers().size() * 2);
+        for (Trainer trainer : data.trainers()) trainers.put(trainer.id(), trainer);
+        payments = new HashMap<>(data.payments().size() * 2);
+        for (Payment payment : data.payments()) payments.put(payment.membershipId(), payment);
+
+        Map<UUID, List<Membership>> grouped = new HashMap<>();
+        for (Membership term : data.memberships()) {
+            grouped.computeIfAbsent(term.memberId(), ignored -> new ArrayList<>()).add(term);
+        }
+        Comparator<Membership> byStartDesc = Comparator.comparing(Membership::start).reversed();
+        Map<UUID, List<Membership>> sortedTerms = new HashMap<>(grouped.size() * 2);
+        for (var entry : grouped.entrySet()) {
+            entry.getValue().sort(byStartDesc);
+            sortedTerms.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        this.memberships = sortedTerms;
+
+        Map<UUID, List<Member>> byTrainer = new HashMap<>();
+        Map<UUID, Membership> displayed = new HashMap<>(data.members().size() * 2);
+        EnumMap<Membership.Status, Long> counts = new EnumMap<>(Membership.Status.class);
+        for (Membership.Status s : Membership.Status.values()) counts.put(s, 0L);
+
+        for (Member member : data.members()) {
+            if (member.trainerId() != null) {
+                byTrainer.computeIfAbsent(member.trainerId(), ignored -> new ArrayList<>()).add(member);
+            }
+            Membership current = resolveDisplayMembership(sortedTerms.getOrDefault(member.id(), List.of()), today);
+            if (current != null) displayed.put(member.id(), current);
+            Membership.Status status = current == null ? Membership.Status.NONE : current.status(today);
+            counts.put(status, counts.get(status) + 1L);
+        }
+        Comparator<Member> byNameAsc = Comparator.comparing(Member::name, String.CASE_INSENSITIVE_ORDER);
+        Map<UUID, List<Member>> immutableRosters = new HashMap<>(byTrainer.size() * 2);
+        for (var entry : byTrainer.entrySet()) {
+            entry.getValue().sort(byNameAsc);
+            immutableRosters.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        this.rosters = immutableRosters;
+        this.displayMemberships = displayed;
+        this.statusCounts = counts;
     }
 
     public Member member(UUID id) { return members.get(id); }
@@ -40,17 +81,18 @@ public final class GymOverview {
     }
 
     public List<Member> roster(UUID trainerId) {
-        return data.members().stream().filter(member -> trainerId.equals(member.trainerId()))
-                .sorted(Comparator.comparing(Member::name, String.CASE_INSENSITIVE_ORDER)).toList();
+        return rosters.getOrDefault(trainerId, List.of());
     }
 
     public List<Membership> terms(UUID memberId) {
-        return memberships.getOrDefault(memberId, List.of()).stream()
-                .sorted(Comparator.comparing(Membership::start).reversed()).toList();
+        return memberships.getOrDefault(memberId, List.of());
     }
 
     public Membership displayMembership(UUID memberId) {
-        List<Membership> terms = terms(memberId);
+        return displayMemberships.get(memberId);
+    }
+
+    private static Membership resolveDisplayMembership(List<Membership> terms, LocalDate today) {
         for (Membership term : terms) {
             if (!today.isBefore(term.start()) && !today.isAfter(term.end())) return term;
         }
@@ -58,7 +100,7 @@ public final class GymOverview {
         for (Membership term : terms) {
             if (term.start().isAfter(today)) next = term;
         }
-        return next == null ? terms.stream().findFirst().orElse(null) : next;
+        return next == null ? (terms.isEmpty() ? null : terms.getFirst()) : next;
     }
 
     public Membership.Status status(Member member) {
@@ -71,12 +113,12 @@ public final class GymOverview {
     }
 
     public long count(Membership.Status status) {
-        return data.members().stream().filter(member -> status(member) == status).count();
+        return statusCounts.getOrDefault(status, 0L);
     }
 
     public List<Membership> expiring() {
-        return data.members().stream().map(member -> displayMembership(member.id()))
-                .filter(Objects::nonNull).filter(term -> term.status(today) == Membership.Status.EXPIRING)
+        return displayMemberships.values().stream()
+                .filter(term -> term.status(today) == Membership.Status.EXPIRING)
                 .sorted(Comparator.comparing(Membership::end)).toList();
     }
 

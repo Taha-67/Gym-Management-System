@@ -49,6 +49,7 @@ final class OperationsSchema {
                 )
                 """);
         sql.execute("CREATE INDEX operations_schedule_trainer ON operations_schedule(trainer_id, starts_at)");
+        sql.execute("CREATE INDEX operations_schedule_window ON operations_schedule(starts_at, ends_at)");
         sql.execute("""
                 CREATE TABLE operations_audit (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -58,5 +59,6 @@ final class OperationsSchema {
                     subject TEXT NOT NULL
                 )
                 """);
+        sql.execute("CREATE INDEX operations_audit_occurred ON operations_audit(occurred_at DESC, seq DESC)");
     }
 }
