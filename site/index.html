@@ -380,7 +380,7 @@
         <div class="all-packages-head">
           <div>
             <h3>All v1.6.0 desktop distributions</h3>
-            <p class="all-packages-sub">Verify downloads with the matching <code>.sha256</code> file before launch. Windows 11 on ARM is not natively packaged (x64 emulation only, untested). SQLite files are not encrypted at rest; enable OS full-disk encryption for Live data.</p>
+            <p class="all-packages-sub">Verify downloads with the matching <code>.sha256</code> file before launch. Windows 11 on ARM is not natively packaged (x64 emulation only, untested). Live desktop databases and backups on the <code>v1.7.0</code> line use ChaCha20-Poly1305 encryption protected by Windows DPAPI or workspace passphrases plus a 160-bit Recovery Key; browser demo data stays unencrypted in <code>localStorage</code>.</p>
           </div>
           <span class="all-packages-legend">Physical hardware QA: Windows 11 x64 only. macOS &amp; Linux are CI-verified only; minimum OS versions below are upstream OpenJFX/glibc bounds and untested individually.</span>
         </div>

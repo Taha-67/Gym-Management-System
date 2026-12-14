@@ -259,7 +259,7 @@ export function createOperations({getState, update, esc, download, refresh}) {
     const staff = account();
     if (!staff) {
       body.innerHTML = '<p>Choose a sample role to see its permitted operations.</p>' +
-        '<p class="muted">Browser demo simulation: sample credentials stay in browser localStorage. Native desktop builds enforce roles against local SQLite and PBKDF2-HMAC-SHA256.</p><div class="tools">' +
+        '<p class="muted">Browser demo simulation: sample credentials stay unencrypted in browser localStorage for evaluation only. Native desktop Live builds encrypt records on disk (ChaCha20-Poly1305 + DPAPI/passphrase) and enforce PBKDF2-HMAC-SHA256 staff roles.</p><div class="tools">' +
         records().staff.filter(entry => entry.id.startsWith('demo.') && entry.enabled)
           .map(entry => button('Continue as ' + roles[entry.role],'demo-role',entry.id)).join('') +
         '</div>' + form(input('Username','username','text') + input('Password','password','password'),'sign-in','Sign in') + notice;
