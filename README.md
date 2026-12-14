@@ -173,11 +173,11 @@ A fee can be recorded as cash, UPI, card or bank transfer with sequential receip
 <summary>View the native walkthrough and operational details</summary>
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="site/assets/revenue-month.webp">
-  <img src="site/assets/workflow.webp" width="820" alt="Native workflow showing navigation, revenue period selection and monthly drill-down" loading="lazy">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/operations-attendance.webp">
+  <img src="site/assets/workflow.webp" width="820" alt="Native Demo workflow showing the directory, business reports, attendance and trainer schedules" loading="lazy">
 </picture>
 
-[Watch the native workflow recording](docs/final-desktop/interaction.mp4) · [Workspace backups](site/assets/workspace-backups.webp) · [Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp) · [Daily schedule](site/assets/daily-schedule.webp) · [Workspace settings](site/assets/workspace-settings.webp)
+[Open the native workflow preview](site/assets/workflow.webp) · [Workspace backups](site/assets/workspace-backups.webp) · [Monthly collections](site/assets/revenue-month.webp) · [Activity history](site/assets/activity-history.webp) · [Subscription form](site/assets/subscription-form.webp) · [Daily schedule](site/assets/daily-schedule.webp) · [Workspace settings](site/assets/workspace-settings.webp)
 
 </details>
 
@@ -313,4 +313,4 @@ The repository currently has no project-wide license. The notices provide terms 
 
 ## Gym operations preview
 
-The v1.5.0 development branch adds an Operations workspace for attendance, trainer availability, renewals, staff roles, and audit history. The [development notes](docs/releases/v1.5.0.md) cover the role permissions and offline storage. The download links above point to the published v1.4.0 release.
+The v1.5.0 development branch adds a dedicated Operations page for attendance, trainer availability, renewals, staff roles, and audit history. Operations and Reports appear in the sidebar. The [development notes](docs/releases/v1.5.0.md) cover the role permissions and offline storage. The download links above point to the published v1.4.0 release.
