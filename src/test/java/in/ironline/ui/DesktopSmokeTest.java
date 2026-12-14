@@ -1180,7 +1180,11 @@ class DesktopSmokeTest {
 
     private void verifyV140DesktopFeatures(Path evidence) throws Exception {
         resize(1366, 768);
-        press("#nav-reports");
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().stream()
+                    .filter(item -> "workspace-reports".equals(item.getId())).findFirst().orElseThrow().fire();
+            return null;
+        });
         await(() -> root("#page-reports", Pane.class) != null && root("#report-kpi-revenue", Label.class) != null);
         Thread.sleep(220);
         fx(() -> {

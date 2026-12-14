@@ -238,24 +238,10 @@ final class Shell {
         workspaceMenu.setGraphic(workspaceBadge);
         workspaceMenu.setMinWidth(Region.USE_PREF_SIZE);
 
-        MenuButton export = new MenuButton("Export", Glyph.EXPORT.draw(16));
-        export.getStyleClass().add("secondary");
+        Button export = Ui.button("Export", Glyph.EXPORT, "secondary", this::exportRecords);
         export.setId("export-records");
         export.setMinWidth(Region.USE_PREF_SIZE);
-        export.setTooltip(new Tooltip("Import CSV or export workspace CSV / text records"));
-        MenuItem importCsvItem = new MenuItem("Import CSV records…");
-        importCsvItem.setOnAction(e -> ImportExportDialog.openImport(app, this, null));
-        MenuItem exportAllCsv = new MenuItem("Export all CSV files to folder…");
-        exportAllCsv.setOnAction(e -> ImportExportDialog.exportAllCsvFolder(app, this));
-        MenuItem exportText = new MenuItem("Export full text summary…");
-        exportText.setOnAction(e -> exportRecords());
-        export.getItems().addAll(importCsvItem, new SeparatorMenuItem());
-        for (var entity : in.ironline.service.DataTransferService.EntityKind.values()) {
-            MenuItem csvItem = new MenuItem("Export " + entity.label() + " CSV…");
-            csvItem.setOnAction(e -> ImportExportDialog.exportSingleCsv(app, this, entity));
-            export.getItems().add(csvItem);
-        }
-        export.getItems().addAll(new SeparatorMenuItem(), exportAllCsv, exportText);
+        export.setTooltip(new Tooltip("Export workspace records to text"));
 
         HBox identity = Ui.row(9, brand, railToggle);
         identity.setMinWidth(Region.USE_PREF_SIZE);
@@ -278,6 +264,7 @@ final class Shell {
         navItemsBox.getChildren().clear();
         navItemsBox.setFillWidth(true);
         for (Section item : Section.values()) {
+            if (item == Section.REPORTS) continue;
             ToggleButton button = new ToggleButton(item.title, item.icon.draw(18));
             button.setId("nav-" + item.name().toLowerCase(Locale.ROOT));
             button.getStyleClass().add("nav-button");
@@ -305,9 +292,7 @@ final class Shell {
         plansLink.setToggleGroup(group);
         plansLink.setTooltip(new Tooltip("Plans"));
         plansLink.setOnAction(e -> openPlans());
-        navItemsBox.getChildren().remove(plansLink);
-        int paymentsIndex = navItemsBox.getChildren().indexOf(navigation.get(Section.PAYMENTS));
-        navItemsBox.getChildren().add(paymentsIndex + 1, plansLink);
+        navItemsBox.getChildren().add(plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
         Button settings = Ui.button("Settings", Glyph.SETTINGS, "rail-shortcut", forms::workspaceSettings);
         settings.setId("workspace-settings");
@@ -484,7 +469,7 @@ final class Shell {
     private void render(boolean focusPlanTab) {
         boolean dashboard = section == Section.DASHBOARD;
         shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("overview"), dashboard);
-        (section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section)).setSelected(true);
+        plansLink.getToggleGroup().selectToggle(section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section));
         previous.setDisable(back.isEmpty());
         nextPage.setDisable(forward.isEmpty());
         GymOverview summary = new GymOverview(data(), today());
@@ -551,7 +536,19 @@ final class Shell {
         backupsItem.setOnAction(event -> forms.backups());
         MenuItem importItem = new MenuItem("Import CSV…");
         importItem.setOnAction(event -> ImportExportDialog.openImport(app, this, null));
-        workspaceMenu.getItems().setAll(switchMode, backupsItem, importItem);
+        MenuItem reports = new MenuItem("Reports");
+        reports.setId("workspace-reports");
+        reports.setOnAction(event -> navigate(Section.REPORTS));
+        javafx.scene.control.Menu csv = new javafx.scene.control.Menu("Export CSV");
+        for (var entity : in.ironline.service.DataTransferService.EntityKind.values()) {
+            MenuItem item = new MenuItem(entity.label() + " CSV…");
+            item.setOnAction(event -> ImportExportDialog.exportSingleCsv(app, this, entity));
+            csv.getItems().add(item);
+        }
+        MenuItem allCsv = new MenuItem("All CSV files to folder…");
+        allCsv.setOnAction(event -> ImportExportDialog.exportAllCsvFolder(app, this));
+        csv.getItems().addAll(new SeparatorMenuItem(), allCsv);
+        workspaceMenu.getItems().setAll(switchMode, backupsItem, reports, importItem, csv);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",
