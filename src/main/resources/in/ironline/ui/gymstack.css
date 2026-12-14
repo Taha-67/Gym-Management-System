@@ -615,7 +615,7 @@
 .table-row-cell:filled:selected, .list-cell:filled:selected {
     -fx-background-color: rgba(204, 221, 160, 0.11);
     -fx-border-color: transparent transparent -line -accent;
-    -fx-border-width: 0 0 1 0;
+    -fx-border-width: 0 0 1 2;
 }
 .combo-box > .list-cell {
     -fx-border-color: transparent;
@@ -632,8 +632,10 @@
 .table-cell.primary-cell { -fx-font-weight: bold; -fx-text-fill: -ink; }
 .table-cell.numeric-cell { -fx-alignment: center-right; -fx-text-fill: -ink; }
 .table-row-cell:selected .table-cell { -fx-text-fill: -ink; }
-.table-cell.status-cell, .table-view .column-header.status-cell .label { -fx-alignment: center; }
-.record-table .column-header .label { -fx-wrap-text: true; }
+.record-table .table-cell, .record-table .table-cell.numeric-cell,
+.record-table .column-header .label, .record-table .column-header.numeric-cell .label {
+    -fx-alignment: center;
+}
 
 .chip {
     -fx-background-radius: 5;
@@ -1036,7 +1038,7 @@
 .record-page .table-view .column-header .label { -fx-text-fill: #c3cfc6; -fx-font-size: 11; }
 .record-page .table-row-cell:filled { -fx-border-color: transparent transparent rgba(184,204,193,.105) transparent; }
 .record-page .table-row-cell:filled:hover { -fx-background-color: -row-hover; }
-.record-page .table-row-cell:filled:selected { -fx-background-color: -row-active; -fx-border-color: transparent transparent -line transparent; }
+.record-page .table-row-cell:filled:selected { -fx-background-color: -row-active; -fx-border-color: transparent transparent -line -accent; }
 .record-page .table-view:focused .table-row-cell:filled:focused { -fx-border-color: -accent-border; }
 .record-page .table-cell { -fx-font-size: 13; -fx-text-fill: #d6ded9; }
 .record-page .table-cell.primary-cell, .record-page .table-cell.numeric-cell { -fx-text-fill: #f0f5ef; }

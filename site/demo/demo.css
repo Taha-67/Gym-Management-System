@@ -91,7 +91,7 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .activity-row time{color:var(--muted);white-space:nowrap;font-size:.75rem}
 .table-wrap{overflow:auto}
 table{border-collapse:collapse;width:100%}
-.table-wrap :is(th,td){text-align:start;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
+.table-wrap :is(th,td){text-align:center;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:.75rem}
 td:last-child button{margin:.1rem}
 .record-identity{display:inline-flex;align-items:center;gap:.55rem;inline-size:9.2rem;text-align:start}
@@ -242,7 +242,7 @@ main { padding:9px 18px }
 .activity-description { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .activity-row time { font-size:12px }
 @media(min-width:1194px) and (min-height:765px) {
- .banner { padding-top:15px }
+ .banner { padding-top:15px; min-height:146px }
  .banner-actions { left:24px; bottom:12px }
 }
 @media(min-width:676px) and (max-width:1193px), (max-height:764px) {
@@ -535,11 +535,4 @@ select {
 #operations-content :is(.ops-form button,#ops-check-out) { display:inline-flex; align-items:center; gap:7px }
 #operations-content :is(.ops-form button,#ops-check-out) .glyph { width:15px; height:15px }
 
-.semantic-table :is(th,td) { padding-inline:12px }
-.semantic-table .cell-number { text-align:end; font-variant-numeric:tabular-nums }
-.semantic-table :is(.cell-badge,.cell-action) { text-align:center; width:1%; white-space:nowrap }
-.semantic-table th { white-space:normal; line-height:1.2 }
-.semantic-table td { height:40px; padding-block:4px }
-.semantic-table .cell-action button { min-height:28px; white-space:nowrap }
-.table-wrap th[aria-sort]::after { white-space:nowrap; display:inline-block }
 .directory .table-wrap { scrollbar-gutter:stable }
