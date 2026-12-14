@@ -779,6 +779,18 @@ final class SqliteDatabase {
         }
     }
 
+    public static void restrictOwnerOnly(Path path) {
+        if (path == null || !Files.exists(path)) return;
+        try {
+            if (!java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) return;
+            var perms = Files.isDirectory(path)
+                    ? java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")
+                    : java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+            Files.setPosixFilePermissions(path, perms);
+        } catch (UnsupportedOperationException | IOException ignored) {
+        }
+    }
+
     private static void verifyRequiredTables(Connection conn, Path file, Set<String> required) throws SQLException, IOException {
         Set<String> present = new HashSet<>();
         try (Statement st = conn.createStatement();

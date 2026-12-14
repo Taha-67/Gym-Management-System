@@ -235,6 +235,7 @@ public final class FileGymStore implements GymStore {
     public synchronized WorkspaceState restoreBackup(Path source) throws IOException {
         validateBackup(source);
         Files.createDirectories(directory);
+        SqliteDatabase.restrictOwnerOnly(directory);
         Path staged = Files.createTempFile(directory, (demo ? "demo" : "gym") + "-restore-", ".tmp");
         try {
             Files.copy(source.toAbsolutePath().normalize(), staged, StandardCopyOption.REPLACE_EXISTING);
@@ -274,6 +275,7 @@ public final class FileGymStore implements GymStore {
                 Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {
                 Files.move(staged, dbFile, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(dbFile);
             }
             var restoredSnap = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
             String mirrorWarning = trySyncSettingsMirror(restoredSnap.settings());

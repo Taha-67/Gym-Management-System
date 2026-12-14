@@ -226,7 +226,8 @@ public final class GymApp extends Application {
         }
     }
 
-    void restoreWorkspaceBackup(Path source) throws IOException {
+    void restoreWorkspaceBackup(Path source) throws IOException, in.ironline.model.GymException {
+        if (!demo) operations.requireScope(activeSession, true);
         FileGymStore.WorkspaceState restored = store.restoreBackup(source);
         service.reload();
         if (restored.settings() != null) {
@@ -239,6 +240,9 @@ public final class GymApp extends Application {
             store.ensureRollingBackup();
         } catch (IOException backupFailure) {
             backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
+        }
+        if (!demo && !operations.needsOwner()) {
+            Platform.runLater(this::lockLive);
         }
         String nonFatalWarning = restored.statusWarning() != null ? restored.statusWarning() : backupWarning;
         if (nonFatalWarning != null) {

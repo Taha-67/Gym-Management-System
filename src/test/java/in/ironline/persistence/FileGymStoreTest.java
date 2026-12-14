@@ -515,4 +515,20 @@ class FileGymStoreTest {
         assertThrows(IOException.class, () -> Reports.write(dir.resolve("live-settings.properties"), "overwrite"));
         assertThrows(IOException.class, () -> Reports.write(dir.resolve("application.lock"), "overwrite"));
     }
+
+    @Test
+    void restrictOwnerOnlyAppliesPosixPermissionsSafelyAcrossPlatforms() throws Exception {
+        Path sub = dir.resolve("restricted");
+        Files.createDirectories(sub);
+        Path file = sub.resolve("secret.db");
+        Files.writeString(file, "sqlite");
+        SqliteDatabase.restrictOwnerOnly(sub);
+        SqliteDatabase.restrictOwnerOnly(file);
+        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
+            assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(sub)));
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(file)));
+        }
+    }
 }
