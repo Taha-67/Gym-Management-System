@@ -91,7 +91,7 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .activity-row time{color:var(--muted);white-space:nowrap;font-size:.75rem}
 .table-wrap{overflow:auto}
 table{border-collapse:collapse;width:100%}
-.table-wrap :is(th,td){text-align:center;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
+.table-wrap :is(th,td){text-align:start;vertical-align:middle;padding:.65rem .45rem;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-size:.75rem}
 td:last-child button{margin:.1rem}
 .record-identity{display:inline-flex;align-items:center;gap:.55rem;inline-size:9.2rem;text-align:start}
@@ -476,30 +476,8 @@ body { --gym-scene:url(../assets/dashboard-gym.png); --glass-face:linear-gradien
  .directory { display:flex; flex-direction:column; min-height:0; flex:0 1 auto }
  .directory .table-wrap { max-height:none; min-height:40px; flex:0 1 auto; scrollbar-gutter:stable }
  .directory .record-tools,.directory .record-foot { flex:none }
- .directory table { table-layout:fixed }
  .directory td { overflow:hidden; text-overflow:ellipsis; height:44px }
- main[data-view="Members"] .directory :is(th,td):nth-child(1) { width:20.5% }
- main[data-view="Members"] .directory :is(th,td):nth-child(2) { width:17.5% }
- main[data-view="Members"] .directory :is(th,td):nth-child(3) { width:15% }
- main[data-view="Members"] .directory :is(th,td):nth-child(4) { width:16% }
- main[data-view="Members"] .directory :is(th,td):nth-child(5) { width:17.5% }
- main[data-view="Trainers"] .directory :is(th,td):nth-child(1) { width:23% }
- main[data-view="Trainers"] .directory :is(th,td):nth-child(2) { width:24.5% }
- main[data-view="Trainers"] .directory :is(th,td):nth-child(3) { width:16% }
- main[data-view="Trainers"] .directory :is(th,td):nth-child(4) { width:19% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(1) { width:16% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(2) { width:14% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(3) { width:11.5% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(4) { width:11% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(5) { width:11.5% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(6) { width:12% }
- main[data-view="Memberships"] .directory :is(th,td):nth-child(7) { width:11.5% }
- main[data-view="Plans"] .directory :is(th,td):first-child { width:35% }
- main[data-view="Plans"] .directory :is(th,td):nth-child(2) { width:23% }
- main[data-view="Plans"] .directory :is(th,td):nth-child(3) { width:21% }
  .report-detail { margin-top:clamp(10px,calc(34svh - 240px),47px) }
- .report-detail table { table-layout:fixed }
- .report-detail table:has(th:nth-child(4):last-child) :is(th,td):is(:first-child,:last-child) { width:32% }
 }
 
 @font-face {
@@ -573,3 +551,12 @@ select {
 }
 .operations-dialog .ops-form button,.operations-dialog #ops-check-out { display:inline-flex; align-items:center; gap:7px }
 .operations-dialog .ops-form .glyph,.operations-dialog #ops-check-out .glyph { width:15px; height:15px }
+
+.semantic-table :is(th,td) { padding-inline:12px }
+.semantic-table .cell-number { text-align:end; font-variant-numeric:tabular-nums }
+.semantic-table :is(.cell-badge,.cell-action) { text-align:center; width:1%; white-space:nowrap }
+.semantic-table th { white-space:normal; line-height:1.2 }
+.semantic-table td { height:40px }
+.semantic-table .cell-action button { min-height:28px; white-space:nowrap }
+.table-wrap th[aria-sort]::after { white-space:nowrap; display:inline-block }
+.directory .table-wrap { scrollbar-gutter:stable }

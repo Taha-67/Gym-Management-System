@@ -1,3 +1,4 @@
+import { table, number, badge, actionColumn } from './tables.js';
 import { createOperations } from './operations.js';
 import { icon } from './glyphs.js';
 import {
@@ -44,9 +45,6 @@ const select = (field, title, items, value, placeholder = '') => {
 };
 const input = (field, title, value = '', type = 'text', attrs = '') => '<label>' + title + '<input name="' + field +
   '" type="' + type + '" value="' + esc(value) + '" ' + attrs + '></label>';
-const table = (columns, rows) => '<div class="table-wrap"><table><thead><tr>' + columns.map(c => '<th scope="col">' + c + '</th>').join('') +
-  '</tr></thead><tbody>' + (rows.length ? rows.map(row => '<tr>' + row.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('') :
-    '<tr><td colspan="' + columns.length + '">No matching records.</td></tr>') + '</tbody></table></div>';
 const hero = (title, description, actions) => '<div class="hero-layout"><header class="banner"><div class="banner-copy"><h1>' + esc(title) +
   '</h1><p>' + description.split('\n').map(esc).join('<br>') + '</p></div></header><div class="banner-actions">' + actions + '</div></div>';
 const show = (title, html) => {
@@ -219,7 +217,7 @@ function records() {
       const current = state.members.filter(m => ['Active','Expiring'].includes(currentMemberStatus(state,m.id,refDate))).length;
       return hero('Members', state.members.length + ' registered members\n' + current + ' current memberships', btn('New member','new-member')) +
         directory('members', filter('Member status filter','All statuses',statuses),
-          ['Member','Member ID','Phone','Plan','Trainer','Status','Actions'], list, m => {
+          ['Member','Member ID','Phone','Plan','Trainer',badge('Status'),actionColumn('Actions')], list, m => {
             const relevant = displaySubscription(state,m.id,refDate);
             return [memberIdentity(m.name),esc(m.id.startsWith('M') ? m.id : 'MBR-' + m.id.slice(0,8).toUpperCase()),esc(m.phone || '—'),
               relevant ? esc(plan(relevant.plan)) : '—',esc(byId('trainers',m.trainer)?.name ?? 'Unassigned'),chip(currentMemberStatus(state,m.id,refDate)),
@@ -231,7 +229,7 @@ function records() {
       const list = state.trainers.filter(t => !route.filter || availability(t) === route.filter).sort(byName('name'));
       return hero('Trainers','Manage trainer capacity\nand see who is assigned to each coach.',btn('New trainer','new-trainer')) +
         directory('trainers',filter('Trainer availability','All trainers',['Available','At capacity']),
-          ['Trainer','Specialty','Phone','Load','Availability','Actions'],list,t =>
+          ['Trainer','Specialty','Phone',number('Load'),badge('Availability'),actionColumn('Actions')],list,t =>
             [esc(t.name),esc(t.specialty),esc(t.phone || '—'),trainerLoad(t),chip(availability(t)),
               btn('Roster','roster',t.id) + btn('Edit','edit-trainer',t.id) + btn('Allocate','trainer-allocate',t.id)],
           state.trainers.reduce((n,t) => n + assigned(t.id),0) + ' of ' + state.trainers.reduce((n,t) => n + t.capacity,0) + ' spots allocated');
@@ -243,7 +241,7 @@ function records() {
       return hero('Memberships','Start or renew a subscription\nand review its payment status.',btn('New subscription','new-subscription')) +
         sections('Memberships') +
         directory('subscriptions',filter('Subscription status filter','All statuses',values),
-          ['Member','Plan','Term','Start','Expiry','Status','Fee','Payment','Actions'],list,sub =>
+          ['Member','Plan','Term','Start','Expiry',badge('Status'),number('Fee'),badge('Payment'),actionColumn('Actions')],list,sub =>
             [esc(name(sub.member)),esc(plan(sub.plan)),termName(byId('plans',sub.plan)?.months),dateText(sub.start,s,'compact'),dateText(sub.end,s,'compact'),
               chip(status(sub,refDate)),money(sub.fee,sub.currency,s),chip(paid(sub.id) ? 'Paid' : 'Unpaid'),
               btn('Details','subscription',sub.id) + btn('Renew','renew',sub.id) + (!paid(sub.id) ? btn('Record payment','pay',sub.id) : '')],
@@ -259,14 +257,14 @@ function records() {
       const list = state.plans.filter(p => !route.filter || p.offered === (route.filter === 'Offered')).sort(byName('name'));
       return hero('Plans','Set the fee and duration\nfor plans available to members.',btn('New plan','new-plan')) + sections('Plans') +
         directory('plans',filter('Plan offer filter','All plans',['Offered','Retired']),
-          ['Plan','Term','Fee','Offer','Actions'],list,p =>
+          ['Plan','Term',number('Fee'),badge('Offer'),actionColumn('Actions')],list,p =>
             [esc(p.name),termName(p.months),money(p.fee,p.currency || s.currency,s),chip(p.offered ? 'Offered' : 'Retired'),btn('Edit plan','edit-plan',p.id)]);
     }
     case 'Reports': return reportsView();
   }
 }
 
-const paymentColumns = ['Receipt','Member','Plan','Paid on','Method','Amount','Actions'];
+const paymentColumns = ['Receipt','Member','Plan','Paid on','Method',number('Amount'),actionColumn('Actions')];
 const paymentRow = p => {
   const sub = byId('subscriptions',p.subscription);
   return [esc(p.receiptCode || p.id),esc(name(sub?.member)),esc(plan(sub?.plan)),dateText(p.date,state.settings),
@@ -360,13 +358,13 @@ function reportsView() {
 
   let detailHtml = '';
   if (reportState.tab === 'revenue') {
-    detailHtml = panel('Collections by payment method (in selected range)', table(['Payment method', 'Payments', 'Count share', 'Collected in range'],
+    detailHtml = panel('Collections by payment method (in selected range)', table(['Payment method', number('Payments'), number('Count share'), number('Collected in range')],
       rep.methodBreakdown.map(r => [esc(r.method), String(r.count), esc(r.share), moneyTotals(r.totals, s)])));
   } else if (reportState.tab === 'plans') {
-    detailHtml = panel('Plan performance (range vs current)', table(['Plan', 'Listed fee', 'Started in range', 'Active now', 'Unpaid now', 'Collected in range'],
+    detailHtml = panel('Plan performance (range vs current)', table(['Plan', number('Listed fee'), number('Started in range'), number('Active now'), number('Unpaid now'), number('Collected in range')],
       rep.planBreakdown.map(r => [esc(r.plan.name), money(r.plan.fee, r.plan.currency, s), String(r.starts), String(r.activeSubs), String(r.unpaid), moneyTotals(r.collected, s)])));
   } else if (reportState.tab === 'renewals') {
-    detailHtml = panel('Current renewal & unpaid pipeline (as of today)', table(['Member', 'Plan', 'End date', 'Current status', 'Fee', 'Payment'],
+    detailHtml = panel('Current renewal & unpaid pipeline (as of today)', table(['Member', 'Plan', 'End date', badge('Current status'), number('Fee'), badge('Payment')],
       rep.renewals.map(sub => [esc(name(sub.member)), esc(plan(sub.plan)), dateText(sub.end, s), status(sub, refDate), money(sub.fee, sub.currency, s), paid(sub.id) ? 'Paid' : 'Unpaid'])));
   } else {
     detailHtml = panel('Payment & tax ledger', paymentTable(rep.filteredPayments));
@@ -587,7 +585,7 @@ function openCsvImport() {
       const dupCount = evalRows.filter(r => r.status === 'Duplicate').length;
       const errCount = evalRows.filter(r => r.status === 'Error').length;
       $('#csv-preview-area').innerHTML = '<p><strong>' + readyRows.length + ' ready</strong> · ' + dupCount + ' duplicates skipped · ' + errCount + ' errors</p>' +
-        table(['Row', 'Status', 'Summary', 'Details'], evalRows.slice(0, 12).map(r => [String(r.row), esc(r.status), esc(r.summary), esc(r.message)]));
+        table([number('Row'), badge('Status'), 'Summary', 'Details'], evalRows.slice(0, 12).map(r => [String(r.row), esc(r.status), esc(r.summary), esc(r.message)]));
       $('#csv-commit-btn').disabled = readyRows.length === 0 || errCount > 0;
     } catch (err) {
       $('#csv-preview-area').innerHTML = '<p role="alert">' + esc(err.message) + '</p>';

@@ -1,3 +1,4 @@
+import { table, badge, actionColumn } from './tables.js';
 import { icon } from './glyphs.js';
 import { dateText, expiry, money, offset, serializeCsv, status, today } from './workspace.js';
 
@@ -87,12 +88,11 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
   const input = (title,name,type,value='') => '<label>' + title + '<input required name="' + name + '" type="' + type + '" value="' + esc(value) + '"></label>';
   const form = (fields,action,label) => '<form class="ops-form tools" data-ops-form="' + action + '">' + fields +
     '<button type="submit" class="primary">' + (action === 'check-in' ? icon('CHECK') : '') + label + '</button></form>';
-  const table = (head, rows, selectable = []) => '<div class="table-wrap ops-table"><table><thead><tr>' +
-    head.map(label => '<th scope="col">' + label + '</th>').join('') + '</tr></thead><tbody>' +
-    (rows.length ? rows.map((cells,index) => '<tr' + (selectable[index] ? ' data-visit="' + esc(selectable[index]) +
-      '" tabindex="0"' + (selectable[index] === visitSelection ? ' class="selected-record"' : '') : '') + '>' +
-      cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')
-      : '<tr><td colspan="' + head.length + '">No matching records.</td></tr>') + '</tbody></table></div>';
+  const opsTable = (columns, rows, selectable = []) => table(columns, rows, {
+    className: 'ops-table',
+    rowAttributes: index => selectable[index] ? ' data-visit="' + esc(selectable[index]) + '" tabindex="0"' +
+      (selectable[index] === visitSelection ? ' class="selected-record"' : '') : ''
+  });
   const notice = '<p role="alert" class="ops-error" hidden></p>';
   const can = (...allowed) => {
     const staff = account();
@@ -139,7 +139,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       .sort((a,b) => b.checkedIn - a.checkedIn);
   }
   function visitRows(visits, openOnly) {
-    return table(['Member','Check-in','Check-out','Status'],visits.map(visit => [
+    return opsTable(['Member','Check-in','Check-out',badge('Status')],visits.map(visit => [
       esc(visit.member),esc(stamp(visit.checkedIn)),esc(stamp(visit.checkedOut)),
       visit.checkedOut === null ? 'Checked in' : 'Completed'
     ]), openOnly ? visits.map(visit => visit.id) : []);
@@ -169,15 +169,15 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
         const [start,end] = range();
         const slots = records().slots.filter(slot => slot.starts < end && slot.ends > start &&
           (staff.role !== 'TRAINER' || slot.trainerId === staff.trainerId)).sort((a,b) => a.starts - b.starts);
-        const headers = ['Trainer','Start','End','Availability'];
-        if (staff.role !== 'TRAINER') headers.push('Action');
+        const headers = ['Trainer','Start','End',badge('Availability')];
+        if (staff.role !== 'TRAINER') headers.push(actionColumn('Action'));
         const editor = staff.role === 'TRAINER' ? '' : form(
           select('Trainer','trainer',state().trainers.map(t => [t.id,t.name]),'Choose a trainer') +
           input('Date','date','date',day()) + input('Start (24-hour)','start','time','09:00') +
           input('End (24-hour)','end','time','10:00') +
           select('Availability','availability',[['Available','Available'],['Unavailable','Unavailable']]),
           'schedule','Add schedule');
-        return rangeControls() + editor + table(headers,slots.map(slot => {
+        return rangeControls() + editor + opsTable(headers,slots.map(slot => {
           const cells = [esc(slot.trainer),esc(stamp(slot.starts)),esc(stamp(slot.ends)),esc(slot.availability)];
           if (staff.role !== 'TRAINER') cells.push(button('Remove schedule','remove-slot',slot.id));
           return cells;
@@ -189,7 +189,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
           select('Renewal plan','plan',state().plans.filter(p=>p.offered).map(p => [
             p.id,p.name+' · '+money(p.fee,p.currency,state().settings)
           ]),'Choose renewal plan'),'renew','Renew') +
-          table(['Member','Plan','Expiry','Status'],terms.map(term => [
+          opsTable(['Member','Plan','Expiry',badge('Status')],terms.map(term => [
             esc(state().members.find(m => m.id === term.member)?.name),esc(state().plans.find(p => p.id === term.plan)?.name),
             esc(dateText(term.end,state().settings)),esc(status(term,day()))
           ]));
@@ -199,14 +199,14 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
           input('Password','password','password') + select('Role','role',[['FRONT_DESK','Front desk'],['TRAINER','Trainer']]) +
           select('Linked trainer','trainer',[['','None'],...state().trainers.map(t => [t.id,t.name])]),
           'add-staff','Add staff account') +
-          table(['Name','Username','Role','Status','Action'],records().staff.map(entry => [
+          opsTable(['Name','Username','Role',badge('Status'),actionColumn('Action')],records().staff.map(entry => [
             esc(entry.name),esc(entry.username),esc(roles[entry.role]),entry.enabled ? 'Enabled' : 'Disabled',
             entry.role === 'OWNER' ? '—' : button('Enable / disable','toggle-staff',entry.id)
           ]));
       case 'Audit history': {
         const [start,end] = range();
         const events = records().audit.filter(event => event.at >= start && event.at < end).reverse();
-        return rangeControls() + table(['When','Staff','Action','Subject'],events.map(entry =>
+        return rangeControls() + opsTable(['When','Staff','Action','Subject'],events.map(entry =>
           [esc(stamp(entry.at)),esc(entry.actor),esc(entry.action),esc(entry.subject)])) +
           state().activity.filter(event => event.message.startsWith('Membership renewed') && event.date >= from && event.date <= through)
             .map(event => '<p>' + esc(dateText(event.date,state().settings) + ' · ' + event.message) + '</p>').join('');
