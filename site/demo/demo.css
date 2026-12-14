@@ -517,6 +517,7 @@ select {
 #operations-content .ops-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
 #operations-content form.ops-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:0 }
 .ops-form > :is(label,.field) { min-width:0; flex:0 1 155px }
+.ops-form > .field:has(select) { flex-basis:192px }
 .ops-form input,.ops-form select { width:100%; min-width:0 }
 .ops-table { border:1px solid var(--glass-edge); border-radius:10px }
 .ops-error { color:#ffc1b6 }

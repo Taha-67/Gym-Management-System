@@ -87,8 +87,10 @@ export function createOperations({getState, update, esc, download, refresh}) {
     (placeholder ? ' required><option value="" disabled selected>' + placeholder + '</option>' : '>') +
     options.map(([id,label]) => '<option value="' + esc(id) + '">' + esc(label) + '</option>').join('') + '</select></div>';
   const input = (title,name,type,value='') => '<label>' + title + '<input required name="' + name + '" type="' + type + '" value="' + esc(value) + '"></label>';
+  const submitIcons = {range:'CHECK','sign-in':'CHECK','check-in':'CHECK',schedule:'PLUS','add-staff':'PLUS',renew:'RENEW'};
   const form = (fields,action,label) => '<form class="ops-form tools" data-ops-form="' + action + '">' + fields +
-    '<button type="submit" class="primary">' + (action === 'check-in' ? icon('CHECK') : '') + label + '</button></form>';
+    '<button type="submit" class="' + (action === 'range' ? 'secondary' : 'primary') + '">' +
+    icon(submitIcons[action]) + label + '</button></form>';
   const opsTable = (columns, rows, selectable = []) => table(columns, rows, {
     className: 'ops-table',
     rowAttributes: index => selectable[index] ? ' data-visit="' + esc(selectable[index]) + '" tabindex="0"' +
@@ -183,8 +185,8 @@ export function createOperations({getState, update, esc, download, refresh}) {
         if (staff.role !== 'TRAINER') headers.push(actionColumn('Action'));
         const editor = staff.role === 'TRAINER' ? '' : form(
           select('Trainer','trainer',state().trainers.map(t => [t.id,t.name]),'Choose a trainer') +
-          input('Date','date','date',day()) + input('Start (24-hour)','start','time','09:00') +
-          input('End (24-hour)','end','time','10:00') +
+          input('Date','date','date',day()) + input('Start time','start','time','09:00') +
+          input('End time','end','time','10:00') +
           select('Availability','availability',[['Available','Available'],['Unavailable','Unavailable']]),
           'schedule','Add schedule');
         return rangeControls() + editor + opsTable(headers,slots.map(slot => {
