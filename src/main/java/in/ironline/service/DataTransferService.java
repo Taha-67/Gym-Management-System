@@ -372,8 +372,10 @@ public final class DataTransferService {
             Plan.Term term = parseTerm(cell(row, mapping.get(Field.TERM)));
             String curRaw = cell(row, mapping.get(Field.CURRENCY)).strip();
             String currency = curRaw.isEmpty() ? settings.currencyCode() : Money.normalizeCurrency(curRaw);
-            BigDecimal fee = Money.parseFee(cell(row, mapping.get(Field.FEE)), currency);
-            if (fee.signum() <= 0) return RowEval.error(planName, "Plan fee must be greater than zero.");
+            BigDecimal fee = Money.parseFee(cell(row, mapping.get(Field.FEE)), currency, settings.locale());
+            if (fee.signum() <= 0 || fee.compareTo(new BigDecimal("1000000")) > 0) {
+                return RowEval.error(planName, "Plan fee must be between 0 and 1,000,000 " + currency + ".");
+            }
             String offeredRaw = cell(row, mapping.get(Field.OFFERED)).strip().toLowerCase(Locale.ROOT);
             boolean offered = offeredRaw.isEmpty() || !List.of("false", "no", "0", "retired", "inactive").contains(offeredRaw);
             if (plans.stream().anyMatch(p -> p.name().equalsIgnoreCase(planName) && p.term() == term)) {
@@ -464,7 +466,7 @@ public final class DataTransferService {
             }
             String amtRaw = cell(row, mapping.get(Field.AMOUNT)).strip();
             if (!amtRaw.isEmpty()) {
-                BigDecimal amt = Money.parseFee(amtRaw, target.currencyCode());
+                BigDecimal amt = Money.parseFee(amtRaw, target.currencyCode(), settings.locale());
                 if (amt.compareTo(target.fee()) != 0) {
                     return RowEval.error(member.name(), "Amount mismatch: expected " + Formats.money(target.fee(), target.currencyCode(), settings));
                 }

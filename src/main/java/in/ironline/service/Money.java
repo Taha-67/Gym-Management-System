@@ -63,17 +63,104 @@ public final class Money {
     }
 
     public static BigDecimal parseFee(String raw, String currencyCode) throws GymException {
+        return parseFee(raw, currencyCode, Formats.locale());
+    }
+
+    public static BigDecimal parseFee(String raw, String currencyCode, Locale locale) throws GymException {
         String code = normalizeCurrency(currencyCode);
         int decimals = fractionDigits(code);
-        String clean = raw == null ? "" : raw.strip().replace(",", "");
+        String clean = raw == null ? "" : raw.replace('\u00A0', ' ').replace('\u202F', ' ').strip();
         if (clean.isEmpty()) throw new GymException("Enter a subscription fee.");
-        String regex = decimals == 0 ? "[0-9]{1,8}" : "[0-9]{1,8}(\\.[0-9]{1," + decimals + "})?";
-        if (!clean.matches(regex)) {
+        if (!clean.matches("[0-9.,]+")) {
             throw new GymException(decimals == 0
                     ? "Enter a whole amount in " + code + " with no decimal places."
                     : "Enter a fee in " + code + " with up to " + decimals + " decimal digits, such as 1500.50.");
         }
-        return validateFee(new BigDecimal(clean), code);
+
+        Locale effectiveLocale = locale == null ? Locale.ROOT : locale;
+        char decimalSep = java.text.DecimalFormatSymbols.getInstance(effectiveLocale).getDecimalSeparator();
+        String normalized = normalizeDecimalLiteral(clean, code, decimals, decimalSep);
+        return validateFee(new BigDecimal(normalized), code);
+    }
+
+    private static String normalizeDecimalLiteral(String clean, String code, int decimals, char localeDecimalSep)
+            throws GymException {
+        int dots = countChar(clean, '.');
+        int commas = countChar(clean, ',');
+        if (dots == 0 && commas == 0) {
+            if (!clean.matches("[0-9]{1,8}")) {
+                throw new GymException("Enter a fee between 0 and 99,999,999.");
+            }
+            return clean;
+        }
+        if (dots > 0 && commas > 0) {
+            int lastDot = clean.lastIndexOf('.');
+            int lastComma = clean.lastIndexOf(',');
+            if (lastDot > lastComma && localeDecimalSep != ',') {
+                String intPart = clean.substring(0, lastDot);
+                String fracPart = clean.substring(lastDot + 1);
+                if (isCommaGrouping(intPart) && isFraction(fracPart, decimals)) {
+                    return intPart.replace(",", "") + "." + fracPart;
+                }
+            } else if (lastComma > lastDot && localeDecimalSep == ',') {
+                String intPart = clean.substring(0, lastComma);
+                String fracPart = clean.substring(lastComma + 1);
+                if (isDotGrouping(intPart) && isFraction(fracPart, decimals)) {
+                    return intPart.replace(".", "") + "." + fracPart;
+                }
+            }
+            throw new GymException("Ambiguous or invalid number format '" + clean + "' for " + code + ".");
+        }
+        if (commas > 0) {
+            if (localeDecimalSep == ',' && commas == 1) {
+                int idx = clean.indexOf(',');
+                String intPart = clean.substring(0, idx);
+                String fracPart = clean.substring(idx + 1);
+                if (intPart.matches("[0-9]{1,8}") && isFraction(fracPart, decimals)) {
+                    return intPart + "." + fracPart;
+                }
+            } else if (localeDecimalSep != ',' && isCommaGrouping(clean)) {
+                return clean.replace(",", "");
+            }
+            throw new GymException(localeDecimalSep == ','
+                    ? "Enter a valid fee in " + code + " with up to " + decimals + " decimal digits."
+                    : "Use '.' for decimals in " + code + "; '" + clean + "' has an invalid comma.");
+        }
+        // Only dots present
+        if (dots == 1) {
+            int idx = clean.indexOf('.');
+            String intPart = clean.substring(0, idx);
+            String fracPart = clean.substring(idx + 1);
+            if (intPart.matches("[0-9]{1,8}") && isFraction(fracPart, decimals)) {
+                return clean;
+            }
+        } else if (localeDecimalSep == ',' && isDotGrouping(clean)) {
+            return clean.replace(".", "");
+        }
+        throw new GymException(decimals == 0
+                ? "Enter a whole amount in " + code + " with no decimal places."
+                : "Enter a fee in " + code + " with up to " + decimals + " decimal digits.");
+    }
+
+    private static boolean isFraction(String value, int decimals) {
+        return decimals > 0 && value.matches("[0-9]{1," + decimals + "}");
+    }
+
+    private static boolean isCommaGrouping(String value) {
+        return value.matches("[0-9]{1,3}(,[0-9]{3})+")
+                || value.matches("[0-9]{1,2}(,[0-9]{2})*,[0-9]{3}");
+    }
+
+    private static boolean isDotGrouping(String value) {
+        return value.matches("[0-9]{1,3}(\\.[0-9]{3})+");
+    }
+
+    private static int countChar(String text, char target) {
+        int count = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == target) count++;
+        }
+        return count;
     }
 
     public static String symbol(String currencyCode, Locale locale) {

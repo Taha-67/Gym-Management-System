@@ -467,7 +467,7 @@ final class Forms {
                 current == null ? "Create plan" : "Save changes", name, () -> {
                     String newName = name.getText();
                     Plan.Term newTerm = selected(term, "Choose a subscription term.");
-                    BigDecimal newFee = Money.parseFee(price.getText(), activeCurrency);
+                    BigDecimal newFee = Money.parseFee(price.getText(), activeCurrency, app.settings().locale());
                     UUID id = current == null ? null : current.id();
                     boolean available = offered.isSelected();
                     return () -> service().savePlan(id, newName, newTerm, newFee, available, activeCurrency);

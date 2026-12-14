@@ -150,4 +150,33 @@ class InternationalizationAndSchemaTest {
         assertEquals("2026-12-15", Formats.date(tokyoService.today(), settingsTokyo));
         assertEquals("12/14/2026", Formats.date(nyService.today(), settingsNewYork));
     }
+
+    @Test
+    void moneyParseFeeEnforcesLocaleAndRejectsAmbiguousCommas() throws Exception {
+        Locale de = Locale.forLanguageTag("de-DE");
+        Locale us = Locale.forLanguageTag("en-US");
+        Locale in = Locale.forLanguageTag("en-IN");
+
+        // Decimal comma in de-DE parses as 12.50, never 1250
+        assertEquals(new BigDecimal("12.50"), Money.parseFee("12,50", "EUR", de));
+        assertEquals(new BigDecimal("1234.56"), Money.parseFee("1.234,56", "EUR", de));
+        assertEquals(new BigDecimal("1500.50"), Money.parseFee("1500.50", "EUR", de));
+        // Ambiguous 1,500 in de-DE (3 digits after decimal comma) rejected
+        assertThrows(GymException.class, () -> Money.parseFee("1,500", "EUR", de));
+
+        // Comma-as-decimal in en-US / en-IN is rejected rather than turning 12,50 into 1250
+        assertThrows(GymException.class, () -> Money.parseFee("12,50", "USD", us));
+        assertThrows(GymException.class, () -> Money.parseFee("12,50", "INR", in));
+        assertThrows(GymException.class, () -> Money.parseFee("1,5", "USD", us));
+
+        // Valid thousands grouping in en-US / en-IN
+        assertEquals(new BigDecimal("1500.00"), Money.parseFee("1,500", "USD", us));
+        assertEquals(new BigDecimal("150000.00"), Money.parseFee("1,50,000", "INR", in));
+        assertEquals(new BigDecimal("1234.56"), Money.parseFee("1,234.56", "USD", us));
+
+        // Zero-decimal currency rejects fractional input across locales
+        assertThrows(GymException.class, () -> Money.parseFee("1200.50", "JPY", Locale.JAPAN));
+        assertThrows(GymException.class, () -> Money.parseFee("1200,50", "JPY", de));
+        assertEquals(new BigDecimal("12000"), Money.parseFee("12,000", "JPY", Locale.JAPAN));
+    }
 }
