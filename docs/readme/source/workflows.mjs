@@ -82,7 +82,7 @@ function payments() {
     reveal(box(187, 58, 159, 71, 'Record fee', 'Select method', sageMid, 1.2), .22) +
     flow('M346 94H382', .7, sage, 4.2) +
     reveal(box(382, 58, 143, 71, 'Paid', 'Open receipt', sageBright, 2.4), .42) +
-    note('RECEIPT CAN BE SAVED AS TEXT');
+    note('SAVE BRANDED PDF RECEIPT OR PRINT');
 }
 
 function calendar() {
@@ -102,12 +102,22 @@ function calendar() {
 
 function settings() {
   return tray('WORKSPACE PREFERENCES') +
-    box(15, 46, 161, 69, 'Gym profile', 'Branch details', sage, 0) +
-    box(190, 46, 162, 69, 'Hours', 'Daily schedule', sage, 1.2) +
-    box(365, 46, 160, 69, 'Billing', 'Default method', sage, 2.4) +
+    box(15, 46, 161, 69, 'Region', 'Locale & currency', sage, 0) +
+    box(190, 46, 162, 69, 'Branding', 'Logo · Tax ID', sage, 1.2) +
+    box(365, 46, 160, 69, 'Hours', 'Daily schedule', sage, 2.4) +
     flow('M95 115V137H271V164', .2, sage, 4.8) +
     flow('M445 115V137H271', .9, sageMid, 4.8) +
     reveal(badge(173, 148, 192, 'Save preferences', sageBright, 1.4), .35);
+}
+
+function reportsDiagram() {
+  return tray('BUSINESS REPORTING') +
+    box(15, 48, 173, 72, 'Date range', 'Presets & custom', sage, 0) +
+    flow('M188 84H232V66H268', .2, sage, 4.4) +
+    flow('M188 84H232V132H268', .8, sageBright, 4.4) +
+    reveal(box(268, 40, 256, 52, 'Revenue & Plans', 'Multi-currency totals', sage, 1.1), .2) +
+    reveal(box(268, 108, 256, 52, 'PDF / CSV / Print', 'Formula-safe export', sageBright, 2.1), .36) +
+    note('REVENUE · PLANS · RENEWALS · PAYMENT LEDGER');
 }
 
 function search() {
@@ -134,8 +144,8 @@ function exports() {
     box(15, 61, 173, 72, 'Validated save', 'On this device', sage, 0) +
     flow('M188 96H268V73H307', .2, sage, 4.6) +
     flow('M188 96H268V140H307', .8, sageBright, 4.8) +
-    reveal(box(307, 46, 217, 51, 'Workspace export', '', sage, 1.2), .25) +
-    reveal(box(307, 113, 217, 51, 'Receipt text file', '', sageBright, 2.2), .4);
+    reveal(box(307, 46, 217, 51, 'CSV import & export', '', sage, 1.2), .25) +
+    reveal(box(307, 113, 217, 51, 'PDF receipt & report', '', sageBright, 2.2), .4);
 }
 
 const modules = [
@@ -144,12 +154,13 @@ const modules = [
   ['people', 'Members and trainers', ['Find a trainer.'], ['Assign a member with visibility', 'into rosters and remaining capacity.'], people],
   ['plans', 'Plans and subscriptions', ['Set the term.'], ['Offer plan fees and durations.', 'Start or renew a member’s term.'], plans],
   ['renewals', 'Membership lifecycle', ['Review renewals.'], ['Filter by status and use the queue', 'to open a term that is due.'], renewals],
-  ['payments', 'Payments and receipts', ['Record the fee.'], ['Update Pay to Paid when a fee', 'is recorded for that subscription.'], payments],
+  ['payments', 'Payments and receipts', ['Record the fee.'], ['Update Pay to Paid and generate', 'branded PDF or printable receipts.'], payments],
+  ['reports', 'Business reports', ['Filter and export.'], ['Review revenue, plans, renewals', 'and tax ledgers across date ranges.'], reportsDiagram],
   ['calendar', 'Calendar', ['Open the day.'], ['Review business hours, term dates', 'and recorded fees for a chosen day.'], calendar],
-  ['settings', 'Gym settings', ['Set the defaults.'], ['Manage the gym profile, hours,', 'billing defaults and notifications.'], settings],
+  ['settings', 'Global settings', ['Set the locale.'], ['Configure currency, timezone, dates,', 'logo, contact info and tax prefix.'], settings],
   ['search', 'Search and navigation', ['Find the record.'], ['Use quick search to open a record', 'and history to retrace your steps.'], search],
   ['workspaces', 'Demo and Live', ['Choose a workspace.'], ['Explore with fictional Demo data', 'or keep separate Live records.'], workspaces],
-  ['exports', 'Local data', ['Keep a local copy.'], ['Reopen saved records and export', 'workspace data or a receipt.'], exports]
+  ['exports', 'CSV & PDF transfer', ['Move data safely.'], ['Preview CSV imports, skip duplicates', 'and export formula-safe spreadsheets.'], exports]
 ];
 prepareHeadings(modules.flatMap(module => module[2]));
 for (const [name, category, titleLines, details, diagram] of modules) {

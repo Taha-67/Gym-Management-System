@@ -97,7 +97,7 @@ const cardPhases = new Map([
   ['hero', -0.4], ['footer', -1.8],
   ['chapter-01', -0.2], ['chapter-02', -1.5], ['chapter-03', -2.8], ['chapter-04', -4.1], ['chapter-05', -5.4],
   ['overview', -0.8], ['revenue', -2.2], ['people', -3.6], ['plans', -5.0], ['renewals', -1.4],
-  ['payments', -2.9], ['calendar', -4.3], ['settings', -5.7], ['search', -0.5], ['workspaces', -2.0], ['exports', -3.4],
+  ['payments', -2.9], ['reports', -4.5], ['calendar', -4.3], ['settings', -5.7], ['search', -0.5], ['workspaces', -2.0], ['exports', -3.4],
   ['architecture', -0.6], ['technology', -2.1], ['capabilities', -3.5], ['installation', -4.9], ['documentation', -6.3]
 ]);
 

@@ -8,7 +8,7 @@ function architecture(mobile) {
     const launch = box(23, 58, 434, 69, 'Native launcher', 'Win, macOS, Linux · Java 21', sage, 0);
     const app = box(23, 158, 434, 68, 'JavaFX presentation', 'Views, inputs and navigation', sage, 1.1);
     const domain = box(23, 257, 434, 68, 'Domain models & services', 'Membership, capacity and fee validation', sage, 2.2);
-    const store = box(23, 356, 434, 68, 'SQLite v2 store', 'Verified migrations · Rolling backups', sageBright, 3.3);
+    const store = box(23, 356, 434, 68, 'SQLite v3 store', 'Schema v3 · Currency · Backups', sageBright, 3.3);
     const branches = box(23, 480, 208, 67, 'Demo', 'Fictional records', amber, 4.1) +
       box(249, 480, 208, 67, 'Live', 'Operational records', sageBright, 4.1);
     return label(23, 34, 'DESKTOP RUNTIME · LOCAL DATA', 16) +
@@ -29,7 +29,7 @@ function architecture(mobile) {
     flow('M629 213V255', .45, sage, 4.4) +
     reveal(box(459, 257, 340, 68, 'Domain models & services', 'Rules, capacity and fee validation', sage, 2.2), .3) +
     flow('M799 291H842', .75, sageBright, 4.4) +
-    reveal(box(844, 257, 320, 68, 'Local SQLite store', 'Schema v2 · Rolling backups', sageBright, 3.2), .42) +
+    reveal(box(844, 257, 320, 68, 'Local SQLite store', 'Schema v3 · Rolling backups', sageBright, 3.2), .42) +
     flow('M1004 325V354H921V382', 1.0, amber, 4.8, amber) +
     flow('M1004 325V354H1090V382', 1.3, sageBright, 5.0) +
     reveal(box(844, 383, 150, 63, 'Demo', 'Fictional data', amber, 4.0) +
@@ -42,7 +42,7 @@ function architecture(mobile) {
 }
 
 const stack = [
-  { title: 'Desktop runtime', tools: ['Java 21', 'JavaFX', 'SQLite · JNA'] },
+  { title: 'Desktop runtime', tools: ['Java 21', 'JavaFX & PDFBox', 'SQLite · JNA'] },
   { title: 'Build and package', tools: ['Maven Wrapper', 'jpackage CI', 'GitHub Actions'] },
   { title: 'Showcase and checks', tools: ['JavaScript', 'Playwright', 'GitHub Pages'] }
 ];
@@ -73,9 +73,9 @@ function technology(mobile) {
 
 const capabilities = [
   ['Manage', 'Members · Trainers', 'Plans · Subscriptions'],
-  ['Review', 'Collections · Renewals', 'Schedule · Activity'],
-  ['Record', 'Fees · Receipts', 'Changes and exports'],
-  ['Keep local', 'Demo / Live', 'Files on this device']
+  ['Report', 'Revenue · Renewals', 'Plan & payment ledgers'],
+  ['Receipts & CSV', 'Branded PDF · Print', 'Safe CSV import/export'],
+  ['Global & Local', 'Locale · Currency', 'Demo / Live SQLite v3']
 ];
 function capabilityMatrix(mobile) {
   const x = mobile ? 23 : 38;

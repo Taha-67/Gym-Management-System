@@ -47,6 +47,7 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 ### A. Licensing & Intellectual Property Obligations
 - **Runtime & UI (`Eclipse Temurin 21` + `OpenJFX 21.0.13.1`):** Both are licensed under **GPLv2 with the Classpath Exception (GPLv2+CE)**, which permits commercial proprietary or open-source application distribution alongside bundled runtime images provided OpenJDK/OpenJFX legal notices (`runtime/legal`, `licenses/OpenJFX/`) and source links/offers are preserved (already included).
 - **JNA (`5.18.1`):** Dual-licensed **LGPL-2.1 or Apache-2.0**. Keeping JNA cleanly separated as a bundled dependency JAR under `app/` satisfies Apache-2.0/LGPL attribution (preserve `licenses/` notices).
+- **SQLite JDBC & Apache PDFBox (`3.55.0.0`, `3.0.8`):** Licensed under **Apache-2.0** (bundled dependency JARs under `app/`, attributed in `licenses/README.md`).
 - **Fonts & Visual Assets (`licenses/README.md`):**
   - `Inter`: SIL Open Font License 1.1 (retain `Inter-OFL.txt`; cannot sell the font files standalone).
   - Dashboard/record-screen gym visual (`dashboard-gym.png`, `gym.webp`): Owner-supplied mockup image subject to OpenAI Terms of Use.
@@ -59,13 +60,12 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 - **Linux:** Publish GPG-signed APT/RPM repositories, Flatpak (Flathub, sandboxed portal permissions for `FileChooser` & storage), or signed AppImage releases alongside `.tar.gz` / `.deb`.
 
 ### C. Data Reliability & Storage Evolution
-- **Current mechanism (`v1.3.0` `FileGymStore` + `SqliteDatabase`):** Stores all domain records and workspace preferences inside integrity-checked **SQLite Schema v2** databases (`demo.db`, `gym.db`) with `PRAGMA integrity_check`, strict workspace identity checks (`demo`/`live`), atomic `VACUUM INTO` rolling/manual/safety backups with `.sha256` sidecars, external backup export checks, and automatic `v1.x` `.ser` → `legacy/` migration with downgrade conflict protection.
+- **Current mechanism (`v1.4.0` `FileGymStore` + `SqliteDatabase` Schema v3):** Stores all domain records, workspace preferences, historical transaction currencies, sequential receipt numbers, and gym branding logos inside integrity-checked **SQLite Schema v3** databases (`demo.db`, `gym.db`) with `PRAGMA integrity_check`, strict workspace identity checks (`demo`/`live`), atomic `VACUUM INTO` rolling/manual/safety backups with `.sha256` sidecars, external backup export checks, and automatic `v1.x` `.ser` → `legacy/` and `v1.3.0` Schema v2 → v3 upgrades.
 - **Commercial consideration:** Encrypted-at-rest local archives (e.g. SQLCipher or passphrase-protected external exports) remain a future commercial enhancement if multi-staff workstation access control is added later.
 
-### D. Commercial Packaging & Operational Gaps (Not Implemented Yet)
+### D. Commercial Packaging & Operational Gaps (Remaining)
 - Automated silent/in-app update checks and signed differential updates.
-- Automated rolling local workspace backups (pre-save / daily snapshots + restore UI).
-- Opt-in local diagnostic bundle export (crash logs without PII) and audit trails.
+- Opt-in local diagnostic bundle export (crash logs without PII) and multi-user role/staff audit trails.
 - Account/entitlement or offline signed license verification (only when commercial monetization is approved).
 
 ---
@@ -74,10 +74,10 @@ GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx
 
 | Priority | Workstream | Scope & Rationale |
 |---|---|---|
-| **P0 (Completed in v1.3.0)** | **Storage Migration & Backup Safety** | Implemented SQLite Schema v2 persistence (`demo.db` / `gym.db`), atomic `.ser` → `legacy/` migration, rolling SHA-256 backups, and in-app restore UI |
+| **P0 (Completed in v1.3.0)** | **Storage Migration & Backup Safety** | Implemented SQLite persistence (`demo.db` / `gym.db`), atomic `.ser` → `legacy/` migration, rolling SHA-256 backups, and in-app restore UI |
+| **P1 (Completed in v1.4.0)** | **Internationalization, PDF Receipts, CSV Transfer & Reporting** | Implemented workspace currency/locale/timezone/date configuration (Schema v3) preserving INR defaults & historical payment currencies, branded printable PDF receipts with sequential numbering & custom logo support, transactional CSV import with preview/duplicate detection + formula-safe exports, and date-filtered Revenue/Plans/Renewals/Ledger business reports |
 | **P0 (Pre-Commercial Must-Have)** | **Code Signing & Notarization** | Obtain Windows Trusted Signing / Authenticode + Apple Developer ID + `notarytool` stapling; publish GPG-signed `.deb`/`.rpm` checksums |
 | **P0 (Pre-Commercial Must-Have)** | **Root Licensing & EULA** | Add top-level `LICENSE` / EULA and in-app Third-Party Notices viewer matching `licenses/README.md` |
 | **P1 (Next Release Quality)** | **Real-Device macOS & Linux QA** | Verify HiDPI scaling, Cocoa/GTK native file dialogs, Sleep/Wake locking, and dark appearance on physical Mac & Linux machines |
-| **P1 (Next Release Quality)** | **Configurable Locale & Currency/Timezone** | Replace hardcoded `Asia/Kolkata` (`GymApp`) and INR assumptions (`Formats`) with workspace settings for global gyms |
 | **P2 (Distribution Scale)** | **Windows ARM64 + Auto-Updater** | Evaluate Liberica Full / JFX 23+ `win-aarch64` builds when OpenJFX supports it, add Sparkle/WinGet/Homebrew/Flathub update feeds |
 | **P3 (Monetization Readiness)** | **Entitlements & Cloud Sync (Optional)** | Add offline-resilient licensing, multi-branch sync, and crash diagnostics only upon explicit commercial approval |

@@ -34,7 +34,7 @@ $version = $pom.project.version
 $javafx = $pom.project.properties.'javafx.version'
 $jna = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'jna' }).version
 $sqlite = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'sqlite-jdbc' }).version
-$pdfbox = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'pdfbox' }).version
+$pdfbox = $pom.project.properties.'pdfbox.version'
 $jar = "$($pom.project.artifactId)-$version.jar"
 $required = @('GymStack.exe', 'runtime/bin/server/jvm.dll', 'runtime/legal/java.base/LICENSE',
     "app/$jar", 'app/GymStack.cfg', 'INSTALL.md', 'Project Source/pom.xml',

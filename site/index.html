@@ -22,7 +22,7 @@
       <a class="brand" href="./">
         <img src="assets/mark.svg" alt="" width="26" height="26">
         <span>GymStack</span>
-        <span class="version-pill">v1.3.0 · Win / Mac / Linux</span>
+        <span class="version-pill">v1.4.0 · Win / Mac / Linux</span>
       </a>
       <nav aria-label="Primary">
         <a href="#workflow">Workflow</a>
@@ -43,7 +43,7 @@
             <h1 id="hero-heading">The gym, <span>in view.</span></h1>
             <p class="lead">Track memberships, trainer capacity, renewals and fee collections on your front-desk computer—100% offline with no subscriptions, cloud accounts or internet connection needed.</p>
             <div class="actions">
-              <a class="button primary" id="hero-download-cta" href="#download">Download v1.3.0 <span aria-hidden="true">↓</span></a>
+              <a class="button primary" id="hero-download-cta" href="#download">Download v1.4.0 <span aria-hidden="true">↓</span></a>
               <a class="button" href="demo/">Explore the browser demo <span aria-hidden="true">↗</span></a>
             </div>
             <ul class="hero-facts" aria-label="Product highlights">
@@ -93,13 +93,13 @@
             <b>Daily operations</b>
             <span>Review the calendar and branch hours.</span>
           </button>
-          <button type="button" aria-pressed="false" data-screen="plans" data-meta="Membership Plans" data-caption="Configure plan names, billing durations and standard fees available at signup.">
-            <b>Plans and pricing</b>
-            <span>Set membership tiers, terms and fees.</span>
+          <button type="button" aria-pressed="false" data-screen="reports" data-meta="Business Reporting" data-caption="Filter revenue, plan performance, renewals and tax-ready ledgers with PDF, CSV and print exports.">
+            <b>Business reports</b>
+            <span>Revenue, plans, renewals &amp; ledger.</span>
           </button>
-          <button type="button" aria-pressed="false" data-screen="payments" data-meta="Payment Ledger" data-caption="Filter collected fees by payment method and export itemized text receipts.">
-            <b>Payments ledger</b>
-            <span>Verify payments and save receipts.</span>
+          <button type="button" aria-pressed="false" data-screen="payments" data-meta="Payment Ledger &amp; PDF Receipts" data-caption="Filter collected fees by method and generate branded printable PDF or text receipts.">
+            <b>Payments &amp; receipts</b>
+            <span>Verify fees and export PDF receipts.</span>
           </button>
         </div>
 
@@ -122,19 +122,19 @@
 
       <div class="capability-grid">
         <article class="glass-card">
-          <p class="eyebrow">Fast lookup</p>
-          <h3>Instant keyboard search and history</h3>
-          <p>Press <code>Ctrl+K</code> from any screen to find a member, trainer, subscription or receipt immediately, or step back through visited pages.</p>
+          <p class="eyebrow">Global ready</p>
+          <h3>Configurable currency, locale &amp; timezone</h3>
+          <p>Preserve INR defaults or switch currency, date format and timezone per workspace while retaining exact historical transaction currencies.</p>
         </article>
         <article class="glass-card">
-          <p class="eyebrow">Financial clarity</p>
-          <h3>Period comparisons down to the receipt</h3>
-          <p>Review 3-, 6-, 12-month or all-time revenue totals and open any month’s bar to check every recorded transaction.</p>
+          <p class="eyebrow">Receipts &amp; CSV</p>
+          <h3>Branded PDF receipts and safe CSV transfer</h3>
+          <p>Generate sequential Obsidian &amp; Sage PDF receipts with your logo and Tax ID, preview CSV imports with duplicate checks, and export formula-safe sheets.</p>
         </article>
         <article class="glass-card">
-          <p class="eyebrow">Operational safeguards</p>
-          <h3>Data safety, backups and rule checks</h3>
-          <p>Transactional SQLite storage with rolling SHA-256 backups prevents partial writes, coach overbooking and overlapping terms.</p>
+          <p class="eyebrow">Business reporting</p>
+          <h3>Date-filtered reports &amp; SQLite Schema v3</h3>
+          <p>Inspect revenue, plan mix, renewals and payment ledgers across custom date ranges backed by transactional SQLite storage and SHA-256 backups.</p>
         </article>
       </div>
     </section>
@@ -218,16 +218,16 @@
             <rect x="276" y="64" width="220" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
             <circle cx="478" cy="82" r="3.5" fill="#c6d7ad"/>
             <text x="294" y="96" fill="#eff2ea" font-size="16" font-weight="650">Desktop workspace</text>
-            <text x="294" y="119" fill="#a6b4a9" font-size="13">Dashboard &amp; 5 record tabs</text>
-            <text x="294" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Quick search · Calendar</text>
+            <text x="294" y="119" fill="#a6b4a9" font-size="13">Dashboard, Reports &amp; 5 ledgers</text>
+            <text x="294" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Search · CSV · Locale</text>
           </g>
 
           <g>
             <rect x="536" y="64" width="220" height="96" rx="12" fill="#111816" stroke="#3a4b44"/>
             <circle cx="738" cy="82" r="3.5" fill="#c6d7ad"/>
             <text x="554" y="96" fill="#eff2ea" font-size="16" font-weight="650">Built-in gym logic</text>
-            <text x="554" y="119" fill="#a6b4a9" font-size="13">Capacity, fees &amp; renewals</text>
-            <text x="554" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">Receipts &amp; text exports</text>
+            <text x="554" y="119" fill="#a6b4a9" font-size="13">Capacity, currency &amp; rules</text>
+            <text x="554" y="140" fill="#7fa88e" font-size="12" font-family="ui-monospace,Consolas,monospace">PDF receipts &amp; reports</text>
           </g>
 
           <g>
@@ -244,7 +244,7 @@
             <text x="852" y="173" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">gym.db</text>
           </g>
 
-          <text x="28" y="224" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">SQLite Schema v2 · SHA-256 rolling backups · Safe legacy .ser migration · Zero internet needed</text>
+          <text x="28" y="224" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">SQLite Schema v3 · PDFBox receipts · SHA-256 backups · Safe legacy migration</text>
         </svg>
 
         <svg class="arch-svg arch-svg-mobile" viewBox="0 0 420 470" role="img" aria-labelledby="arch-mob-title arch-mob-desc">
@@ -268,12 +268,12 @@
           <g>
             <rect x="24" y="136" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
             <text x="40" y="164" fill="#eff2ea" font-size="16" font-weight="650">Desktop workspace</text>
-            <text x="40" y="186" fill="#a6b4a9" font-size="13">Dashboard &amp; 5 connected ledgers</text>
+            <text x="40" y="186" fill="#a6b4a9" font-size="13">Dashboard, Reports &amp; 5 ledgers</text>
           </g>
           <g>
             <rect x="24" y="226" width="372" height="66" rx="10" fill="#111816" stroke="#3a4b44"/>
             <text x="40" y="254" fill="#eff2ea" font-size="16" font-weight="650">Built-in gym logic</text>
-            <text x="40" y="276" fill="#a6b4a9" font-size="13">Capacity, renewals, fees &amp; receipts</text>
+            <text x="40" y="276" fill="#a6b4a9" font-size="13">Currency, CSV transfer &amp; PDF receipts</text>
           </g>
           <g>
             <rect x="24" y="338" width="174" height="68" rx="10" fill="#131c18" stroke="#485d52"/>
@@ -287,13 +287,13 @@
             <text x="236" y="366" fill="#eff2ea" font-size="15" font-weight="650">Live</text>
             <text x="236" y="388" fill="#a6b4a9" font-size="13" font-family="ui-monospace,Consolas,monospace">gym.db</text>
           </g>
-          <text x="24" y="438" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">SQLite Schema v2 · SHA-256 verified backups</text>
+          <text x="24" y="438" fill="#a6b4a9" font-size="12" font-family="ui-monospace,Consolas,monospace">SQLite Schema v3 · SHA-256 verified backups</text>
         </svg>
 
         <dl class="arch-dl">
           <div>
-            <dt>Transactional SQLite storage</dt>
-            <dd>Stores all members, trainers, plans, subscriptions, receipts and workspace preferences inside integrity-checked Schema v2 databases.</dd>
+            <dt>Transactional SQLite Schema v3</dt>
+            <dd>Stores members, trainers, plans, subscriptions, receipts, historical currencies, logos and preferences inside integrity-checked databases.</dd>
           </div>
           <div>
             <dt>Rolling backups &amp; safe restore</dt>
@@ -317,7 +317,7 @@
             </ul>
           </div>
           <figure class="preview-shot arch-backup-shot">
-            <img src="assets/workspace-backups.webp" alt="GymStack Workspace backups dialog showing SQLite Schema v2 storage engine, SHA-256 verified snapshots, Create backup, Save copy and Restore actions" width="925" height="817">
+            <img src="assets/workspace-backups.webp" alt="GymStack Workspace backups dialog showing SQLite Schema v3 storage engine, SHA-256 verified snapshots, Create backup, Save copy and Restore actions" width="925" height="817">
             <figcaption>In-app Workspace backups dialog with SHA-256 snapshot verification and one-click restore.</figcaption>
           </figure>
         </div>
@@ -328,7 +328,7 @@
       <div class="download-box trace-card" id="download-hub">
         <div class="download-copy">
           <div class="download-topline">
-            <p class="eyebrow">Cross-platform release · v1.3.0</p>
+            <p class="eyebrow">Cross-platform release · v1.4.0</p>
             <span class="detect-pill" id="detected-badge" aria-live="polite">Recommended: Windows x64</span>
           </div>
           <h2 id="download-title">Install GymStack on your desk.</h2>
@@ -344,7 +344,7 @@
 
           <div class="actions" id="dl-actions">
             <a class="button primary" id="dl-primary" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip">Windows x64 ZIP <span aria-hidden="true">↓</span></a>
-            <a class="button" id="dl-secondary" hidden href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.deb">Ubuntu / Debian .deb <span aria-hidden="true">↓</span></a>
+            <a class="button" id="dl-secondary" hidden href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-x64.deb">Ubuntu / Debian .deb <span aria-hidden="true">↓</span></a>
             <a class="button" id="dl-sha" href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-Local-Setup.zip.sha256">SHA-256</a>
           </div>
 
@@ -379,7 +379,7 @@
       <div class="all-packages glass-card" id="all-packages" aria-label="All desktop packages and support transparency">
         <div class="all-packages-head">
           <div>
-            <h3>All v1.3.0 desktop distributions</h3>
+            <h3>All v1.4.0 desktop distributions</h3>
             <p class="all-packages-sub">Verify downloads with the matching <code>.sha256</code> file before launch. Windows 11 on ARM is not natively packaged (x64 emulation only, untested).</p>
           </div>
           <span class="all-packages-legend">Physical hardware QA: Windows 11 x64 only. macOS &amp; Linux are CI-verified only; minimum OS versions below are upstream OpenJFX/glibc bounds and untested individually.</span>
@@ -395,31 +395,31 @@
           <article class="pkg-item">
             <div class="pkg-top"><strong>macOS Silicon</strong><span class="trust-badge ci-only">CI VM only</span></div>
             <p class="pkg-links">
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-arm64.dmg">arm64 .dmg</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-arm64.dmg.sha256">SHA-256</a>
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-macos-arm64.dmg">arm64 .dmg</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-macos-arm64.dmg.sha256">SHA-256</a>
             </p>
           </article>
           <article class="pkg-item">
             <div class="pkg-top"><strong>macOS Intel</strong><span class="trust-badge ci-only">CI VM only</span></div>
             <p class="pkg-links">
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-x64.dmg">x64 .dmg</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-macos-x64.dmg.sha256">SHA-256</a>
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-macos-x64.dmg">x64 .dmg</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-macos-x64.dmg.sha256">SHA-256</a>
             </p>
           </article>
           <article class="pkg-item">
             <div class="pkg-top"><strong>Linux x64</strong><span class="trust-badge ci-only">Xvfb CI only</span></div>
             <p class="pkg-links">
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.tar.gz">.tar.gz</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.deb">.deb</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-x64.tar.gz.sha256">SHA-256</a>
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-x64.tar.gz">.tar.gz</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-x64.deb">.deb</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-x64.tar.gz.sha256">SHA-256</a>
             </p>
           </article>
           <article class="pkg-item">
             <div class="pkg-top"><strong>Linux ARM64</strong><span class="trust-badge ci-only">Xvfb CI only</span></div>
             <p class="pkg-links">
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.tar.gz">.tar.gz</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.deb">.deb</a> ·
-              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.3.0-linux-arm64.tar.gz.sha256">SHA-256</a>
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-arm64.tar.gz">.tar.gz</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-arm64.deb">.deb</a> ·
+              <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest/download/GymStack-1.4.0-linux-arm64.tar.gz.sha256">SHA-256</a>
             </p>
           </article>
         </div>
@@ -444,7 +444,7 @@
           <a href="demo/">Interactive demo ↗</a>
         </div>
         <div class="foot-col">
-          <p class="foot-heading">Download v1.3.0</p>
+          <p class="foot-heading">Download v1.4.0</p>
           <a href="#download">Platform selector</a>
           <a href="https://github.com/Taha-67/Gym-Management-System/releases/latest">Latest release</a>
           <a href="https://github.com/Taha-67/Gym-Management-System/blob/main/INSTALL.md">Install guide</a>
@@ -457,7 +457,7 @@
       </nav>
     </div>
     <div class="wrap foot-bottom">
-      <p>GymStack v1.3.0 · Offline desktop software and browser demo.</p>
+      <p>GymStack v1.4.0 · Offline desktop software and browser demo.</p>
       <button type="button" id="motion-toggle" class="motion-toggle">Pause motion</button>
     </div>
   </footer>
