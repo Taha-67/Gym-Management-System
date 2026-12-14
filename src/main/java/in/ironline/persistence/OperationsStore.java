@@ -75,40 +75,79 @@ public final class OperationsStore {
             try {
                 Staff owner = addStaff(connection, "demo.owner", "Demo owner", Role.OWNER, null, secret);
                 Staff desk = addStaff(connection, "demo.desk", "Demo front desk", Role.FRONT_DESK, null, secret);
-                UUID trainer = null;
-                try (var query = command(connection, "SELECT id FROM trainers ORDER BY sort_order LIMIT 1");
-                     var row = query.executeQuery()) {
-                    if (row.next()) trainer = UUID.fromString(row.getString(1));
+                addStaff(connection, "evening.desk", "Evening front desk", Role.FRONT_DESK, null, secret);
+                List<UUID> trainerIds = new ArrayList<>();
+                try (var query = command(connection, "SELECT id FROM trainers ORDER BY sort_order LIMIT 4");
+                     var rows = query.executeQuery()) {
+                    while (rows.next()) trainerIds.add(UUID.fromString(rows.getString(1)));
                 }
-                if (trainer != null) {
-                    addStaff(connection, "demo.trainer", "Demo trainer", Role.TRAINER, trainer, secret);
-                    String name = entityName(connection, "trainers", trainer);
+                if (!trainerIds.isEmpty()) {
+                    UUID primary = trainerIds.get(0);
+                    addStaff(connection, "demo.trainer", "Demo trainer", Role.TRAINER, primary, secret);
+                    String primaryName = entityName(connection, "trainers", primary);
                     execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
-                            trainer, name, demoTime(day, 9, zone), demoTime(day, 11, zone), Availability.AVAILABLE.name());
+                            primary, primaryName, demoTime(day, 9, 0, zone), demoTime(day, 11, 0, zone), Availability.AVAILABLE.name());
                     execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
-                            trainer, name, demoTime(day, 14, zone), demoTime(day, 16, zone), Availability.UNAVAILABLE.name());
+                            primary, primaryName, demoTime(day, 14, 0, zone), demoTime(day, 16, 0, zone), Availability.UNAVAILABLE.name());
                 }
-                try (var members = command(connection, "SELECT id, name FROM members ORDER BY sort_order LIMIT 2");
+                if (trainerIds.size() > 2) {
+                    UUID third = trainerIds.get(2);
+                    String thirdName = entityName(connection, "trainers", third);
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            third, thirdName, demoTime(day, 10, 0, zone), demoTime(day, 12, 0, zone), Availability.AVAILABLE.name());
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            third, thirdName, demoTime(day.plusDays(1), 16, 0, zone), demoTime(day.plusDays(1), 18, 0, zone), Availability.AVAILABLE.name());
+                }
+                if (trainerIds.size() > 3) {
+                    UUID fourth = trainerIds.get(3);
+                    addStaff(connection, "leena.coach", "Leena Iyer (Coach)", Role.TRAINER, fourth, secret);
+                    String fourthName = entityName(connection, "trainers", fourth);
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            fourth, fourthName, demoTime(day, 15, 0, zone), demoTime(day, 17, 0, zone), Availability.AVAILABLE.name());
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            fourth, fourthName, demoTime(day.plusDays(1), 8, 0, zone), demoTime(day.plusDays(1), 10, 0, zone), Availability.UNAVAILABLE.name());
+                }
+                try (var members = command(connection, "SELECT id, name FROM members ORDER BY sort_order LIMIT 8");
                      var rows = members.executeQuery()) {
-                    if (rows.next()) {
-                        execute(connection, "INSERT INTO operations_visits VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                UUID.randomUUID(), rows.getString(1), rows.getString(2),
-                                demoTime(day.minusDays(1), 9, zone), demoTime(day.minusDays(1), 10, zone), desk.id(), desk.id());
-                    }
-                    if (rows.next()) {
-                        execute(connection, """
-                                INSERT INTO operations_visits(id, member_id, member_name, checked_in, entered_by)
-                                VALUES (?, ?, ?, ?, ?)
-                                """, UUID.randomUUID(), rows.getString(1), rows.getString(2),
-                                demoTime(day, 8, zone), desk.id());
+                    int index = 0;
+                    while (rows.next()) {
+                        String id = rows.getString(1);
+                        String name = rows.getString(2);
+                        switch (index++) {
+                            case 0 -> insertCompletedVisit(connection, id, name, demoTime(day.minusDays(1), 9, 0, zone), demoTime(day.minusDays(1), 10, 15, zone), desk.id());
+                            case 1 -> insertOpenVisit(connection, id, name, demoTime(day, 8, 0, zone), desk.id());
+                            case 2 -> insertOpenVisit(connection, id, name, demoTime(day, 8, 25, zone), desk.id());
+                            case 3 -> insertCompletedVisit(connection, id, name, demoTime(day.minusDays(2), 17, 30, zone), demoTime(day.minusDays(2), 18, 45, zone), desk.id());
+                            case 4 -> insertOpenVisit(connection, id, name, demoTime(day, 9, 10, zone), desk.id());
+                            case 5 -> insertCompletedVisit(connection, id, name, demoTime(day.minusDays(3), 7, 15, zone), demoTime(day.minusDays(3), 8, 30, zone), desk.id());
+                            case 6 -> insertCompletedVisit(connection, id, name, demoTime(day.minusDays(4), 18, 0, zone), demoTime(day.minusDays(4), 19, 10, zone), desk.id());
+                            case 7 -> insertCompletedVisit(connection, id, name, demoTime(day.minusDays(5), 6, 45, zone), demoTime(day.minusDays(5), 7, 55, zone), desk.id());
+                        }
                     }
                 }
                 audit(connection, owner, "Demo operations initialized", "Sample workspace");
+                audit(connection, desk, "Morning shift opened", "Front desk · Demo front desk");
+                audit(connection, owner, "Trainer schedule published", "Vikram Rao, Aditya Mehta, Leena Iyer");
+                audit(connection, desk, "Active floor check-ins synced", "Maya Dutta, Rohan Das, Kabir Saha");
             } finally {
                 Arrays.fill(secret, '\0');
             }
             return null;
         });
+    }
+
+    private static void insertCompletedVisit(Connection connection, String memberId, String memberName,
+                                             long checkedIn, long checkedOut, String staffId) throws SQLException {
+        execute(connection, "INSERT INTO operations_visits VALUES (?, ?, ?, ?, ?, ?, ?)",
+                UUID.randomUUID(), memberId, memberName, checkedIn, checkedOut, staffId, staffId);
+    }
+
+    private static void insertOpenVisit(Connection connection, String memberId, String memberName,
+                                        long checkedIn, String staffId) throws SQLException {
+        execute(connection, """
+                INSERT INTO operations_visits(id, member_id, member_name, checked_in, entered_by)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), memberId, memberName, checkedIn, staffId);
     }
 
     public Session demoSession(Role role) throws IOException, GymException {
@@ -127,8 +166,8 @@ public final class OperationsStore {
         });
     }
 
-    private static long demoTime(LocalDate date, int hour, ZoneId zone) {
-        return date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli();
+    private static long demoTime(LocalDate date, int hour, int minute, ZoneId zone) {
+        return date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli();
     }
 
     public boolean needsOwner() throws IOException, GymException {

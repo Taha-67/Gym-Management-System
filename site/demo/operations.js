@@ -36,26 +36,54 @@ export function localInstant(date, time, zone) {
 function seed(state) {
   const day = today(state.settings.timezone);
   const at = (date,time) => localInstant(date,time,state.settings.timezone);
-  const [member,second] = state.members;
-  const trainer = state.trainers[0];
+  const m = state.members;
+  const t = state.trainers;
   const staff = [
     {id:'demo.owner', username:'demo.owner', name:'Demo owner', role:'OWNER', enabled:true},
-    {id:'demo.desk', username:'demo.desk', name:'Demo front desk', role:'FRONT_DESK', enabled:true}
+    {id:'demo.desk', username:'demo.desk', name:'Demo front desk', role:'FRONT_DESK', enabled:true},
+    {id:'staff.desk.pm', username:'evening.desk', name:'Evening front desk', role:'FRONT_DESK', enabled:true}
   ];
   const visits = [];
   const slots = [];
-  if (member) visits.push({id:'demo.visit1',memberId:member.id,member:member.name,
-    checkedIn:at(offset(day,-1),'09:00'),checkedOut:at(offset(day,-1),'10:00')});
-  if (second) visits.push({id:'demo.visit2',memberId:second.id,member:second.name,checkedIn:at(day,'08:00'),checkedOut:null});
-  if (trainer) {
-    staff.push({id:'demo.trainer',username:'demo.trainer',name:'Demo trainer',role:'TRAINER',trainerId:trainer.id,enabled:true});
+  if (m[0]) visits.push({id:'demo.visit1',memberId:m[0].id,member:m[0].name,
+    checkedIn:at(offset(day,-1),'09:00'),checkedOut:at(offset(day,-1),'10:15')});
+  if (m[1]) visits.push({id:'demo.visit2',memberId:m[1].id,member:m[1].name,checkedIn:at(day,'08:00'),checkedOut:null});
+  if (m[2]) visits.push({id:'demo.visit3',memberId:m[2].id,member:m[2].name,checkedIn:at(day,'08:25'),checkedOut:null});
+  if (m[3]) visits.push({id:'demo.visit4',memberId:m[3].id,member:m[3].name,
+    checkedIn:at(offset(day,-2),'17:30'),checkedOut:at(offset(day,-2),'18:45')});
+  if (m[4]) visits.push({id:'demo.visit5',memberId:m[4].id,member:m[4].name,checkedIn:at(day,'09:10'),checkedOut:null});
+  if (m[5]) visits.push({id:'demo.visit6',memberId:m[5].id,member:m[5].name,
+    checkedIn:at(offset(day,-3),'07:15'),checkedOut:at(offset(day,-3),'08:30')});
+  if (m[6]) visits.push({id:'demo.visit7',memberId:m[6].id,member:m[6].name,
+    checkedIn:at(offset(day,-4),'18:00'),checkedOut:at(offset(day,-4),'19:10')});
+  if (m[7]) visits.push({id:'demo.visit8',memberId:m[7].id,member:m[7].name,
+    checkedIn:at(offset(day,-5),'06:45'),checkedOut:at(offset(day,-5),'07:55')});
+  if (t[0]) {
+    staff.push({id:'demo.trainer',username:'demo.trainer',name:'Demo trainer',role:'TRAINER',trainerId:t[0].id,enabled:true});
     slots.push(
-      {id:'demo.slot1',trainerId:trainer.id,trainer:trainer.name,starts:at(day,'09:00'),ends:at(day,'11:00'),availability:'Available'},
-      {id:'demo.slot2',trainerId:trainer.id,trainer:trainer.name,starts:at(day,'14:00'),ends:at(day,'16:00'),availability:'Unavailable'}
+      {id:'demo.slot1',trainerId:t[0].id,trainer:t[0].name,starts:at(day,'09:00'),ends:at(day,'11:00'),availability:'Available'},
+      {id:'demo.slot2',trainerId:t[0].id,trainer:t[0].name,starts:at(day,'14:00'),ends:at(day,'16:00'),availability:'Unavailable'}
     );
   }
+  if (t[2]) {
+    slots.push(
+      {id:'demo.slot3',trainerId:t[2].id,trainer:t[2].name,starts:at(day,'10:00'),ends:at(day,'12:00'),availability:'Available'},
+      {id:'demo.slot4',trainerId:t[2].id,trainer:t[2].name,starts:at(offset(day,1),'16:00'),ends:at(offset(day,1),'18:00'),availability:'Available'}
+    );
+  }
+  if (t[3]) {
+    staff.push({id:'staff.coach',username:'leena.coach',name:'Leena Iyer (Coach)',role:'TRAINER',trainerId:t[3].id,enabled:true});
+    slots.push(
+      {id:'demo.slot5',trainerId:t[3].id,trainer:t[3].name,starts:at(day,'15:00'),ends:at(day,'17:00'),availability:'Available'},
+      {id:'demo.slot6',trainerId:t[3].id,trainer:t[3].name,starts:at(offset(day,1),'08:00'),ends:at(offset(day,1),'10:00'),availability:'Unavailable'}
+    );
+  }
+  const now = Date.now();
   return {staff,visits,slots,audit:[
-    {at:Date.now(),actor:'Demo owner (demo.owner)',action:'Demo operations initialized',subject:'Sample workspace'}
+    {at:now - 180000,actor:'Demo owner (demo.owner)',action:'Demo operations initialized',subject:'Sample workspace'},
+    {at:now - 120000,actor:'Demo front desk (demo.desk)',action:'Morning shift opened',subject:'Front desk · Demo front desk'},
+    {at:now - 60000,actor:'Demo owner (demo.owner)',action:'Trainer schedule published',subject:'Vikram Rao, Aditya Mehta, Leena Iyer'},
+    {at:now - 30000,actor:'Demo front desk (demo.desk)',action:'Active floor check-ins synced',subject:'Maya Dutta, Rohan Das, Kabir Saha'}
   ]};
 }
 

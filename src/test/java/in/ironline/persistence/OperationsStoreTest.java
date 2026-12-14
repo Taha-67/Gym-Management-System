@@ -41,7 +41,7 @@ class OperationsStoreTest {
         var operations = new OperationsStore(store, CLOCK, true);
         operations.initializeDemo(LocalDate.of(2026, 12, 13), ZoneOffset.UTC);
         var session = operations.demoSession(OperationsStore.Role.OWNER);
-        assertEquals(1, operations.visits(session, null, null, true).size());
+        assertEquals(3, operations.visits(session, null, null, true).size());
         store.reset(DemoData.create(LocalDate.of(2026, 12, 14)));
         assertTrue(operations.needsOwner());
         assertThrows(GymException.class, () -> operations.visits(session, null, null, true));

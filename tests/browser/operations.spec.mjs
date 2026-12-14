@@ -22,7 +22,7 @@ test('operations mirror attendance, schedules, staff and renewals in a separate 
   await workspace.getByRole('row').filter({hasText:'Aarav Sen'}).click();
   await action('Check out').click();
   await action('Attendance history').click();
-  await expect(workspace.getByText('2 completed', {exact:true})).toBeVisible();
+  await expect(workspace.getByText('6 completed', {exact:true})).toBeVisible();
   const download = page.waitForEvent('download');
   await action('Export CSV').click();
   expect((await download).suggestedFilename()).toBe('gymstack-attendance.csv');
