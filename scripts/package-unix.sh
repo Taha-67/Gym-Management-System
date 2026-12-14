@@ -279,7 +279,19 @@ else
     printf '%s\n' "$METADATA" > "$DMG_STAGE/licenses/Runtime-build.txt"
 
     DMG_PATH="$DIST/GymStack-${VERSION}-macos-${ARCH_SLUG}.dmg"
-    hdiutil create -volname "GymStack $VERSION" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH" >/dev/null
+    # Prevent Spotlight from indexing the staging folder and retry transient hdiutil Volume locks on CI runners.
+    touch "$DMG_STAGE/.metadata_never_index"
+    for attempt in 1 2 3 4; do
+        rm -f "$DMG_PATH"
+        if hdiutil create -volname "GymStack $VERSION" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH" >/dev/null; then
+            break
+        fi
+        if [[ "$attempt" -eq 4 ]]; then
+            echo "hdiutil create failed after 4 attempts." >&2
+            exit 1
+        fi
+        sleep 3
+    done
     write_sha256 "$DMG_PATH"
 fi
 
