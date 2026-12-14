@@ -235,10 +235,24 @@ final class Shell {
         workspaceMenu.setGraphic(workspaceBadge);
         workspaceMenu.setMinWidth(Region.USE_PREF_SIZE);
 
-        Button export = Ui.button("Export", Glyph.EXPORT, "secondary", this::exportRecords);
+        MenuButton export = new MenuButton("Export", Glyph.EXPORT.draw(16));
+        export.getStyleClass().add("secondary");
         export.setId("export-records");
         export.setMinWidth(Region.USE_PREF_SIZE);
-        export.setTooltip(new Tooltip("Export workspace records to text"));
+        export.setTooltip(new Tooltip("Import CSV or export workspace CSV / text records"));
+        MenuItem importCsvItem = new MenuItem("Import CSV records…");
+        importCsvItem.setOnAction(e -> ImportExportDialog.openImport(app, this, null));
+        MenuItem exportAllCsv = new MenuItem("Export all CSV files to folder…");
+        exportAllCsv.setOnAction(e -> ImportExportDialog.exportAllCsvFolder(app, this));
+        MenuItem exportText = new MenuItem("Export full text summary…");
+        exportText.setOnAction(e -> exportRecords());
+        export.getItems().addAll(importCsvItem, new SeparatorMenuItem());
+        for (var entity : in.ironline.service.DataTransferService.EntityKind.values()) {
+            MenuItem csvItem = new MenuItem("Export " + entity.label() + " CSV…");
+            csvItem.setOnAction(e -> ImportExportDialog.exportSingleCsv(app, this, entity));
+            export.getItems().add(csvItem);
+        }
+        export.getItems().addAll(new SeparatorMenuItem(), exportAllCsv, exportText);
 
         HBox identity = Ui.row(9, brand, railToggle);
         identity.setMinWidth(Region.USE_PREF_SIZE);
@@ -528,7 +542,9 @@ final class Shell {
         switchMode.setOnAction(event -> app.switchWorkspace());
         MenuItem backupsItem = new MenuItem("Backups & restore…");
         backupsItem.setOnAction(event -> forms.backups());
-        workspaceMenu.getItems().setAll(switchMode, backupsItem);
+        MenuItem importItem = new MenuItem("Import CSV…");
+        importItem.setOnAction(event -> ImportExportDialog.openImport(app, this, null));
+        workspaceMenu.getItems().setAll(switchMode, backupsItem, importItem);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",

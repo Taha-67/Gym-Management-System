@@ -18,6 +18,7 @@ import java.util.function.Predicate;
 
 final class RecordsTable<T> extends VBox {
     private final TableView<T> table = new CenteredRecordTable<>();
+    private final javafx.collections.ObservableList<T> backing;
     private final FilteredList<T> filtered;
     private final Label count = Ui.label("", "muted");
     private final String noun;
@@ -29,7 +30,8 @@ final class RecordsTable<T> extends VBox {
         super(0);
         this.noun = noun;
         getStyleClass().add("table-panel");
-        filtered = new FilteredList<>(FXCollections.observableArrayList(rows));
+        backing = FXCollections.observableArrayList(rows);
+        filtered = new FilteredList<>(backing);
         SortedList<T> sorted = new SortedList<>(filtered);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
@@ -66,6 +68,8 @@ final class RecordsTable<T> extends VBox {
     }
 
     void filter(Predicate<T> predicate) { filtered.setPredicate(predicate); }
+
+    void replaceRows(List<T> rows) { backing.setAll(rows); }
 
     Button action(String title, Glyph icon, String style, Consumer<T> onAction) {
         contextCommands.add(new RowCommand<>(title, icon, style, onAction));
