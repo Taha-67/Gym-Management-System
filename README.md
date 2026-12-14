@@ -310,3 +310,7 @@ The repository currently has no project-wide license. The notices provide terms 
 </picture>
 
 [Product website](https://taha-67.github.io/Gym-Management-System/) · [Interactive demo](https://taha-67.github.io/Gym-Management-System/demo/) · [Latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest)
+
+## Gym operations preview
+
+The v1.5.0 development branch adds an Operations workspace for attendance, trainer availability, renewals, staff roles, and audit history. The [development notes](docs/releases/v1.5.0.md) cover the role permissions and offline storage. The download links above point to the published v1.4.0 release.
