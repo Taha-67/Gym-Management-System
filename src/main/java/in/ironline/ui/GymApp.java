@@ -61,6 +61,7 @@ public final class GymApp extends Application {
     private volatile WorkspaceSettings settings = WorkspaceSettings.defaults(true);
     private boolean demo;
     private boolean liveLocked;
+    private volatile in.ironline.persistence.OperationsStore.Session activeSession;
     private javafx.scene.layout.BorderPane restrictedOperations;
     private boolean busy;
 
@@ -183,9 +184,13 @@ public final class GymApp extends Application {
     private void use(Workspace workspace) {
         demo = workspace.demo();
         liveLocked = workspace.protectedLive();
+        activeSession = null;
         store = workspace.store();
         operations = new in.ironline.persistence.OperationsStore(store, clock, demo);
         service = workspace.service();
+        service.setAccessGuard(scope -> {
+            if (!demo) operations.requireScope(activeSession, scope == GymService.AccessScope.OWNER);
+        });
         activeSettingsRef = workspace.settingsRef();
         settings = activeSettingsRef.get();
         Formats.configure(settings);
@@ -201,7 +206,8 @@ public final class GymApp extends Application {
     WorkspaceSettings settings() { return settings; }
     FileGymStore store() { return store; }
 
-    void saveSettings(WorkspaceSettings updated) throws IOException {
+    void saveSettings(WorkspaceSettings updated) throws IOException, in.ironline.model.GymException {
+        if (!demo) operations.requireScope(activeSession, true);
         String mirrorWarning = store.saveSettings(updated);
         settings = updated;
         activeSettingsRef.set(updated);
@@ -283,9 +289,14 @@ public final class GymApp extends Application {
 
     boolean liveLocked() { return liveLocked; }
 
+    void setActiveSession(in.ironline.persistence.OperationsStore.Session session) {
+        activeSession = session;
+    }
+
     void lockLive() {
         if (demo) return;
         liveLocked = true;
+        activeSession = null;
         shell.closeOperations();
         renderLockedWorkspace("");
     }
@@ -317,6 +328,7 @@ public final class GymApp extends Application {
 
     void unlockLive(in.ironline.persistence.OperationsStore.Session session, Consumer<String> onFailure) {
         run(() -> { operations.requireOwnerAccess(session); return null; }, ignored -> {
+            activeSession = session;
             liveLocked = false;
             renderWorkspace();
             shell.ownerUnlocked();

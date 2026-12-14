@@ -21,11 +21,19 @@ import java.util.regex.Pattern;
 import static in.ironline.model.Activity.Kind.*;
 
 public final class GymService {
+    public enum AccessScope { FRONT_DESK, OWNER }
+
+    @FunctionalInterface
+    public interface AccessGuard {
+        void requireAccess(AccessScope scope) throws GymException, IOException;
+    }
+
     private static final int ACTIVITY_LIMIT = 50;
 
     private final GymStore store;
     private final Clock clock;
     private final Supplier<WorkspaceSettings> settingsSupplier;
+    private volatile AccessGuard accessGuard = scope -> {};
     private volatile GymData data;
 
     public GymService(GymStore store, Clock clock, GymData initial) throws IOException {
@@ -39,6 +47,10 @@ public final class GymService {
         GymData saved = store.load();
         if (saved == null) store.save(initial);
         data = saved == null ? initial : saved;
+    }
+
+    public void setAccessGuard(AccessGuard accessGuard) {
+        this.accessGuard = accessGuard == null ? scope -> {} : accessGuard;
     }
 
     public GymData data() { return data; }
@@ -79,7 +91,7 @@ public final class GymService {
     }
 
     public void removeMember(UUID id) throws GymException, IOException {
-        change(draft -> {
+        change(AccessScope.OWNER, draft -> {
             Member member = member(draft, id);
             draft.members.remove(member);
             draft.log(MEMBER, "Member removed", member.name(), id);
@@ -92,7 +104,7 @@ public final class GymService {
         String cleanPhone = phone(phone);
         String cleanSpecialty = required(specialty, "Specialty", 45);
         if (capacity < 1 || capacity > 100) throw new GymException("Trainer capacity must be between 1 and 100.");
-        change(draft -> {
+        change(AccessScope.OWNER, draft -> {
             if (draft.trainers.stream().anyMatch(trainer -> trainer.phone().equals(cleanPhone) && !trainer.id().equals(id))) {
                 throw new GymException("This phone number already belongs to a trainer.");
             }
@@ -114,7 +126,7 @@ public final class GymService {
     }
 
     public void removeTrainer(UUID id) throws GymException, IOException {
-        change(draft -> {
+        change(AccessScope.OWNER, draft -> {
             Trainer trainer = trainer(draft, id);
             for (int index = 0; index < draft.members.size(); index++) {
                 Member member = draft.members.get(index);
@@ -152,7 +164,7 @@ public final class GymService {
         String normalizedCurrency = Money.normalizeCurrency(currencyCode);
         BigDecimal cleanFee = money(fee, normalizedCurrency);
         if (term == null) throw new GymException("Select a subscription term.");
-        change(draft -> {
+        change(AccessScope.OWNER, draft -> {
             if (draft.plans.stream().anyMatch(plan -> plan.name().equalsIgnoreCase(cleanName)
                     && plan.term() == term && !plan.id().equals(id))) {
                 throw new GymException("A plan with this name and term already exists.");
@@ -243,6 +255,7 @@ public final class GymService {
 
     public synchronized void applyBatchChecked(BatchMutation mutation)
             throws GymException, IOException {
+        accessGuard.requireAccess(AccessScope.OWNER);
         GymData next = mutation.apply(data);
         if (next == null) throw new GymException("Import produced no updated workspace data.");
         store.save(next);
@@ -282,7 +295,8 @@ public final class GymService {
         return candidate;
     }
 
-    public synchronized void reset(GymData replacement) throws IOException {
+    public synchronized void reset(GymData replacement) throws GymException, IOException {
+        accessGuard.requireAccess(AccessScope.OWNER);
         store.reset(replacement);
         data = replacement;
     }
@@ -294,6 +308,11 @@ public final class GymService {
     }
 
     private synchronized void change(Change change) throws GymException, IOException {
+        change(AccessScope.FRONT_DESK, change);
+    }
+
+    private synchronized void change(AccessScope scope, Change change) throws GymException, IOException {
+        accessGuard.requireAccess(scope);
         Draft draft = new Draft(data);
         change.apply(draft);
         GymData next = new GymData(draft.members, draft.trainers, draft.plans,

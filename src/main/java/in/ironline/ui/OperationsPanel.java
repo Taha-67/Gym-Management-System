@@ -130,6 +130,7 @@ final class OperationsPanel {
 
     private void signedIn(Session signedIn) {
         session = signedIn;
+        app.setActiveSession(signedIn);
         if (!app.demo() && signedIn.staff().role() != Role.OWNER) app.restrictToOperations();
         select(signedIn.staff().role() == Role.TRAINER ? View.SCHEDULE : View.ATTENDANCE);
     }
@@ -156,6 +157,7 @@ final class OperationsPanel {
                 "emphasis"), Ui.space(), Ui.button("Sign out", null, "secondary", () -> {
             store.signOut(session);
             session = null;
+            app.setActiveSession(null);
             if (app.demo()) demoAccounts();
             else {
                 app.lockLive();

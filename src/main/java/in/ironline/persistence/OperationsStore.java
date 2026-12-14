@@ -457,6 +457,16 @@ public final class OperationsStore {
         });
     }
 
+    public void requireScope(Session session, boolean ownerOnly) throws IOException, GymException {
+        if (kind.equals("demo")) return;
+        read(connection -> {
+            if (!exists(connection, "SELECT 1 FROM operations_staff LIMIT 1")) return null;
+            return authorize(connection, session, ownerOnly
+                    ? new Role[]{Role.OWNER}
+                    : new Role[]{Role.OWNER, Role.FRONT_DESK});
+        });
+    }
+
     public void requireOwnerAccess(Session session) throws IOException, GymException {
         read(connection -> authorize(connection, session, Role.OWNER));
     }
