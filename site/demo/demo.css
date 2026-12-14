@@ -500,57 +500,25 @@ select {
  background:repeating-linear-gradient(to bottom,#879a8848 0 1px,transparent 1px 20%);
 }
 
-.operations-dialog { width:min(820px,calc(100% - 20px)) }
-.operations-dialog .ops-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px }
-.dialog-inner form.ops-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:9px 0 }
+#operations-content { display:grid; gap:11px; min-width:0; background:var(--glass-reflection),#171e1d; border:1px solid var(--glass-edge); border-radius:12px; padding:12px }
+#operations-content > .tools, #operations-content > p { margin:0 }
+#operations-content .ops-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap }
+#operations-content form.ops-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:0 }
 .ops-form > :is(label,.field) { min-width:0; flex:0 1 155px }
 .ops-form input,.ops-form select { width:100%; min-width:0 }
 .ops-table { border:1px solid var(--glass-edge); border-radius:10px }
-.ops-table td button { font-size:12px; min-height:26px }
 .ops-error { color:#ffc1b6 }
-
-.operations-dialog .dialog-inner { padding:0 }
-.operations-dialog .dialog-inner>header {
- display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px;
- margin:0; padding:22px 24px 17px; border-bottom:1px solid #2e3937;
-}
-.operations-dialog .ops-subtitle { margin:0; color:var(--muted); grid-column:1/-1; font-size:15px }
-.operations-dialog #dialog-body { padding:18px 24px 0; background:#151e1f }
-.ops-dialog-footer { display:flex; justify-content:flex-end; padding:13px 24px; margin:14px -24px 0; background:#182222; border-top:1px solid #303a38 }
-.ops-dialog-footer button { min-width:74px }
 .ops-attendance { border:1px solid var(--glass-edge); border-radius:11px; overflow:hidden }
-.ops-attendance-tools { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; padding:1px 8px; align-items:end }
-.dialog-inner .ops-attendance-tools .ops-form { margin:0 }
+.ops-attendance-tools { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; padding:8px; align-items:end }
 .ops-attendance-tools .field>label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .ops-attendance-tools .field select { min-width:160px }
-.ops-attendance .ops-table { border:0; border-radius:0; min-height:170px }
+.ops-attendance .ops-table { border:0; border-radius:0 }
 .ops-attendance [data-visit] { cursor:pointer }
 .ops-attendance>footer { padding:8px 13px; border-top:1px solid #2b3533; font-size:12px; color:var(--muted) }
-.ops-form>[type=submit].primary,.operations-dialog .segments .selected { background:#b7d58f; color:#152117; border-color:#adbf86 }
-.operations-dialog .segments { background:transparent; border:0; padding:0 }
-.operations-dialog .segments button:not(.selected) { background:#20292a; border-color:#303b3a }
-@media(max-width:560px) {
- .operations-dialog .dialog-inner>header { padding:14px }
- .operations-dialog #dialog-body { padding:12px 14px 0 }
- .ops-dialog-footer { margin-inline:-14px; padding-inline:14px }
-}
-
-.operations-dialog { height:min(550px,90svh) }
-.operations-dialog .dialog-inner { display:flex; flex-direction:column; height:100% }
-.operations-dialog .dialog-inner>header { flex:none }
-.operations-dialog #dialog-body { display:flex; flex-direction:column; flex:1; min-height:0; overflow:auto }
-.operations-dialog #dialog-body>.ops-dialog-footer { margin-top:auto }
-.operations-dialog #dialog-body>* { flex-shrink:0 }
-
-.operations-dialog :is(button,select,.ops-table th,.ops-table td:first-child) { font-weight:400 }
-.operations-dialog .ops-form select {
- background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 7'%3E%3Cpath fill='%23A2A7A7' d='M0 0h10L5 7z'/%3E%3C/svg%3E");
- background-position:right 9px center;
- background-size:8px 6px;
- background-repeat:no-repeat;
-}
-.operations-dialog .ops-form button,.operations-dialog #ops-check-out { display:inline-flex; align-items:center; gap:7px }
-.operations-dialog .ops-form .glyph,.operations-dialog #ops-check-out .glyph { width:15px; height:15px }
+.ops-form>[type=submit].primary { background:#b7d58f; color:#152117; border-color:#adbf86 }
+#operations-content .segments { justify-self:start }
+#operations-content :is(.ops-form button,#ops-check-out) { display:inline-flex; align-items:center; gap:7px }
+#operations-content :is(.ops-form button,#ops-check-out) .glyph { width:15px; height:15px }
 
 .semantic-table :is(th,td) { padding-inline:12px }
 .semantic-table .cell-number { text-align:end; font-variant-numeric:tabular-nums }

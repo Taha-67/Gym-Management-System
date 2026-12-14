@@ -12,8 +12,8 @@ const $ = selector => document.querySelector(selector);
 const screen = $('#screen');
 const dialog = $('#dialog');
 const body = $('#dialog-body');
-const links = ['Dashboard', 'Members', 'Trainers', 'Memberships', 'Payments', 'Plans'];
-const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS'];
+const links = ['Dashboard', 'Members', 'Trainers', 'Memberships', 'Payments', 'Plans', 'Reports', 'Operations'];
+const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS', 'CHART', 'ACTIVITY'];
 let state = loadWorkspace();
 let route = { view: 'Dashboard', filter: '' };
 let back = [], forward = [], period = '6';
@@ -261,6 +261,8 @@ function records() {
             [esc(p.name),termName(p.months),money(p.fee,p.currency || s.currency,s),chip(p.offered ? 'Offered' : 'Retired'),btn('Edit plan','edit-plan',p.id)]);
     }
     case 'Reports': return reportsView();
+    case 'Operations': return hero('Operations', 'Attendance, schedules and staff access', '') +
+      '<section id="operations-content" aria-label="Operations workspace"></section>';
   }
 }
 
@@ -400,6 +402,8 @@ function render() {
   screen.dataset.view = route.view;
   screen.innerHTML = route.view === 'Dashboard' ? dashboard() : records();
   mountDirectory();
+  if (route.view === 'Operations') operations.mount($('#operations-content'));
+  else operations.leave();
 }
 
 function memberDetails(id) {
@@ -713,11 +717,10 @@ const operations = createOperations({
     persist(draft);
     state = draft;
   },
-  show, dialog, body, esc, download:downloadFile, refresh:render
+  esc, download:downloadFile, refresh:render
 });
 
 const actions = {
-  operations: operations.open,
   navigate: navigate, 'filter-members': id => navigate('Members', id), 'filter-subscriptions': id => navigate('Memberships', id),
   'download-demo': () => downloadFile('gymstack-browser-demo-backup.json', 'application/json', JSON.stringify(state, null, 2)),
   close: () => dialog.close(), 'new-member': () => memberForm(), 'edit-member': memberForm,

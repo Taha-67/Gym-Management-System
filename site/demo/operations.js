@@ -71,8 +71,9 @@ async function passwordHash(password, salt) {
   }
 }
 
-export function createOperations({getState, update, show, dialog, body, esc, download, refresh}) {
-  let staffId, view, from, through, visitSelection;
+export function createOperations({getState, update, esc, download, refresh}) {
+  let body, staffId, view, from, through, visitSelection;
+  let visitToken = 0;
   const state = () => getState();
   const records = () => state().operations;
   const zone = () => state().settings.timezone;
@@ -122,13 +123,22 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
     through = next === 'Trainer schedules' ? offset(day(),6) : day();
     render();
   }
-  function open() {
+  function mount(root) {
+    body = root;
+    root.addEventListener('keydown', onKeyDown);
+    root.addEventListener('click', onClick);
+    root.addEventListener('submit', onSubmit);
     if (!records()) {
       try { update(draft => { draft.operations = seed(draft); }); }
-      catch { show('Gym operations','<p role="alert">Browser storage is unavailable. Allow local storage and try again.</p>'); return; }
+      catch { root.innerHTML = '<p role="alert">Browser storage is unavailable. Allow local storage and try again.</p>'; return; }
     }
-    staffId = undefined;
     render();
+  }
+  function leave() {
+    if (!body) return;
+    body = undefined;
+    staffId = undefined;
+    visitToken++;
   }
   function rangeControls() {
     return form(input('From','from','date',from) + input('Through','through','date',through),'range','Apply');
@@ -214,39 +224,39 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
     }
   }
   function render() {
+    if (!body) return;
+    const active = body.contains(document.activeElement) ? document.activeElement : null;
     const staff = account();
     if (!staff) {
-      show('Gym operations','<p>Choose a sample role to see its permitted operations.</p><div class="tools">' +
+      body.innerHTML = '<p>Choose a sample role to see its permitted operations.</p><div class="tools">' +
         records().staff.filter(entry => entry.id.startsWith('demo.') && entry.enabled)
           .map(entry => button('Continue as ' + roles[entry.role],'demo-role',entry.id)).join('') +
-        '</div>' + form(input('Username','username','text') + input('Password','password','password'),'sign-in','Sign in') + notice);
+        '</div>' + form(input('Username','username','text') + input('Password','password','password'),'sign-in','Sign in') + notice;
     } else {
-      show('Gym operations','<div class="ops-heading"><span>' + esc(staff.name + ' · ' + roles[staff.role]) +
+      body.innerHTML = '<div class="ops-heading"><span>' + esc(staff.name + ' · ' + roles[staff.role]) +
         '</span>' + button('Sign out','sign-out') + '</div><div class="segments" aria-label="Operations views">' +
         sections[staff.role].map(tab => button(tab,'view',tab,view === tab ? 'selected' : '')).join('') +
-        '</div>' + notice + panel(staff));
+        '</div>' + notice + panel(staff);
     }
-    const heading = dialog.querySelector('.dialog-inner>header');
-    if (!heading.querySelector('.ops-subtitle')) {
-      heading.insertAdjacentHTML('beforeend', '<p class="ops-subtitle">Attendance, trainer availability, renewals and staff access</p>');
+    if (active) {
+      const equivalent = [...body.querySelectorAll('button')].find(candidate =>
+        candidate.dataset.operation === active.dataset.operation && candidate.textContent === active.textContent);
+      (equivalent ?? body.querySelector('.segments .selected, button, input'))?.focus({preventScroll:true});
     }
-    body.insertAdjacentHTML('beforeend', '<footer class="ops-dialog-footer">' + button('Close','close') + '</footer>');
-    dialog.classList.add('operations-dialog');
   }
   function fail(error) {
-    const label = body.querySelector('.ops-error');
+    const label = body?.querySelector('.ops-error');
     if (!label) return;
     label.hidden = false;
     label.textContent = error instanceof DOMException ? 'Browser storage is unavailable. Allow local storage and try again.' : error.message;
   }
   const click = {
-    close: () => dialog.close(),
     'demo-role': id => {
       if (!records().staff.some(entry => entry.id === id && id.startsWith('demo.') && entry.enabled)) throw Error('Sample role unavailable.');
       staffId = id;
       setView(sections[account().role][0]);
     },
-    'sign-out': () => { staffId = undefined; render(); },
+    'sign-out': () => { visitToken++; staffId = undefined; render(); },
     view: tab => { if (!sections[account()?.role]?.includes(tab)) throw Error('You do not have permission for this operation.'); setView(tab); },
     'check-out': id => {
       const staff = can('OWNER','FRONT_DESK');
@@ -293,9 +303,10 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       through = data.through;
       render();
     },
-    'sign-in': async data => {
+    'sign-in': async (data, token) => {
       const staff = records().staff.find(entry => entry.username === data.username.trim().toLowerCase() && entry.enabled && entry.hash);
       const hash = await passwordHash(data.password,staff?.salt ?? Array(16).fill(0));
+      if (token !== visitToken) return;
       if (!staff || hash.reduce((difference,value,index) => difference | (value ^ staff.hash[index]),0)) {
         throw Error('Incorrect username or password.');
       }
@@ -332,7 +343,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       });
       render();
     },
-    'add-staff': async data => {
+    'add-staff': async (data, token) => {
       const staff = can('OWNER');
       const username = data.username.trim().toLowerCase();
       const name = data.name.trim();
@@ -342,6 +353,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
           (data.role === 'TRAINER' && !trainer)) throw Error('Enter a valid account, password of 12–256 characters and linked trainer if required.');
       const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
       const hash = await passwordHash(data.password,salt);
+      if (token !== visitToken) return;
       can('OWNER');
       update(draft => {
         if (draft.operations.staff.some(entry => entry.username === username)) throw Error('That username is already in use.');
@@ -369,7 +381,6 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
         draft.activity = draft.activity.slice(0,50);
       });
       refresh();
-      render();
     }
   };
   function selectVisit(row) {
@@ -379,35 +390,35 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
     checkout.dataset.operationId = visitSelection;
     checkout.disabled = false;
   }
-  body.addEventListener('keydown', event => {
+  function onKeyDown(event) {
     const row = event.target.closest('[data-visit]');
     if (row && ['Enter',' '].includes(event.key)) {
       event.preventDefault();
       selectVisit(row);
       body.querySelector('#ops-check-out').focus();
     }
-  });
-  body.addEventListener('click', event => {
+  }
+  function onClick(event) {
     const row = event.target.closest('[data-visit]');
     if (row) { selectVisit(row); return; }
     const control = event.target.closest('[data-operation]');
     if (!control) return;
     try { click[control.dataset.operation](control.dataset.operationId); }
     catch (error) { fail(error); }
-  });
-  body.addEventListener('submit', async event => {
+  }
+  async function onSubmit(event) {
     const operation = event.target.dataset.opsForm;
     if (!operation) return;
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.target));
     if (event.submitter) event.submitter.disabled = true;
-    try { await submit[operation](data); }
-    catch (error) { fail(error); }
+    const token = visitToken;
+    try { await submit[operation](data, token); }
+    catch (error) { if (token === visitToken) fail(error); }
     finally {
       if (event.submitter) event.submitter.disabled = false;
       if (event.target.elements.password) event.target.elements.password.value = '';
     }
-  });
-  dialog.addEventListener('close', () => { staffId = undefined; dialog.classList.remove('operations-dialog'); dialog.querySelector('.ops-subtitle')?.remove(); });
-  return { open };
+  }
+  return { mount, leave };
 }

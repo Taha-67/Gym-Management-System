@@ -12,8 +12,7 @@ const recordAction = async (page, record, name) => {
 };
 const nav = (page, name) => button(page.getByRole('navigation', { name: 'Workspace' }), name);
 async function openReports(page) {
-  await page.locator('.toolbar-menu summary').click();
-  await button(page.locator('#workspace-actions'), 'Reports').click();
+  await nav(page, 'Reports').click();
 }
 const select = async (locator, label) => {
   const value = await locator.getByRole('option', { name: label }).getAttribute('value');
