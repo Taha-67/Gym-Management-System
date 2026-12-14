@@ -31,6 +31,7 @@ final class ImportExportDialog {
     private ImportExportDialog() {}
 
     static void openImport(GymApp app, Shell shell, EntityKind initialKind) {
+        if (app.liveLocked()) return;
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
         dialog.setTitle("Import CSV records — GymStack");
@@ -191,7 +192,11 @@ final class ImportExportDialog {
             errorBox.setVisible(false);
             errorBox.setManaged(false);
             pane.setDisable(true);
-            app.run(() -> DataTransferService.commitImport(app.store(), app.service(), preview, allowPartial),
+            app.run(() -> {
+                        var outcome = DataTransferService.commitImport(app.store(), app.service(), preview, allowPartial);
+                        app.auditProtected("CSV imported", outcome.importedCount() + " " + preview.kind().label().toLowerCase(Locale.ROOT));
+                        return outcome;
+                    },
                     outcome -> {
                         dialog.close();
                         shell.refresh();
@@ -217,6 +222,7 @@ final class ImportExportDialog {
     }
 
     static void exportSingleCsv(GymApp app, Shell shell, EntityKind kind) {
+        if (app.liveLocked()) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Export " + kind.label() + " CSV");
         Path defaultDir = Path.of(System.getProperty("user.home", "."));
@@ -238,6 +244,7 @@ final class ImportExportDialog {
     }
 
     static void exportAllCsvFolder(GymApp app, Shell shell) {
+        if (app.liveLocked()) return;
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle("Choose folder for workspace CSV exports");
         Path defaultDir = Path.of(System.getProperty("user.home", "."));

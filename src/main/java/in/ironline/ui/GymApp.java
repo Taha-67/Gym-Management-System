@@ -298,6 +298,10 @@ public final class GymApp extends Application {
         if (!demo) operations.requireScope(activeSession, true);
     }
 
+    void requireStaffOperation() throws IOException, in.ironline.model.GymException {
+        if (!demo) operations.requireScope(activeSession, false);
+    }
+
     void auditProtected(String event, String subject) {
         if (demo || activeSession == null) return;
         try {

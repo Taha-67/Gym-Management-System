@@ -199,16 +199,23 @@ final class ReportsPage {
         }
 
         pdfBtn.setOnAction(e -> {
+            if (app.liveLocked()) return;
             ReportSnapshot snap = currentSnap[0];
             ReportKind kind = activeKind;
             boolean demo = app.demo();
             String fileName = "gymstack-" + kind.name().toLowerCase(Locale.ROOT) + "-report.pdf";
             shell.saveBinary(app.stage(), "Export PDF report", fileName,
                     new FileChooser.ExtensionFilter("PDF documents (*.pdf)", "*.pdf"),
-                    () -> PdfDocuments.reportPdf(snap, kind, settings, demo));
+                    () -> {
+                        app.requireOwnerOperation();
+                        byte[] bytes = PdfDocuments.reportPdf(snap, kind, settings, demo);
+                        app.auditProtected("Report PDF exported", kind.title());
+                        return bytes;
+                    });
         });
 
         csvBtn.setOnAction(e -> {
+            if (app.liveLocked()) return;
             ReportSnapshot snap = currentSnap[0];
             ReportKind kind = activeKind;
             String fileName = "gymstack-" + kind.name().toLowerCase(Locale.ROOT) + "-report.csv";
@@ -221,12 +228,21 @@ final class ReportsPage {
             File chosen = chooser.showSaveDialog(app.stage());
             if (chosen == null) return;
             app.run(() -> {
+                app.requireOwnerOperation();
                 Reports.write(chosen.toPath(), BusinessReports.toCsv(snap, kind, settings));
+                app.auditProtected("Report CSV exported", kind.title());
                 return chosen.getName();
             }, saved -> shell.notice("Saved " + saved, false), err -> shell.notice("Export failed. " + err, true));
         });
 
         printBtn.setOnAction(e -> {
+            if (app.liveLocked()) return;
+            try {
+                app.requireOwnerOperation();
+            } catch (Exception denied) {
+                shell.notice(denied.getMessage(), true);
+                return;
+            }
             ReportSnapshot snap = currentSnap[0];
             VBox printable = new VBox(8);
             printable.getChildren().addAll(
@@ -234,6 +250,7 @@ final class ReportsPage {
                     Ui.label("Period: " + snap.range().label() + " · Generated " + Formats.date(snap.generatedOn(), settings), "muted"),
                     Ui.label("Collected: " + Formats.moneyTotals(snap.collectedByCurrency(), settings)
                             + " (" + snap.paymentCount() + " payments) · Unpaid: " + Formats.moneyTotals(snap.unpaidByCurrency(), settings), "emphasis"));
+            app.auditProtected("Report printed", activeKind.title());
             ReceiptPrinter.printNode(app.stage(), printable, activeKind.title(), shell);
         });
 

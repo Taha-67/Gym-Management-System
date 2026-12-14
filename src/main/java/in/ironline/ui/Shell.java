@@ -129,6 +129,7 @@ final class Shell {
         quickJumpPopup.setConsumeAutoHidingEvents(false);
 
         shellRoot.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (app.liveLocked()) return;
             if (event.isAltDown() && (event.getCode() == KeyCode.LEFT || event.getCode() == KeyCode.RIGHT)) {
                 if (event.getCode() == KeyCode.LEFT) travel(back, forward);
                 else travel(forward, back);
@@ -759,12 +760,18 @@ final class Shell {
         LocalDate asOf = today();
         boolean demo = app.demo();
         saveText(app.stage(), "Export gym records", demo ? "gymstack-demo-records.txt" : "gymstack-gym-records.txt",
-                () -> Reports.records(snapshot, asOf, demo));
+                () -> {
+                    app.requireOwnerOperation();
+                    String body = Reports.records(snapshot, asOf, demo);
+                    app.auditProtected("Records text exported", demo ? "Demo workspace" : "Live workspace");
+                    return body;
+                });
     }
 
     void receiptPdf(Payment payment) { receiptPdf(payment, app.stage()); }
 
     void receiptPdf(Payment payment, Window owner) {
+        if (app.liveLocked()) return;
         Membership membership = membershipFor(payment);
         Member member = membership == null ? null : data().members().stream()
                 .filter(m -> m.id().equals(membership.memberId())).findFirst().orElse(null);
@@ -772,24 +779,43 @@ final class Shell {
         var settings = app.settings();
         saveBinary(owner, "Save PDF fee receipt", payment.receiptNumber() + ".pdf",
                 new FileChooser.ExtensionFilter("PDF documents (*.pdf)", "*.pdf"),
-                () -> in.ironline.service.PdfDocuments.receiptPdf(payment, membership, member, settings, demo));
+                () -> {
+                    app.requireStaffOperation();
+                    byte[] bytes = in.ironline.service.PdfDocuments.receiptPdf(payment, membership, member, settings, demo);
+                    app.auditProtected("Receipt PDF exported", payment.receiptNumber());
+                    return bytes;
+                });
     }
 
     void printReceipt(Payment payment, Window owner) {
+        if (app.liveLocked()) return;
+        try {
+            app.requireStaffOperation();
+        } catch (Exception denied) {
+            notice(denied.getMessage(), true);
+            return;
+        }
         Membership membership = membershipFor(payment);
         Member member = membership == null ? null : data().members().stream()
                 .filter(m -> m.id().equals(membership.memberId())).findFirst().orElse(null);
+        app.auditProtected("Receipt printed", payment.receiptNumber());
         ReceiptPrinter.printReceipt(owner, payment, membership, member, app.settings(), app.demo(), this);
     }
 
     void receipt(Payment payment) { receipt(payment, app.stage()); }
 
     void receipt(Payment payment, Window owner) {
+        if (app.liveLocked()) return;
         Membership membership = membershipFor(payment);
         boolean demo = app.demo();
         var settings = app.settings();
         saveText(owner, "Save text receipt", payment.receiptNumber() + ".txt",
-                () -> Reports.receipt(payment, membership, demo, settings));
+                () -> {
+                    app.requireStaffOperation();
+                    String body = Reports.receipt(payment, membership, demo, settings);
+                    app.auditProtected("Receipt text exported", payment.receiptNumber());
+                    return body;
+                });
     }
 
     private Membership membershipFor(Payment payment) {
@@ -797,9 +823,11 @@ final class Shell {
                 .filter(term -> term.id().equals(payment.membershipId())).findFirst().orElseThrow();
     }
 
-    @FunctionalInterface interface ByteSupplier { byte[] get() throws java.io.IOException; }
+    @FunctionalInterface interface ByteSupplier { byte[] get() throws Exception; }
+    @FunctionalInterface interface TextSupplier { String get() throws Exception; }
 
     void saveBinary(Window owner, String title, String name, FileChooser.ExtensionFilter filter, ByteSupplier bytesSupplier) {
+        if (app.liveLocked()) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
         Path defaultDir = Path.of(System.getProperty("user.home", "."));
@@ -814,7 +842,8 @@ final class Shell {
         }, saved -> notice("Saved " + saved, false), error -> notice("Export failed. " + error, true));
     }
 
-    private void saveText(Window owner, String title, String name, java.util.function.Supplier<String> body) {
+    private void saveText(Window owner, String title, String name, TextSupplier body) {
+        if (app.liveLocked()) return;
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
         Path defaultDir = Path.of(System.getProperty("user.home", "."));
