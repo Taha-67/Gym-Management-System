@@ -22,4 +22,4 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('File not found');
   }
-}).listen(8766, '127.0.0.1');
+}).listen(Number(process.env.GYMSTACK_DEMO_PORT || 8766), '127.0.0.1');

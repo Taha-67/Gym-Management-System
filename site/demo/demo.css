@@ -521,3 +521,12 @@ select {
 .plot::before {
  background:repeating-linear-gradient(to bottom,#879a8848 0 1px,transparent 1px 20%);
 }
+
+.operations-dialog { width:min(820px,calc(100% - 20px)) }
+.operations-dialog .ops-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px }
+.dialog-inner form.ops-form { display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin:9px 0 }
+.ops-form > :is(label,.field) { min-width:0; flex:0 1 155px }
+.ops-form input,.ops-form select { width:100%; min-width:0 }
+.ops-table { border:1px solid var(--glass-edge); border-radius:10px }
+.ops-table td button { font-size:12px; min-height:26px }
+.ops-error { color:#ffc1b6 }

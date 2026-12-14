@@ -1,3 +1,4 @@
+import { createOperations } from './operations.js';
 import { icon } from './glyphs.js';
 import {
   CURRENCIES, LOCALES, DATE_STYLES, TIMEZONES, DEFAULT_SETTINGS, DEMO_FIXTURE_VERSION,
@@ -706,7 +707,19 @@ function exportEntityCsv(kind) {
   }
 }
 
+const operations = createOperations({
+  getState: () => state,
+  update: operation => {
+    const draft = structuredClone(state);
+    operation(draft);
+    persist(draft);
+    state = draft;
+  },
+  show, dialog, body, esc, download:downloadFile, refresh:render
+});
+
 const actions = {
+  operations: operations.open,
   navigate: navigate, 'filter-members': id => navigate('Members', id), 'filter-subscriptions': id => navigate('Memberships', id),
   'download-demo': () => downloadFile('gymstack-browser-demo-backup.json', 'application/json', JSON.stringify(state, null, 2)),
   close: () => dialog.close(), 'new-member': () => memberForm(), 'edit-member': memberForm,

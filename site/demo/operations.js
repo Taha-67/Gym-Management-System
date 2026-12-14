@@ -1,0 +1,384 @@
+import { dateText, expiry, money, offset, serializeCsv, status, today } from './workspace.js';
+
+const roles = {OWNER:'Owner', FRONT_DESK:'Front desk', TRAINER:'Trainer'};
+const sections = {
+  OWNER:['Attendance','Attendance history','Trainer schedules','Renewals','Staff','Audit history'],
+  FRONT_DESK:['Attendance','Attendance history','Trainer schedules','Renewals'],
+  TRAINER:['Trainer schedules']
+};
+const passIterations = 600000;
+
+export function localInstant(date, time, zone) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    throw Error('Choose a date and enter a time in 24-hour HH:mm format.');
+  }
+  const nominal = Date.parse(date + 'T' + time + ':00Z');
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone:zone, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit',
+    minute:'2-digit', hourCycle:'h23', timeZoneName:'shortOffset'
+  });
+  const fields = value => Object.fromEntries(formatter.formatToParts(new Date(value)).map(({type,value}) => [type,value]));
+  const offsets = new Set([nominal - 86400000,nominal,nominal + 86400000].map(value => fields(value).timeZoneName));
+  const possible = [];
+  for (const label of offsets) {
+    const [,sign,hour,minute] = label.match(/GMT([+-])(\d+)(?::(\d+))?/) || [];
+    const difference = sign ? (sign === '-' ? -1 : 1) * (Number(hour) * 60 + Number(minute || 0)) : 0;
+    const value = nominal - difference * 60000;
+    const f = fields(value);
+    if (f.year+'-'+f.month+'-'+f.day === date && f.hour+':'+f.minute === time) possible.push(value);
+  }
+  if (new Set(possible).size !== 1) throw Error('Choose a time outside the clock-change interval.');
+  return possible[0];
+}
+
+function seed(state) {
+  const day = today(state.settings.timezone);
+  const at = (date,time) => localInstant(date,time,state.settings.timezone);
+  const [member,second] = state.members;
+  const trainer = state.trainers[0];
+  const staff = [
+    {id:'demo.owner', username:'demo.owner', name:'Demo owner', role:'OWNER', enabled:true},
+    {id:'demo.desk', username:'demo.desk', name:'Demo front desk', role:'FRONT_DESK', enabled:true}
+  ];
+  const visits = [];
+  const slots = [];
+  if (member) visits.push({id:'demo.visit1',memberId:member.id,member:member.name,
+    checkedIn:at(offset(day,-1),'09:00'),checkedOut:at(offset(day,-1),'10:00')});
+  if (second) visits.push({id:'demo.visit2',memberId:second.id,member:second.name,checkedIn:at(day,'08:00'),checkedOut:null});
+  if (trainer) {
+    staff.push({id:'demo.trainer',username:'demo.trainer',name:'Demo trainer',role:'TRAINER',trainerId:trainer.id,enabled:true});
+    slots.push(
+      {id:'demo.slot1',trainerId:trainer.id,trainer:trainer.name,starts:at(day,'09:00'),ends:at(day,'11:00'),availability:'Available'},
+      {id:'demo.slot2',trainerId:trainer.id,trainer:trainer.name,starts:at(day,'14:00'),ends:at(day,'16:00'),availability:'Unavailable'}
+    );
+  }
+  return {staff,visits,slots,audit:[
+    {at:Date.now(),actor:'Demo owner (demo.owner)',action:'Demo operations initialized',subject:'Sample workspace'}
+  ]};
+}
+
+async function passwordHash(password, salt) {
+  const encoded = new TextEncoder().encode(password);
+  try {
+    const key = await crypto.subtle.importKey('raw',encoded,'PBKDF2',false,['deriveBits']);
+    return Array.from(new Uint8Array(await crypto.subtle.deriveBits({
+      name:'PBKDF2',salt:new Uint8Array(salt),iterations:passIterations,hash:'SHA-256'
+    },key,256)));
+  } finally {
+    encoded.fill(0);
+  }
+}
+
+export function createOperations({getState, update, show, dialog, body, esc, download, refresh}) {
+  let staffId, view, from, through;
+  const state = () => getState();
+  const records = () => state().operations;
+  const zone = () => state().settings.timezone;
+  const day = () => today(zone());
+  const account = () => records()?.staff.find(staff => staff.id === staffId && staff.enabled);
+  const actorName = staff => staff.name + ' (' + staff.username + ')';
+  const button = (label,action,id='',className='') => '<button type="button" class="' + className +
+    '" data-operation="' + action + '" data-operation-id="' + esc(id) + '">' + esc(label) + '</button>';
+  const select = (title, field, options, placeholder = '') => '<div class="field"><label for="ops-' + field + '">' + title +
+    '</label><select id="ops-' + field + '" name="' + field + '"' +
+    (placeholder ? ' required><option value="" disabled selected>' + placeholder + '</option>' : '>') +
+    options.map(([id,label]) => '<option value="' + esc(id) + '">' + esc(label) + '</option>').join('') + '</select></div>';
+  const input = (title,name,type,value='') => '<label>' + title + '<input required name="' + name + '" type="' + type + '" value="' + esc(value) + '"></label>';
+  const form = (fields,action,label) => '<form class="ops-form tools" data-ops-form="' + action + '">' + fields +
+    '<button type="submit" class="primary">' + label + '</button></form>';
+  const table = (head, rows) => '<div class="table-wrap ops-table"><table><thead><tr>' +
+    head.map(label => '<th scope="col">' + label + '</th>').join('') + '</tr></thead><tbody>' +
+    (rows.length ? rows.map(cells => '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')
+      : '<tr><td colspan="' + head.length + '">No matching records.</td></tr>') + '</tbody></table></div>';
+  const notice = '<p role="alert" class="ops-error" hidden></p>';
+  const can = (...allowed) => {
+    const staff = account();
+    if (!staff || !allowed.includes(staff.role)) throw Error('You do not have permission for this operation.');
+    return staff;
+  };
+  const audit = (draft,staff,action,subject) =>
+    draft.operations.audit.push({at:Date.now(),actor:actorName(staff),action,subject});
+
+  function range() {
+    const begin = localInstant(from,'00:00',zone());
+    const end = localInstant(offset(through,1),'00:00',zone());
+    if (end <= begin) throw Error('Choose a valid date range.');
+    return [begin,end];
+  }
+  function stamp(value) {
+    if (value === null || value === undefined) return '—';
+    const date = new Date(value);
+    const key = new Intl.DateTimeFormat('en-CA',{timeZone:zone(),year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+    const time = new Intl.DateTimeFormat(state().settings.locale,{timeZone:zone(),hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+    return dateText(key,state().settings) + ' · ' + time;
+  }
+  function setView(next) {
+    view = next;
+    from = next === 'Trainer schedules' ? day() : offset(day(),-6);
+    through = next === 'Trainer schedules' ? offset(day(),6) : day();
+    render();
+  }
+  function open() {
+    if (!records()) {
+      try { update(draft => { draft.operations = seed(draft); }); }
+      catch { show('Gym operations','<p role="alert">Browser storage is unavailable. Allow local storage and try again.</p>'); return; }
+    }
+    staffId = undefined;
+    render();
+  }
+  function rangeControls() {
+    return form(input('From','from','date',from) + input('Through','through','date',through),'range','Apply');
+  }
+  function history() {
+    const [start,end] = range();
+    return records().visits.filter(visit => visit.checkedIn >= start && visit.checkedIn < end)
+      .sort((a,b) => b.checkedIn - a.checkedIn);
+  }
+  function visitRows(visits, openOnly) {
+    const headers = ['Member','Check-in','Check-out','Status'];
+    if (openOnly) headers.push('Action');
+    return table(headers,visits.map(visit => {
+      const cells = [esc(visit.member),esc(stamp(visit.checkedIn)),esc(stamp(visit.checkedOut)),
+        visit.checkedOut === null ? 'Checked in' : 'Completed'];
+      if (openOnly) cells.push(button('Check out','check-out',visit.id));
+      return cells;
+    }));
+  }
+  function eligible() {
+    const now = day();
+    return state().members.flatMap(member => state().subscriptions.filter(term => term.member === member.id)
+      .sort((a,b) => b.start.localeCompare(a.start)).slice(0,1))
+      .filter(term => term.start <= now && term.end <= offset(now,30)).sort((a,b) => a.end.localeCompare(b.end));
+  }
+  function panel(staff) {
+    switch (view) {
+      case 'Attendance':
+        return form(select('Member','member',state().members.map(m => [m.id,m.name]),'Choose a member'),'check-in','Check in') +
+          visitRows(records().visits.filter(visit => visit.checkedOut === null),true);
+      case 'Attendance history': {
+        const visits = history();
+        return rangeControls() + '<div class="tools"><span>' + visits.filter(v => v.checkedOut !== null).length +
+          ' completed</span>' + button('Export CSV','attendance-csv') + '</div>' + visitRows(visits,false);
+      }
+      case 'Trainer schedules': {
+        const [start,end] = range();
+        const slots = records().slots.filter(slot => slot.starts < end && slot.ends > start &&
+          (staff.role !== 'TRAINER' || slot.trainerId === staff.trainerId)).sort((a,b) => a.starts - b.starts);
+        const headers = ['Trainer','Start','End','Availability'];
+        if (staff.role !== 'TRAINER') headers.push('Action');
+        const editor = staff.role === 'TRAINER' ? '' : form(
+          select('Trainer','trainer',state().trainers.map(t => [t.id,t.name]),'Choose a trainer') +
+          input('Date','date','date',day()) + input('Start (24-hour)','start','time','09:00') +
+          input('End (24-hour)','end','time','10:00') +
+          select('Availability','availability',[['Available','Available'],['Unavailable','Unavailable']]),
+          'schedule','Add schedule');
+        return rangeControls() + editor + table(headers,slots.map(slot => {
+          const cells = [esc(slot.trainer),esc(stamp(slot.starts)),esc(stamp(slot.ends)),esc(slot.availability)];
+          if (staff.role !== 'TRAINER') cells.push(button('Remove schedule','remove-slot',slot.id));
+          return cells;
+        }));
+      }
+      case 'Renewals': {
+        const terms = eligible();
+        return form(select('Subscription','term',terms.map(term => [term.id, state().members.find(m => m.id === term.member).name]),'Choose a subscription') +
+          select('Renewal plan','plan',state().plans.filter(p=>p.offered).map(p => [
+            p.id,p.name+' · '+money(p.fee,p.currency,state().settings)
+          ]),'Choose renewal plan'),'renew','Renew') +
+          table(['Member','Plan','Expiry','Status'],terms.map(term => [
+            esc(state().members.find(m => m.id === term.member)?.name),esc(state().plans.find(p => p.id === term.plan)?.name),
+            esc(dateText(term.end,state().settings)),esc(status(term,day()))
+          ]));
+      }
+      case 'Staff':
+        return form(input('Username','username','text') + input('Display name','name','text') +
+          input('Password','password','password') + select('Role','role',[['FRONT_DESK','Front desk'],['TRAINER','Trainer']]) +
+          select('Linked trainer','trainer',[['','None'],...state().trainers.map(t => [t.id,t.name])]),
+          'add-staff','Add staff account') +
+          table(['Name','Username','Role','Status','Action'],records().staff.map(entry => [
+            esc(entry.name),esc(entry.username),esc(roles[entry.role]),entry.enabled ? 'Enabled' : 'Disabled',
+            entry.role === 'OWNER' ? '—' : button('Enable / disable','toggle-staff',entry.id)
+          ]));
+      case 'Audit history': {
+        const [start,end] = range();
+        const events = records().audit.filter(event => event.at >= start && event.at < end).reverse();
+        return rangeControls() + table(['When','Staff','Action','Subject'],events.map(entry =>
+          [esc(stamp(entry.at)),esc(entry.actor),esc(entry.action),esc(entry.subject)])) +
+          state().activity.filter(event => event.message.startsWith('Membership renewed') && event.date >= from && event.date <= through)
+            .map(event => '<p>' + esc(dateText(event.date,state().settings) + ' · ' + event.message) + '</p>').join('');
+      }
+    }
+  }
+  function render() {
+    const staff = account();
+    if (!staff) {
+      show('Gym operations','<p>Choose a sample role to see its permitted operations.</p><div class="tools">' +
+        records().staff.filter(entry => entry.id.startsWith('demo.') && entry.enabled)
+          .map(entry => button('Continue as ' + roles[entry.role],'demo-role',entry.id)).join('') +
+        '</div>' + form(input('Username','username','text') + input('Password','password','password'),'sign-in','Sign in') + notice);
+    } else {
+      show('Gym operations','<div class="ops-heading"><span>' + esc(staff.name + ' · ' + roles[staff.role]) +
+        '</span>' + button('Sign out','sign-out') + '</div><div class="segments" aria-label="Operations views">' +
+        sections[staff.role].map(tab => button(tab,'view',tab,view === tab ? 'selected' : '')).join('') +
+        '</div>' + notice + panel(staff));
+    }
+    dialog.classList.add('operations-dialog');
+  }
+  function fail(error) {
+    const label = body.querySelector('.ops-error');
+    if (!label) return;
+    label.hidden = false;
+    label.textContent = error instanceof DOMException ? 'Browser storage is unavailable. Allow local storage and try again.' : error.message;
+  }
+  const click = {
+    'demo-role': id => {
+      if (!records().staff.some(entry => entry.id === id && id.startsWith('demo.') && entry.enabled)) throw Error('Sample role unavailable.');
+      staffId = id;
+      setView(sections[account().role][0]);
+    },
+    'sign-out': () => { staffId = undefined; render(); },
+    view: tab => { if (!sections[account()?.role]?.includes(tab)) throw Error('You do not have permission for this operation.'); setView(tab); },
+    'check-out': id => {
+      const staff = can('OWNER','FRONT_DESK');
+      update(draft => {
+        const visit = draft.operations.visits.find(entry => entry.id === id && entry.checkedOut === null);
+        if (!visit) throw Error('This visit is already closed or unavailable.');
+        visit.checkedOut = Math.max(visit.checkedIn,Date.now());
+        audit(draft,staff,'Member checked out',visit.member);
+      });
+      render();
+    },
+    'attendance-csv': () => {
+      can('OWNER','FRONT_DESK');
+      download('gymstack-attendance.csv','text/csv;charset=utf-8',serializeCsv(
+        ['Member','Check-in','Check-out','Status'],history().map(v =>
+          [v.member,stamp(v.checkedIn),stamp(v.checkedOut),v.checkedOut === null ? 'Checked in' : 'Completed'])));
+    },
+    'toggle-staff': id => {
+      const staff = can('OWNER');
+      update(draft => {
+        const target = draft.operations.staff.find(entry => entry.id === id && entry.role !== 'OWNER');
+        if (!target) throw Error('Choose a staff account.');
+        target.enabled = !target.enabled;
+        audit(draft,staff,target.enabled ? 'Staff account enabled' : 'Staff account disabled',target.name);
+      });
+      render();
+    },
+    'remove-slot': id => {
+      const staff = can('OWNER','FRONT_DESK');
+      update(draft => {
+        const slot = draft.operations.slots.find(entry => entry.id === id);
+        if (!slot) throw Error('The schedule entry is unavailable.');
+        draft.operations.slots = draft.operations.slots.filter(entry => entry.id !== id);
+        audit(draft,staff,'Trainer schedule removed',slot.trainer);
+      });
+      render();
+    }
+  };
+  const submit = {
+    range: data => {
+      if (data.from > data.through) throw Error('Choose a valid date range.');
+      from = data.from;
+      through = data.through;
+      render();
+    },
+    'sign-in': async data => {
+      const staff = records().staff.find(entry => entry.username === data.username.trim().toLowerCase() && entry.enabled && entry.hash);
+      const hash = await passwordHash(data.password,staff?.salt ?? Array(16).fill(0));
+      if (!staff || hash.reduce((difference,value,index) => difference | (value ^ staff.hash[index]),0)) {
+        throw Error('Incorrect username or password.');
+      }
+      staffId = staff.id;
+      setView(sections[staff.role][0]);
+    },
+    'check-in': data => {
+      const staff = can('OWNER','FRONT_DESK');
+      const member = state().members.find(entry => entry.id === data.member);
+      if (!member) throw Error('Choose a member.');
+      update(draft => {
+        if (draft.operations.visits.some(entry => entry.memberId === member.id && entry.checkedOut === null)) {
+          throw Error('This member is already checked in.');
+        }
+        draft.operations.visits.push({id:crypto.randomUUID(),memberId:member.id,member:member.name,checkedIn:Date.now(),checkedOut:null});
+        audit(draft,staff,'Member checked in',member.name);
+      });
+      render();
+    },
+    schedule: data => {
+      const staff = can('OWNER','FRONT_DESK');
+      const trainer = state().trainers.find(entry => entry.id === data.trainer);
+      if (!trainer) throw Error('Choose a trainer.');
+      const starts = localInstant(data.date,data.start,zone());
+      const ends = localInstant(data.date,data.end,zone());
+      if (ends <= starts || !['Available','Unavailable'].includes(data.availability)) throw Error('Choose a valid availability period.');
+      update(draft => {
+        if (draft.operations.slots.some(entry => entry.trainerId === trainer.id && entry.starts < ends && entry.ends > starts)) {
+          throw Error('The trainer already has a schedule entry in that period.');
+        }
+        draft.operations.slots.push({id:crypto.randomUUID(),trainerId:trainer.id,trainer:trainer.name,starts,ends,
+          availability:data.availability});
+        audit(draft,staff,'Trainer schedule added',trainer.name);
+      });
+      render();
+    },
+    'add-staff': async data => {
+      const staff = can('OWNER');
+      const username = data.username.trim().toLowerCase();
+      const name = data.name.trim();
+      const trainer = data.role === 'TRAINER' ? state().trainers.find(entry => entry.id === data.trainer) : null;
+      if (!/^[a-z0-9][a-z0-9._-]{2,47}$/.test(username) || !name || name.length > 60 ||
+          data.password.length < 12 || data.password.length > 256 || !['FRONT_DESK','TRAINER'].includes(data.role) ||
+          (data.role === 'TRAINER' && !trainer)) throw Error('Enter a valid account, password of 12–256 characters and linked trainer if required.');
+      const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await passwordHash(data.password,salt);
+      can('OWNER');
+      update(draft => {
+        if (draft.operations.staff.some(entry => entry.username === username)) throw Error('That username is already in use.');
+        draft.operations.staff.push({id:crypto.randomUUID(),username,name,role:data.role,trainerId:trainer?.id,enabled:true,salt,hash});
+        audit(draft,staff,'Staff account created',name);
+      });
+      render();
+    },
+    renew: data => {
+      const staff = can('OWNER','FRONT_DESK');
+      const prior = eligible().find(term => term.id === data.term);
+      const plan = state().plans.find(entry => entry.id === data.plan && entry.offered);
+      if (!prior || !plan) throw Error('Choose an eligible renewal and an offered plan.');
+      const start = prior.end < day() ? day() : offset(prior.end,1);
+      const end = expiry(start,plan.months);
+      const id = crypto.randomUUID();
+      const member = state().members.find(entry => entry.id === prior.member);
+      update(draft => {
+        if (draft.subscriptions.some(term => term.member === member.id && term.start <= end && term.end >= start)) {
+          throw Error('These dates overlap the member’s existing membership.');
+        }
+        draft.subscriptions.push({id,member:member.id,plan:plan.id,start,end,fee:plan.fee,currency:plan.currency});
+        draft.activity.unshift({date:day(),view:'Memberships',id,
+          message:'Membership renewed — ' + member.name + ' · ' + plan.name + ' · ' + actorName(staff)});
+        draft.activity = draft.activity.slice(0,50);
+      });
+      refresh();
+      render();
+    }
+  };
+  body.addEventListener('click', event => {
+    const control = event.target.closest('[data-operation]');
+    if (!control) return;
+    try { click[control.dataset.operation](control.dataset.operationId); }
+    catch (error) { fail(error); }
+  });
+  body.addEventListener('submit', async event => {
+    const operation = event.target.dataset.opsForm;
+    if (!operation) return;
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.target));
+    if (event.submitter) event.submitter.disabled = true;
+    try { await submit[operation](data); }
+    catch (error) { fail(error); }
+    finally {
+      if (event.submitter) event.submitter.disabled = false;
+      if (event.target.elements.password) event.target.elements.password.value = '';
+    }
+  });
+  dialog.addEventListener('close', () => { staffId = undefined; dialog.classList.remove('operations-dialog'); });
+  return { open };
+}
