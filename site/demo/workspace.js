@@ -38,8 +38,8 @@ export const TIMEZONES = [
 
 export const DEFAULT_SETTINGS = {
   gym: 'GymStack Demo',
-  branch: 'Main branch',
-  address: 'Demo location',
+  branch: 'Central branch',
+  address: '',
   opens: '06:00',
   closes: '22:00',
   days: 'Mon, Tue, Wed, Thu, Fri, Sat',
@@ -80,13 +80,17 @@ export function offset(date, days) {
   return value.toISOString().slice(0, 10);
 }
 
-export function expiry(start, months) {
+function shiftMonths(start, months) {
   const value = new Date(start + 'T00:00:00Z');
   const date = value.getUTCDate();
   value.setUTCDate(1);
   value.setUTCMonth(value.getUTCMonth() + months + 1, 0);
   value.setUTCDate(Math.min(date, value.getUTCDate()));
-  return offset(value.toISOString().slice(0, 10), -1);
+  return value.toISOString().slice(0, 10);
+}
+
+export function expiry(start, months) {
+  return offset(shiftMonths(start, months), -1);
 }
 
 export function dateText(date, settings = DEFAULT_SETTINGS) {
@@ -180,59 +184,107 @@ export function currentMemberStatus(state, member, date = today(state.settings?.
   return status(displaySubscription(state, member, date), date);
 }
 
-export function makeDemo() {
-  const date = today();
-  const names = ['Aarav Sen', 'Maya Dutta', 'Rohan Das', 'Ishita Roy', 'Nikhil Kar', 'Diya Sanyal', 'Anika Rao', 'Vihaan Shah', 'Meera Paul'];
-  const members = names.map((name, i) => ({
-    id: 'M' + i, name, phone: '980000010' + i, contact: '', joinedOn: offset(date, -230), trainer: i < 6 ? 'T' + (i % 3) : ''
-  }));
-  const trainers = [['Neha Kapoor', 'Strength', 4], ['Kabir Sethi', 'Conditioning', 4], ['Leena Malik', 'Mobility', 3]]
-    .map(([name, specialty, capacity], i) => ({ id: 'T' + i, name, specialty, phone: '990000010' + i, capacity }));
-  const plans = [
-    { id: 'P0', name: 'Foundation', months: 1, fee: 1500, currency: 'INR', offered: true },
-    { id: 'P1', name: 'Performance', months: 3, fee: 3900, currency: 'INR', offered: true },
-    { id: 'P2', name: 'All Access', months: 6, fee: 6900, currency: 'INR', offered: true }
+export const DEMO_FIXTURE_VERSION = 'native-v1.3.0';
+
+function renewalStart(date, daysUntilDue, months) {
+  let start = shiftMonths(offset(date, daysUntilDue + 1), -months);
+  const lastDue = offset(date, 7);
+  // As in DemoData.renewalStart, month-end clamping can shift the due date.
+  while (expiry(start, months) < date) start = offset(start, 1);
+  while (expiry(start, months) > lastDue) start = offset(start, -1);
+  return start;
+}
+
+// Browser representation of DemoData.create from the approved native v1.3.0 tag.
+export function makeDemo(date = today()) {
+  const names = [
+    'Aarav Sen', 'Maya Dutta', 'Rohan Das', 'Ishita Roy', 'Kabir Saha', 'Ananya Bose',
+    'Vihaan Ghosh', 'Meera Paul', 'Neel Basu', 'Sana Ghosal', 'Arjun Dey', 'Tara Mitra',
+    'Kavya Nandi', 'Riya Dhar', 'Rudra Pal', 'Diya Sanyal', 'Nikhil Kar', 'Ira Sethi'
   ];
-  const subscriptions = members.slice(0, 8).map((member, i) => {
-    const start = offset(date, i < 5 ? -28 + i : i === 5 ? -12 : i === 6 ? 5 : -95);
-    const plan = plans[i < 5 ? 0 : 1];
-    return {
-      id: 'S' + i, member: member.id, plan: plan.id, start,
-      end: i < 5 ? offset(date, i) : expiry(start, plan.months),
-      fee: plan.fee, currency: 'INR'
+  const trainers = [
+    ['Vikram Rao', 'Strength & conditioning', 5],
+    ['Naina Mukherjee', 'Mobility & recovery', 5],
+    ['Aditya Mehta', 'Functional fitness', 5],
+    ['Leena Iyer', 'Resistance training', 4]
+  ].map(([name, specialty, capacity], index) => ({
+    id: 'T' + index, name, specialty, capacity, phone: '000000010' + (index + 1)
+  }));
+  const plans = [
+    ['Foundation', 1, 1500], ['Performance', 3, 3900], ['All Access', 12, 13200]
+  ].map(([name, months, fee], index) => ({id:'P' + index, name, months, fee, currency:'INR', offered:true}));
+  const beginning = shiftMonths(date, -6);
+  const members = [], subscriptions = [], payments = [], activity = [];
+  const event = (date, view, id, message) => activity.push({date, view, id, message});
+
+  for (const [index, name] of names.entries()) {
+    const code = String(index + 1).padStart(3, '0');
+    const id = '0000' + code.padStart(4, '0') + '-1300-4000-8000-000000000001';
+    const joinedOn = offset(beginning, index * 4);
+    const phone = '0000000' + code;
+    const member = {
+      id, name, joinedOn, phone, contact:phone, email:'member' + code + '@example.invalid',
+      trainer:index < 14 ? trainers[index % trainers.length].id : ''
     };
-  });
-  for (let i = 0; i < 12; i++) {
-    const start = offset(date, -220 + i * 11);
-    subscriptions.push({ id: 'H' + i, member: members[i % 5].id, plan: 'P0', start, end: expiry(start, 1), fee: 1500, currency: 'INR' });
+    members.push(member);
+    event(joinedOn,'Members',member.id,'Member registered — ' + name);
+    if (index >= 17) continue;
+
+    let plan = plans[0];
+    let start;
+    if (index < 4 || index === 16) {
+      start = renewalStart(date, index === 16 ? 6 : index * 2 + 1, plan.months);
+    } else if (index < 10) {
+      plan = plans[1];
+      start = offset(shiftMonths(date, -2), index * 3);
+    } else if (index < 13) {
+      plan = plans[2];
+      start = offset(shiftMonths(date, -(index - 8)), 2);
+      if (start < joinedOn) start = joinedOn;
+    } else if (index < 15) {
+      start = offset(shiftMonths(date, -(index - 10)), 6);
+      if (start < joinedOn) start = joinedOn;
+    } else {
+      start = offset(date, 12);
+    }
+    const subscription = {
+      id:'S' + index, member:member.id, plan:plan.id, start, end:expiry(start, plan.months),
+      fee:plan.fee, currency:plan.currency
+    };
+    subscriptions.push(subscription);
+    const booked = start > date ? date : start;
+    const detail = name + ' · ' + plan.name;
+    event(booked,'Memberships',subscription.id,'Membership created — ' + detail);
+    if ([3, 15, 16].includes(index)) continue;
+
+    const payment = {
+      id:'R-S' + index, receiptCode:'PAY-0000' + code.padStart(4, '0'), subscription:subscription.id,
+      amount:plan.fee, currency:plan.currency, date:index === 0 ? date : booked,
+      method:methods[index % methods.length]
+    };
+    payments.push(payment);
+    event(payment.date,'Payments',payment.id,'Payment recorded — ' + detail);
   }
-  let seq = 1;
-  const year = date.slice(0, 4);
-  const payments = subscriptions.filter(s => ['S0', 'S1', 'S5'].includes(s.id) || s.id.startsWith('H'))
-    .map(s => ({
-      id: 'R-' + s.id,
-      receiptCode: `GS-${year}-${String(seq++).padStart(4, '0')}`,
-      subscription: s.id,
-      amount: s.fee,
-      currency: 'INR',
-      date: s.start,
-      method: ['Cash', 'UPI', 'Card', 'Bank transfer'][seq % 4]
-    }));
+  for (const trainer of trainers) event(beginning,'Trainers',trainer.id,'Trainer added — ' + trainer.name);
+  activity.reverse().sort((a,b) => b.date.localeCompare(a.date));
   return {
-    members, trainers, plans, subscriptions, payments,
-    activity: [
-      { message: 'Payment recorded · Aarav Sen', date, view: 'Payments', id: 'R-S0' },
-      { message: 'Subscription added · Diya Sanyal', date: offset(date, -12), view: 'Memberships', id: 'S5' }
-    ],
-    settings: { ...DEFAULT_SETTINGS }
+    fixtureVersion:DEMO_FIXTURE_VERSION, members, trainers, plans, subscriptions, payments,
+    activity:activity.slice(0,50), settings:{...DEFAULT_SETTINGS}
   };
 }
 
 export function loadWorkspace() {
   try {
-    const value = JSON.parse(localStorage.getItem(key));
+    const raw = localStorage.getItem(key);
+    if (raw === null) {
+      const initial = makeDemo();
+      persist(initial);
+      return initial;
+    }
+    const value = JSON.parse(raw);
     if (value && Array.isArray(value.members) && value.settings) {
       value.settings = { ...DEFAULT_SETTINGS, ...value.settings };
+      value.activity = Array.isArray(value.activity) ? value.activity : [];
       value.plans = (value.plans || []).map(p => ({ currency: 'INR', ...p }));
       value.subscriptions = (value.subscriptions || []).map(s => ({ currency: 'INR', ...s }));
       value.payments = (value.payments || []).map(p => ({

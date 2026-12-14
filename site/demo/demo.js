@@ -1,6 +1,6 @@
 import { icon } from './glyphs.js';
 import {
-  CURRENCIES, LOCALES, DATE_STYLES, TIMEZONES, DEFAULT_SETTINGS,
+  CURRENCIES, LOCALES, DATE_STYLES, TIMEZONES, DEFAULT_SETTINGS, DEMO_FIXTURE_VERSION,
   today, offset, expiry, dateText, money, totalsByCurrency, moneyTotals, nextReceiptCode,
   methods, statuses, status, currentMemberStatus, displaySubscription, makeDemo, loadWorkspace, persist, report,
   serializeCsv, parseCsv, previewCsvMembers, businessReport
@@ -136,8 +136,9 @@ function dashboard() {
     return '<button type="button" data-action="month" data-id="' + group.month + '" aria-label="' + label + ' ' + group.month.slice(0, 4) + ', ' + moneyTotals(group.totalsByCurrency, s) + ', ' +
       group.records.length + ' payments"' + (index === groups.length - 1 ? ' class="current-month"' : '') + '><span class="bar-track"><span class="bar' + (group.total === 0 ? ' zero' : '') + '" data-val="' + compactBar(group.total) + '" style="--bar-height:' + group.total / ceiling * 100 + '%"></span></span><span class="month-label">' + label + '</span></button>';
   }).join('');
-  const queue = state.subscriptions.filter(sub => status(sub, date) === 'Expiring').sort((a, b) => a.end.localeCompare(b.end));
-  const later = state.subscriptions.filter(sub => sub.end > offset(date, 7)).sort((a, b) => a.end.localeCompare(b.end))[0];
+  const currentTerms = state.members.map(member => displaySubscription(state, member.id, date)).filter(Boolean);
+  const queue = currentTerms.filter(sub => status(sub, date) === 'Expiring').sort((a, b) => a.end.localeCompare(b.end));
+  const later = currentTerms.filter(sub => sub.end > offset(date, 7)).sort((a, b) => a.end.localeCompare(b.end))[0];
   const queueRows = queue.slice(0, 5).map(sub => {
     const payment = paid(sub.id);
     const remaining = Math.round((Date.parse(sub.end) - Date.parse(date)) / 86400000);
@@ -387,9 +388,10 @@ function render() {
   const renewalAlert = $('#renewal-alert');
   const d = activeToday();
   renewalAlert.hidden = !state.settings.notifications;
-  const due = state.subscriptions.filter(sub => status(sub, d) === 'Expiring').length;
+  const due = state.members.filter(member => currentMemberStatus(state, member.id, d) === 'Expiring').length;
   renewalAlert.innerHTML = icon('BELL') + (due ? '<span class="alert-count">' + due + '</span>' : '');
   renewalAlert.setAttribute('aria-label', due + ' due for renewal');
+  $('#legacy-demo').hidden = state.fixtureVersion === DEMO_FIXTURE_VERSION;
   screen.dataset.view = route.view;
   screen.innerHTML = route.view === 'Dashboard' ? dashboard() : records();
   mountDirectory();
@@ -647,8 +649,8 @@ function openActivity(item) {
     Payments: ['payments', id => previewReceipt(byId('payments', id))]
   };
   if (item.view === 'Settings') { settings(); return; }
-  const [key, open] = lookup[item.view];
-  if (byId(key, item.id)) open(item.id);
+  const target = lookup[item.view];
+  if (target && byId(target[0], item.id)) target[1](item.id);
   else show('Activity details', '<p>' + esc(item.message) + ' · ' + dateText(item.date, state.settings) + '</p>');
 }
 
@@ -675,6 +677,7 @@ function exportEntityCsv(kind) {
 
 const actions = {
   navigate: navigate, 'filter-members': id => navigate('Members', id), 'filter-subscriptions': id => navigate('Memberships', id),
+  'download-demo': () => downloadFile('gymstack-browser-demo-backup.json', 'application/json', JSON.stringify(state, null, 2)),
   close: () => dialog.close(), 'new-member': () => memberForm(), 'edit-member': memberForm,
   'new-trainer': () => trainerForm(), 'edit-trainer': trainerForm, allocate,
   roster: id => show('Trainer roster · ' + byId('trainers', id).name, '<ul>' + state.members.filter(m => m.trainer === id).map(m => '<li>' + esc(m.name) + '</li>').join('') + '</ul>'),
@@ -762,8 +765,10 @@ $('#search').addEventListener('keydown', event => {
 });
 $('#reset').addEventListener('click', () => {
   $('#reset').closest('details').open = false;
-  show('Reset Demo', '<p>Replace the fictional records and preferences stored in this browser?</p><div class="tools">' +
-    btn('Cancel', 'close') + '<button class="primary" id="confirm-reset">Reset fictional records</button></div>');
+  show('Reset Demo', '<p>Replace all browser Demo records and preferences with the complete GymStack sample workspace?</p>' +
+    '<p>Download a copy first to keep any members, payments or preferences you entered.</p><div class="tools">' +
+    btn('Download current records', 'download-demo') + btn('Cancel', 'close') +
+    '<button class="primary" id="confirm-reset">Reset fictional records</button></div>');
   $('#confirm-reset').addEventListener('click', () => {
     const fresh = makeDemo();
     try { persist(fresh); } catch { body.insertAdjacentHTML('beforeend', '<p role="alert">Browser storage is unavailable.</p>'); return; }

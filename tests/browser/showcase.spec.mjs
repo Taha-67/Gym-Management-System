@@ -105,7 +105,7 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(row(page, member)).toContainText(trainer);
-  await recordAction(page, row(page, 'Meera Paul'), 'Allocate trainer');
+  await recordAction(page, row(page, 'Ira Sethi'), 'Allocate trainer');
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(dialog.getByRole('alert')).toContainText('at capacity');
@@ -245,17 +245,17 @@ test('keyboard search, settings, calendar, persistence, and reset work together'
   await expect(row(page, 'Maya Dutta')).toBeVisible();
   await expect(row(page, 'Maya Demo Edited')).toHaveCount(0);
   await button(page, 'Settings').click();
-  await expect(dialog.getByLabel('Branch', { exact: true })).toHaveValue('Main branch');
+  await expect(dialog.getByLabel('Branch', { exact: true })).toHaveValue('Central branch');
 });
 
 test('a renewal queue payment targets the selected term and shows later expirations', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 12, 12));
   await page.goto('demo/');
   const queue = page.locator('.queue');
-  const renewal = queue.locator('.renewal-row').filter({ hasText: 'Rohan Das' });
+  const renewal = queue.locator('.renewal-row').filter({ hasText: 'Ishita Roy' });
   const dialog = page.getByRole('dialog');
   await button(renewal, 'Pay').click();
-  await expect(dialog.getByLabel('Subscription', { exact: true }).locator('option:checked')).toContainText('Rohan Das');
+  await expect(dialog.getByLabel('Subscription', { exact: true }).locator('option:checked')).toContainText('Ishita Roy');
   await button(dialog, 'Save payment').click();
   await expect(renewal).toContainText('Paid');
   await expect(button(renewal, 'Pay')).toHaveCount(0);
@@ -351,17 +351,17 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
 
   await nav(page, 'Memberships').click();
   await button(page, 'Add subscription').click();
-  await dialog.getByLabel('Member', { exact: true }).selectOption({ label: 'Meera Paul' });
+  await dialog.getByLabel('Member', { exact: true }).selectOption({ label: 'Ira Sethi' });
   await dialog.getByLabel('Plan', { exact: true }).selectOption({ index: 4 });
   await button(dialog, 'Save subscription').click();
 
   await nav(page, 'Payments').click();
   await button(page, 'Record fee').click();
-  await select(dialog.getByLabel('Subscription', { exact: true }), /Meera Paul/);
+  await select(dialog.getByLabel('Subscription', { exact: true }), /Ira Sethi/);
   await button(dialog, 'Save payment').click();
-  await expect(row(page, 'Meera Paul')).toContainText('$75.50');
-  await expect(row(page, 'Meera Paul')).toContainText('ACME-');
-  await recordAction(page, row(page, 'Meera Paul'), 'Receipt');
+  await expect(row(page, 'Ira Sethi')).toContainText('$75.50');
+  await expect(row(page, 'Ira Sethi')).toContainText('ACME-');
+  await recordAction(page, row(page, 'Ira Sethi'), 'Receipt');
   await expect(dialog).toContainText('TAX-9901');
   await expect(dialog).toContainText('$75.50');
   await expect(dialog).toContainText('DEMO / SAMPLE RECEIPT');
@@ -370,7 +370,7 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
   // CSV Import preview & duplicate check
   await nav(page, 'Members').click();
   await button(page, 'Import CSV').click();
-  const csvBuffer = Buffer.from('Name,Phone,Email\nElena Vance,9876500111,elena@example.invalid\nDup Member,9800000100,\n', 'utf8');
+  const csvBuffer = Buffer.from('Name,Phone,Email\nElena Vance,9876500111,elena@example.invalid\nDup Member,0000000001,\n', 'utf8');
   await page.locator('#csv-file-input').setInputFiles({ name: 'members.csv', mimeType: 'text/csv', buffer: csvBuffer });
   await expect(page.locator('#csv-preview-area')).toContainText('1 ready');
   await expect(page.locator('#csv-preview-area')).toContainText('1 duplicates skipped');
@@ -384,4 +384,50 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
     await expect(page.locator('main table').first()).toBeVisible();
   }
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('native sample workspace loads on first visit and only replaces earlier records after an explicit reset', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-13T06:30:00Z'));
+  await page.goto('demo/');
+  const counts = page.locator('.summary-row .metric');
+  await expect(counts).toHaveText(['18', '4', '17']);
+  await expect(page.locator('.revenue-head .metric')).toContainText('₹70,500');
+  await expect(page.locator('.renewal-row b, .renewal-row .record-identity > span:last-child'))
+    .toHaveText(['Aarav Sen', 'Maya Dutta', 'Rohan Das', 'Nikhil Kar', 'Ishita Roy']);
+  await expect(page.locator('.activity-description')).toHaveText([
+    'Membership created — Diya Sanyal · Foundation',
+    'Payment recorded — Aarav Sen · Foundation',
+    'Membership created — Ishita Roy · Foundation',
+    'Membership created — Nikhil Kar · Foundation'
+  ]);
+  await expect(page.locator('.chart .bar').first()).toHaveAttribute('data-val','0');
+  expect(await page.locator('.chart .bar').evaluateAll(bars => bars.map(bar => bar.dataset.val)))
+    .toEqual(['0','14.7k','14.7k','24.9k','14.7k','1.5k']);
+  const oldRecords = await page.evaluate(() => {
+    const key = 'gymstack-showcase-demo-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    delete saved.fixtureVersion;
+    saved.members.push({id:'local-keep',name:'Existing Demo customer',phone:'0000000999',trainer:'',joinedOn:'2026-12-13'});
+    saved.settings.branch = 'Previous branch';
+    localStorage.setItem(key, JSON.stringify(saved));
+    return JSON.stringify(saved);
+  });
+  await page.reload();
+  await expect(counts).toHaveText(['19', '4', '17']);
+  await page.locator('.toolbar-menu summary').click();
+  await expect(page.locator('#legacy-demo')).toBeVisible();
+  await button(page,'Reset Demo').click();
+  const dialog = page.getByRole('dialog');
+  const download = page.waitForEvent('download');
+  await button(dialog,'Download current records').click();
+  expect((await download).suggestedFilename()).toBe('gymstack-browser-demo-backup.json');
+  await button(dialog,'Cancel').click();
+  expect(await page.evaluate(() => localStorage.getItem('gymstack-showcase-demo-v1'))).toBe(oldRecords);
+  await page.locator('.toolbar-menu summary').click();
+  await button(page,'Reset Demo').click();
+  await button(dialog,'Reset fictional records').click();
+  await page.reload();
+  await expect(counts).toHaveText(['18', '4', '17']);
+  await expect(page.locator('.revenue-head .metric')).toContainText('₹70,500');
+  await expect(page.locator('.activity-row')).toHaveCount(4);
 });
