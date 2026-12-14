@@ -1043,6 +1043,11 @@ class DesktopSmokeTest {
             stage.toFront();
             return null;
         });
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w ->
+                w != stage && w.getScene() != null && w.getScene().lookup("#workspace-key-primary") != null)
+                || (root("#save-notice", Label.class) != null
+                    && "Ready".equals(root("#save-notice", Label.class).getText())));
+        completeWorkspaceKeyIfShown("SmokeTestPassphrase!2026");
         awaitNotice("Ready");
     }
 
@@ -1061,7 +1066,52 @@ class DesktopSmokeTest {
                     .filter(item -> menuItem.equals(item.getText())).findFirst().orElseThrow().fire();
             return null;
         });
+        await(() -> Window.getWindows().stream().filter(Window::isShowing).anyMatch(w ->
+                w != stage && w.getScene() != null && w.getScene().lookup("#workspace-key-primary") != null)
+                || (root("#save-notice", Label.class) != null
+                    && message.equals(root("#save-notice", Label.class).getText())));
+        completeWorkspaceKeyIfShown("SmokeTestPassphrase!2026");
         awaitNotice(message);
+        dismissGeneratedRecoveryKeyIfShown();
+    }
+
+    private void completeWorkspaceKeyIfShown(String passphrase) throws Exception {
+        while (true) {
+            boolean handled = fx(() -> {
+                for (Window w : Window.getWindows()) {
+                    if (w != stage && w.isShowing() && w.getScene() != null
+                            && w.getScene().lookup("#workspace-key-primary") instanceof TextField primary) {
+                        DialogPane pane = (DialogPane) w.getScene().getRoot();
+                        primary.setText(passphrase);
+                        if (w.getScene().lookup("#workspace-key-confirm") instanceof TextField confirm
+                                && confirm.isVisible() && confirm.isManaged()) {
+                            confirm.setText(passphrase);
+                        }
+                        ((Button) pane.lookupButton(ButtonType.OK)).fire();
+                        return true;
+                    }
+                }
+                return false;
+            });
+            if (!handled) break;
+            Thread.sleep(200);
+            dismissGeneratedRecoveryKeyIfShown();
+        }
+    }
+
+    private void dismissGeneratedRecoveryKeyIfShown() throws Exception {
+        Thread.sleep(150);
+        fx(() -> {
+            for (Window w : List.copyOf(Window.getWindows())) {
+                if (w != stage && w.isShowing() && w.getScene() != null
+                        && w.getScene().lookup("#recovery-key-display") instanceof TextField display) {
+                    assertFalse(display.getText().isBlank(), "Generated Recovery Key must be displayed");
+                    DialogPane pane = (DialogPane) w.getScene().getRoot();
+                    ((Button) pane.lookupButton(ButtonType.CLOSE)).fire();
+                }
+            }
+            return null;
+        });
     }
 
     private void resize(int width, int height) throws Exception {

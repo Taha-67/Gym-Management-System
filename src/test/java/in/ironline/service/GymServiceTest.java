@@ -3,6 +3,7 @@ package in.ironline.service;
 import in.ironline.model.*;
 import in.ironline.persistence.FileGymStore;
 import in.ironline.persistence.GymStore;
+import in.ironline.persistence.TestWorkspaces;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class GymServiceTest {
     }
 
     private GymService reopen() throws IOException {
-        return new GymService(new FileGymStore(directory, false), CLOCK, new GymData());
+        return new GymService(TestWorkspaces.live(directory), CLOCK, new GymData());
     }
 
     private UUID member(String name, String phone) throws Exception {
@@ -245,7 +246,7 @@ class GymServiceTest {
 
     @Test
     void serviceEnforcesStaffRoleAuthorizationWhenLiveProtected() throws Exception {
-        var liveStore = new FileGymStore(directory.resolve("live-rbac"), false);
+        var liveStore = TestWorkspaces.live(directory.resolve("live-rbac"));
         var liveService = new GymService(liveStore, CLOCK, new GymData());
         var ops = new in.ironline.persistence.OperationsStore(liveStore, CLOCK, false);
         var active = new java.util.concurrent.atomic.AtomicReference<in.ironline.persistence.OperationsStore.Session>();

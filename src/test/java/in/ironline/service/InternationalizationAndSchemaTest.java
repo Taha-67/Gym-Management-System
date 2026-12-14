@@ -3,6 +3,7 @@ package in.ironline.service;
 import in.ironline.model.*;
 import in.ironline.persistence.BackupEntry;
 import in.ironline.persistence.FileGymStore;
+import in.ironline.persistence.TestWorkspaces;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -55,7 +56,7 @@ class InternationalizationAndSchemaTest {
             st.execute("PRAGMA user_version = 2");
         }
 
-        FileGymStore store = new FileGymStore(dir, false);
+        FileGymStore store = TestWorkspaces.live(dir);
         FileGymStore.WorkspaceState upgraded = store.loadWorkspace();
         assertNotNull(upgraded);
         assertEquals("IronLine", upgraded.settings().gymName());
@@ -73,7 +74,7 @@ class InternationalizationAndSchemaTest {
 
     @Test
     void currencySwitchPreservesHistoricalPaymentCurrencyAndEnforcesPrecisionAndSequentialReceipts() throws Exception {
-        FileGymStore store = new FileGymStore(dir, false);
+        FileGymStore store = TestWorkspaces.live(dir);
         var active = new WorkspaceSettings[]{
                 WorkspaceSettings.defaults(false).withReceiptProfile("+91 98765 00001", "desk@ironline.invalid",
                         "29ABCDE1234F1Z5", "IRON", "Thank you.", WorkspaceSettings.GymLogo.of(new byte[]{1, 2, 3, 4}))
@@ -123,7 +124,7 @@ class InternationalizationAndSchemaTest {
         assertEquals(0, service.data().plans().getLast().fee().scale());
 
         // Reload persisted SQLite store and verify settings, logo bytes, and translation bundle
-        FileGymStore.WorkspaceState reloaded = new FileGymStore(dir, false).loadWorkspace();
+        FileGymStore.WorkspaceState reloaded = TestWorkspaces.live(dir).loadWorkspace();
         assertEquals("USD", reloaded.settings().currencyCode());
         assertEquals("29ABCDE1234F1Z5", reloaded.settings().taxId());
         assertArrayEquals(new byte[]{1, 2, 3, 4}, reloaded.settings().logo().bytes());
@@ -143,8 +144,8 @@ class InternationalizationAndSchemaTest {
         Instant boundaryUtc = Instant.parse("2026-12-14T20:30:00Z");
         Clock boundaryClock = Clock.fixed(boundaryUtc, ZoneOffset.UTC);
 
-        GymService tokyoService = new GymService(new FileGymStore(dir.resolve("jp"), false), boundaryClock, new GymData(), () -> settingsTokyo);
-        GymService nyService = new GymService(new FileGymStore(dir.resolve("ny"), false), boundaryClock, new GymData(), () -> settingsNewYork);
+        GymService tokyoService = new GymService(TestWorkspaces.live(dir.resolve("jp")), boundaryClock, new GymData(), () -> settingsTokyo);
+        GymService nyService = new GymService(TestWorkspaces.live(dir.resolve("ny")), boundaryClock, new GymData(), () -> settingsNewYork);
         assertEquals(LocalDate.of(2026, 12, 15), tokyoService.today());
         assertEquals(LocalDate.of(2026, 12, 14), nyService.today());
         assertEquals("2026-12-15", Formats.date(tokyoService.today(), settingsTokyo));

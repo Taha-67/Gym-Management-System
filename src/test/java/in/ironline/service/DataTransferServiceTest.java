@@ -3,6 +3,7 @@ package in.ironline.service;
 import in.ironline.model.*;
 import in.ironline.persistence.BackupEntry;
 import in.ironline.persistence.FileGymStore;
+import in.ironline.persistence.TestWorkspaces;
 import in.ironline.service.DataTransferService.EntityKind;
 import in.ironline.service.DataTransferService.Field;
 import in.ironline.service.DataTransferService.RowStatus;
@@ -56,7 +57,7 @@ class DataTransferServiceTest {
 
     @Test
     void previewDetectsDuplicatesAndErrorsAndImportCommitsAtomicallyWithSafetyBackup() throws Exception {
-        FileGymStore store = new FileGymStore(dir, false);
+        FileGymStore store = TestWorkspaces.live(dir);
         GymService service = new GymService(store, CLOCK, new GymData());
         service.saveMember("Existing Member", "9100000001", "existing@example.invalid");
         service.saveTrainer(null, "Coach Vikram", "9200000001", "Strength", 1);
@@ -95,7 +96,7 @@ class DataTransferServiceTest {
         assertEquals(2, outcome.skippedDuplicates());
         assertEquals(2, outcome.skippedErrors());
         assertEquals(BackupEntry.Kind.SAFETY, outcome.safetyBackup().kind());
-        assertEquals(2, new FileGymStore(dir, false).load().members().size());
+        assertEquals(2, TestWorkspaces.live(dir).load().members().size());
 
         // Plan, Membership, and Payment transactional CSV pipeline
         var planCsv = CsvCodec.parse("Plan,Term,Fee,Currency\nPro Pass,Monthly,1500.00,INR\n");
@@ -137,7 +138,7 @@ class DataTransferServiceTest {
     @Test
     void failedStoreCommitRollsBackImportAndLeavesDataUnchanged() throws Exception {
         Path dbDir = dir.resolve("locked-commit");
-        FileGymStore realStore = new FileGymStore(dbDir, false);
+        FileGymStore realStore = TestWorkspaces.live(dbDir);
         GymService working = new GymService(realStore, CLOCK, new GymData());
         working.saveMember("Initial", "9000000001", "");
 
@@ -161,7 +162,7 @@ class DataTransferServiceTest {
     @Test
     void stalePreviewCannotOverwriteInterveningDataSettingsOrWorkspaceChange() throws Exception {
         Path dbDir = dir.resolve("stale-preview");
-        FileGymStore liveStore = new FileGymStore(dbDir, false);
+        FileGymStore liveStore = TestWorkspaces.live(dbDir);
         WorkspaceSettings[] settingsRef = {WorkspaceSettings.defaults(false)};
         GymService service = new GymService(liveStore, CLOCK, new GymData(), () -> settingsRef[0]);
         service.saveMember("Original", "9000000001", "");
@@ -193,7 +194,7 @@ class DataTransferServiceTest {
     @Test
     void receiptHighWaterMarkPreventsNumberReuseAfterBackupRestore() throws Exception {
         Path dbDir = dir.resolve("receipt-hwm");
-        FileGymStore store = new FileGymStore(dbDir, false);
+        FileGymStore store = TestWorkspaces.live(dbDir);
         WorkspaceSettings settings = WorkspaceSettings.defaults(false);
         GymService service = new GymService(store, CLOCK, new GymData(), () -> settings);
 

@@ -50,7 +50,7 @@ class OperationsStoreTest {
     @Test
     void operationsStayScopedToWorkspaceAndRespectRolesAndBackups() throws Exception {
         var demo = new FileGymStore(temp, true);
-        var live = new FileGymStore(temp, false);
+        var live = TestWorkspaces.live(temp);
         GymData sample = DemoData.create(LocalDate.of(2026, 12, 13));
         demo.save(sample);
         live.save(new GymData());
@@ -106,7 +106,7 @@ class OperationsStoreTest {
 
     @Test
     void expiresIdleAndMaxSessionsAndRotatesStaffPasswords() throws Exception {
-        var live = new FileGymStore(temp, false);
+        var live = TestWorkspaces.live(temp);
         live.save(new GymData());
         var now = new java.util.concurrent.atomic.AtomicReference<>(NOW);
         Clock mutableClock = new Clock() {
@@ -164,7 +164,7 @@ class OperationsStoreTest {
 
     @Test
     void signInThrottlingPersistsAcrossRestartsWithBoundedCooldownAndResetsCleanly() throws Exception {
-        var live = new FileGymStore(temp.resolve("throttle"), false);
+        var live = TestWorkspaces.live(temp.resolve("throttle"));
         live.save(new GymData());
         var now = new java.util.concurrent.atomic.AtomicReference<>(NOW);
         Clock mutableClock = new Clock() {

@@ -3,6 +3,7 @@ package in.ironline.service;
 import in.ironline.model.*;
 import in.ironline.persistence.FileGymStore;
 import in.ironline.persistence.OperationsStore;
+import in.ironline.persistence.TestWorkspaces;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -79,7 +80,7 @@ class PerformanceBenchmarkTest {
         var report = BusinessReports.calculate(large, settings, range, today);
         long reportMs = (System.nanoTime() - t1) / 1_000_000;
 
-        var store = new FileGymStore(temp.resolve("perf"), false);
+        var store = TestWorkspaces.live(temp.resolve("perf"));
         long t2 = System.nanoTime();
         store.save(large);
         long saveMs = (System.nanoTime() - t2) / 1_000_000;
