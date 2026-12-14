@@ -455,3 +455,69 @@ body { --gym-scene:url(../assets/dashboard-gym.png); --glass-face:linear-gradien
 .chart .bar.zero { background:transparent }
 @media(min-width:901px) { aside { height:calc(100% + 21px) } }
 @media(max-width:675px) { .summary-row>.panel.membership-card { grid-template-columns:auto minmax(0,1fr) } }
+
+/* Table lanes and row density follow the approved JavaFX record pages. */
+.record-actions button { display:inline-flex; align-items:center; gap:5px; font-weight:400 }
+.record-actions .glyph,.report-tools .glyph { width:15px; height:15px }
+.record-actions button:disabled { opacity:.63 }
+.report-tools button { display:inline-flex; align-items:center; gap:7px }
+.report-tools select { min-width:174px }
+.report-period-label { margin-inline-start:auto }
+.report-detail>.record-foot { padding:8px 14px; border:1px solid var(--glass-edge); border-top:0; border-radius:0 0 15px 15px; background:var(--glass-face) }
+.report-detail>.panel { border-radius:15px 15px 0 0 }
+.member-details { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 14px }
+.member-details dd { margin:0 }
+#legacy-demo { max-width:200px; margin:5px; font-size:12px }
+.table-wrap tbody tr:nth-child(odd) { background:rgba(190,207,198,.027) }
+.table-wrap tbody tr:hover,.table-wrap tbody tr.selected-record { background:#29382e }
+@media(min-width:1140px) {
+ main:has(>.directory) { display:flex; flex-direction:column }
+ main:has(>.directory)>:not(.directory) { flex:none }
+ .directory { display:flex; flex-direction:column; min-height:0; flex:0 1 auto }
+ .directory .table-wrap { max-height:none; min-height:40px; flex:0 1 auto; scrollbar-gutter:stable }
+ .directory .record-tools,.directory .record-foot { flex:none }
+ .directory table { table-layout:fixed }
+ .directory td { overflow:hidden; text-overflow:ellipsis; height:44px }
+ main[data-view="Members"] .directory :is(th,td):nth-child(1) { width:20.5% }
+ main[data-view="Members"] .directory :is(th,td):nth-child(2) { width:17.5% }
+ main[data-view="Members"] .directory :is(th,td):nth-child(3) { width:15% }
+ main[data-view="Members"] .directory :is(th,td):nth-child(4) { width:16% }
+ main[data-view="Members"] .directory :is(th,td):nth-child(5) { width:17.5% }
+ main[data-view="Trainers"] .directory :is(th,td):nth-child(1) { width:23% }
+ main[data-view="Trainers"] .directory :is(th,td):nth-child(2) { width:24.5% }
+ main[data-view="Trainers"] .directory :is(th,td):nth-child(3) { width:16% }
+ main[data-view="Trainers"] .directory :is(th,td):nth-child(4) { width:19% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(1) { width:16% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(2) { width:14% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(3) { width:11.5% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(4) { width:11% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(5) { width:11.5% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(6) { width:12% }
+ main[data-view="Memberships"] .directory :is(th,td):nth-child(7) { width:11.5% }
+ main[data-view="Plans"] .directory :is(th,td):first-child { width:35% }
+ main[data-view="Plans"] .directory :is(th,td):nth-child(2) { width:23% }
+ main[data-view="Plans"] .directory :is(th,td):nth-child(3) { width:21% }
+ .report-detail { margin-top:clamp(10px,calc(34svh - 240px),47px) }
+ .report-detail table { table-layout:fixed }
+ .report-detail table:has(th:nth-child(4):last-child) :is(th,td):is(:first-child,:last-child) { width:32% }
+}
+
+@font-face {
+ font-family:Inter;
+ src:url(../assets/inter-medium.ttf) format("truetype");
+ font-weight:500;
+ font-display:swap;
+}
+.banner-actions button,.banner-actions select,.activity-description { font-weight:500 }
+select {
+ appearance:none;
+ padding-right:26px;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 7'%3E%3Cpath fill='%23A2A7A7' d='M0 0h10L5 7z'/%3E%3C/svg%3E");
+ background-position:right 9px center;
+ background-size:8px 6px;
+ background-repeat:no-repeat;
+}
+.banner-actions select { padding-right:22px }
+.plot::before {
+ background:repeating-linear-gradient(to bottom,#879a8848 0 1px,transparent 1px 20%);
+}

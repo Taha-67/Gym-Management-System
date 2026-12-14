@@ -93,14 +93,15 @@ export function expiry(start, months) {
   return offset(shiftMonths(start, months), -1);
 }
 
-export function dateText(date, settings = DEFAULT_SETTINGS) {
+export function dateText(date, settings = DEFAULT_SETTINGS, format = 'full') {
   if (!date) return '—';
   const style = settings?.dateStyle || 'MEDIUM_DMY';
   const locale = settings?.locale || 'en-IN';
   const d = new Date(date + 'T00:00:00Z');
   if (Number.isNaN(d.getTime())) return String(date);
   const pad = n => String(n).padStart(2, '0');
-  const y = d.getUTCFullYear();
+  const fullYear = d.getUTCFullYear();
+  const y = format === 'compact' && style !== 'ISO_YMD' ? String(fullYear).slice(-2) : fullYear;
   const m = pad(d.getUTCMonth() + 1);
   const day = pad(d.getUTCDate());
   if (style === 'ISO_YMD') return `${y}-${m}-${day}`;
@@ -110,7 +111,8 @@ export function dateText(date, settings = DEFAULT_SETTINGS) {
     const mon = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(d);
     return `${mon} ${day}, ${y}`;
   }
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(d);
+  const mon = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(d);
+  return `${day} ${mon} ${y}`;
 }
 
 export function money(amount, currencyCode, settings = DEFAULT_SETTINGS) {

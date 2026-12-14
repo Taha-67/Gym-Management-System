@@ -90,22 +90,22 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   const dialog = page.getByRole('dialog');
   const save = name => button(dialog, name).click();
   await nav(page, 'Trainers').click();
-  await button(page, 'Add trainer').click();
+  await button(page, 'New trainer').click();
   await dialog.getByLabel('Fictional name').fill(trainer);
   await dialog.getByLabel('Specialty').fill('Mobility');
   await dialog.getByLabel('Member capacity').fill('1');
   await save('Save trainer');
 
   await nav(page, 'Members').click();
-  await button(page, 'Register member').click();
+  await button(page, 'New member').click();
   await dialog.getByLabel('Fictional name').fill(member);
   await save('Save member');
   await page.getByLabel('Member status filter').selectOption('No membership');
-  await recordAction(page, row(page, member), 'Allocate trainer');
+  await recordAction(page, row(page, member), 'Allocate');
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(row(page, member)).toContainText(trainer);
-  await recordAction(page, row(page, 'Ira Sethi'), 'Allocate trainer');
+  await recordAction(page, row(page, 'Ira Sethi'), 'Allocate');
   await select(dialog.getByLabel('Trainer', { exact: true }), new RegExp(trainer));
   await save('Save allocation');
   await expect(dialog.getByRole('alert')).toContainText('at capacity');
@@ -116,12 +116,12 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await page.keyboard.press('Escape');
 
   await nav(page, 'Plans').click();
-  await button(page, 'Add plan').click();
+  await button(page, 'New plan').click();
   await dialog.getByLabel('Plan name').fill(plan);
   await dialog.getByLabel('Fee in INR').fill('2345.67');
   await save('Save plan');
   await nav(page, 'Memberships').click();
-  await button(page, 'Add subscription').click();
+  await button(page, 'New subscription').click();
   await expect(dialog.getByLabel('Member', { exact: true })).toHaveValue('');
   await save('Save subscription');
   await expect(dialog).toBeVisible();
@@ -133,14 +133,14 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await expect(row(page, member)).toContainText('Unpaid');
 
   await nav(page, 'Payments').click();
-  await button(page, 'Record fee').click();
+  await button(page, 'Record payment').click();
   await expect(dialog.getByLabel('Subscription', { exact: true })).toHaveValue('');
   await save('Save payment');
   await expect(dialog).toBeVisible();
   await select(dialog.getByLabel('Subscription', { exact: true }), new RegExp(member));
   await dialog.getByLabel('Payment method').selectOption('UPI');
   await save('Save payment');
-  await recordAction(page, row(page, member), 'Receipt');
+  await recordAction(page, row(page, member), 'Details');
   await expect(dialog).toContainText(member);
   await expect(dialog).toContainText(plan);
   await expect(dialog).toContainText('₹2,345.67');
@@ -171,7 +171,7 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await currentMonth.click();
   await expect(dialog).toContainText('Monthly collections');
   await expect(row(dialog, member)).toContainText('₹2,345.67');
-  await button(row(dialog, member), 'Receipt').click();
+  await button(row(dialog, member), 'Details').click();
   await expect(dialog).toContainText(member);
   await page.keyboard.press('Escape');
 
@@ -277,7 +277,7 @@ test('showcase and demo fit phones, tablets, and desktops with reduced motion', 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await nav(page, 'Memberships').click();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await button(page, 'Add subscription').click();
+    await button(page, 'New subscription').click();
     const dialog = page.getByRole('dialog');
     const bounds = await dialog.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -343,25 +343,25 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
 
   // Historical INR payments retain INR symbol, while new USD plan & payment use USD + ACME prefix
   await nav(page, 'Plans').click();
-  await button(page, 'Add plan').click();
+  await button(page, 'New plan').click();
   await dialog.getByLabel('Plan name').fill('Global Pro');
   await dialog.getByLabel('Fee in USD').fill('75.50');
   await button(dialog, 'Save plan').click();
   await expect(row(page, 'Global Pro')).toContainText('$75.50');
 
   await nav(page, 'Memberships').click();
-  await button(page, 'Add subscription').click();
+  await button(page, 'New subscription').click();
   await dialog.getByLabel('Member', { exact: true }).selectOption({ label: 'Ira Sethi' });
   await dialog.getByLabel('Plan', { exact: true }).selectOption({ index: 4 });
   await button(dialog, 'Save subscription').click();
 
   await nav(page, 'Payments').click();
-  await button(page, 'Record fee').click();
+  await button(page, 'Record payment').click();
   await select(dialog.getByLabel('Subscription', { exact: true }), /Ira Sethi/);
   await button(dialog, 'Save payment').click();
   await expect(row(page, 'Ira Sethi')).toContainText('$75.50');
   await expect(row(page, 'Ira Sethi')).toContainText('ACME-');
-  await recordAction(page, row(page, 'Ira Sethi'), 'Receipt');
+  await recordAction(page, row(page, 'Ira Sethi'), 'Details');
   await expect(dialog).toContainText('TAX-9901');
   await expect(dialog).toContainText('$75.50');
   await expect(dialog).toContainText('DEMO / SAMPLE RECEIPT');
@@ -369,7 +369,8 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
 
   // CSV Import preview & duplicate check
   await nav(page, 'Members').click();
-  await button(page, 'Import CSV').click();
+  await page.locator('.toolbar-menu summary').click();
+  await button(page.locator('#workspace-actions'), 'Import CSV').click();
   const csvBuffer = Buffer.from('Name,Phone,Email\nElena Vance,9876500111,elena@example.invalid\nDup Member,0000000001,\n', 'utf8');
   await page.locator('#csv-file-input').setInputFiles({ name: 'members.csv', mimeType: 'text/csv', buffer: csvBuffer });
   await expect(page.locator('#csv-preview-area')).toContainText('1 ready');

@@ -27,11 +27,12 @@ const paid = id => state.payments.find(record => record.subscription === id);
 const activeToday = () => today(state.settings?.timezone);
 const shortDate = date => {
   if (date === activeToday()) return 'Today';
+  if (date === offset(activeToday(), -1)) return 'Yesterday';
   const formatted = dateText(date, state.settings);
   return formatted.split(/[ ,]/).filter(Boolean).slice(0, 2).join(' ');
 };
 const btn = (label, action, id = '', classes = '') => '<button type="button" class="' + classes +
-  '" data-action="' + action + '" data-id="' + esc(id) + '">' + (classes.includes('view-link') ? '' : classes.includes('calendar-action') ? icon('PLANS') : ['new-member', 'new-trainer', 'new-subscription', 'new-plan'].includes(action) ? icon('PLUS') : action === 'pick-payment' ? icon('PAYMENTS') : '') + esc(label) + (classes.includes('view-link') ? icon('ARROW') : '') + '</button>';
+  '" data-action="' + action + '" data-id="' + esc(id) + '">' + (classes.includes('view-link') ? '' : ['export-report-csv','download-receipt'].includes(action) ? icon('EXPORT') : action === 'print-report' ? icon(label === 'Print' ? 'PLANS' : 'PAYMENTS') : action === 'apply-report' ? icon('CHECK') : ['allocate','trainer-allocate'].includes(action) ? icon('ALLOCATION') : classes.includes('calendar-action') ? icon('PLANS') : ['new-member', 'new-trainer', 'new-subscription', 'new-plan'].includes(action) ? icon('PLUS') : action === 'pick-payment' ? icon('PLUS') : '') + esc(label) + (classes.includes('view-link') ? icon('ARROW') : '') + '</button>';
 const options = (items, value) => items.map(([key, label]) => '<option value="' + esc(key) + '"' +
   (String(key) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
 const select = (field, title, items, value, placeholder = '') => {
@@ -110,6 +111,7 @@ function form(title, fields, submit, operation, description = '') {
 }
 
 const panel = (title, content) => '<section class="panel"><h2>' + title + '</h2>' + content + '</section>';
+const reportPeriods = [['30d','Last 30 days'],['month','This month'],['3','Last 3 months'],['6','Last 6 months'],['ytd','Year to date'],['all','All history'],['custom','Custom range']];
 const heading = (title, glyph) => '<h2>' + icon(glyph) + title + '</h2>';
 const metric = (title, value, note) => panel(title, '<p class="metric">' + value + '</p><small>' + note + '</small>');
 const assigned = id => state.members.filter(m => m.trainer === id).length;
@@ -198,11 +200,11 @@ const chip = label => '<span class="record-chip ' + label.toLowerCase().replaceA
 const sections = view => '<div class="segments" aria-label="Membership views">' +
   [['Memberships','Subscriptions'],['Plans','Plans']].map(([key,label]) => btn(label, 'navigate', key, view === key ? 'selected' : '')).join('') + '</div>';
 const byName = key => (a,b) => a[key].localeCompare(b[key]);
-const directory = (label, filters, tools, columns, list, row, footer = '') =>
+const directory = (label, filters, columns, list, row, footer = '') =>
   '<section class="panel directory"><div class="tools record-tools"><label class="record-search">' + icon('SEARCH') +
   '<input type="search" id="record-search" aria-label="Search ' + label + '" placeholder="Search ' + label + '"></label>' +
   (filters ? '<select id="filter" aria-label="' + filters.label + '">' + options(filters.options, route.filter) + '</select>' : '') +
-  '<div class="directory-exports">' + tools + '</div></div>' + table(columns, list.map(row)) +
+  '</div>' + table(columns, list.map(row)) +
   '<footer class="record-foot"><span><span data-record-count>' + list.length + '</span> ' + label +
   '</span><span>' + footer + '</span></footer></section>';
 
@@ -210,55 +212,54 @@ function records() {
   const s = state.settings;
   const refDate = activeToday();
   const filter = (label, all, values) => ({label, options:[['',all],...values.map(value => [value,value])]});
-  const csv = entity => btn('Export CSV', 'export-csv', entity);
   switch (route.view) {
     case 'Members': {
       const list = state.members.filter(m => !route.filter || currentMemberStatus(state, m.id, refDate) === route.filter).sort(byName('name'));
       const current = state.members.filter(m => ['Active','Expiring'].includes(currentMemberStatus(state,m.id,refDate))).length;
-      return hero('Members', state.members.length + ' registered members\n' + current + ' current memberships', btn('Register member','new-member')) +
-        directory('members', filter('Member status filter','All statuses',statuses), btn('Import CSV','import-csv') + csv('members'),
+      return hero('Members', state.members.length + ' registered members\n' + current + ' current memberships', btn('New member','new-member')) +
+        directory('members', filter('Member status filter','All statuses',statuses),
           ['Member','Member ID','Phone','Plan','Trainer','Status','Actions'], list, m => {
             const relevant = displaySubscription(state,m.id,refDate);
             return [memberIdentity(m.name),esc(m.id.startsWith('M') ? m.id : 'MBR-' + m.id.slice(0,8).toUpperCase()),esc(m.phone || '—'),
               relevant ? esc(plan(relevant.plan)) : '—',esc(byId('trainers',m.trainer)?.name ?? 'Unassigned'),chip(currentMemberStatus(state,m.id,refDate)),
-              btn('Edit','edit-member',m.id) + btn('Allocate trainer','allocate',m.id)];
-          });
+              btn('Details','member-details',m.id) + btn('Edit','edit-member',m.id) + btn('Allocate','allocate',m.id)];
+          }, 'Enter to open · Shift+F10 for actions');
     }
     case 'Trainers': {
       const availability = t => assigned(t.id) < t.capacity ? 'Available' : 'At capacity';
       const list = state.trainers.filter(t => !route.filter || availability(t) === route.filter).sort(byName('name'));
-      return hero('Trainers','Manage trainer capacity\nand see who is assigned to each coach.',btn('Add trainer','new-trainer')) +
-        directory('trainers',filter('Trainer availability','All trainers',['Available','At capacity']),csv('trainers'),
+      return hero('Trainers','Manage trainer capacity\nand see who is assigned to each coach.',btn('New trainer','new-trainer')) +
+        directory('trainers',filter('Trainer availability','All trainers',['Available','At capacity']),
           ['Trainer','Specialty','Phone','Load','Availability','Actions'],list,t =>
             [esc(t.name),esc(t.specialty),esc(t.phone || '—'),trainerLoad(t),chip(availability(t)),
-              btn('Roster','roster',t.id) + btn('Edit','edit-trainer',t.id)],
+              btn('Roster','roster',t.id) + btn('Edit','edit-trainer',t.id) + btn('Allocate','trainer-allocate',t.id)],
           state.trainers.reduce((n,t) => n + assigned(t.id),0) + ' of ' + state.trainers.reduce((n,t) => n + t.capacity,0) + ' spots allocated');
     }
     case 'Memberships': {
       const values = ['Active','Expiring','Expired','Upcoming','Unpaid'];
       const list = state.subscriptions.filter(sub => !route.filter || (route.filter === 'Unpaid' ? !paid(sub.id) : status(sub,refDate) === route.filter))
         .sort((a,b) => b.start.localeCompare(a.start));
-      return hero('Memberships','Start or renew a subscription\nand review its payment status.',btn('Add subscription','new-subscription')) +
+      return hero('Memberships','Start or renew a subscription\nand review its payment status.',btn('New subscription','new-subscription')) +
         sections('Memberships') +
-        directory('subscriptions',filter('Subscription status filter','All statuses',values),csv('subscriptions'),
+        directory('subscriptions',filter('Subscription status filter','All statuses',values),
           ['Member','Plan','Term','Start','Expiry','Status','Fee','Payment','Actions'],list,sub =>
-            [esc(name(sub.member)),esc(plan(sub.plan)),termName(byId('plans',sub.plan)?.months),dateText(sub.start,s),dateText(sub.end,s),
+            [esc(name(sub.member)),esc(plan(sub.plan)),termName(byId('plans',sub.plan)?.months),dateText(sub.start,s,'compact'),dateText(sub.end,s,'compact'),
               chip(status(sub,refDate)),money(sub.fee,sub.currency,s),chip(paid(sub.id) ? 'Paid' : 'Unpaid'),
-              btn('Details','subscription',sub.id) + btn('Renew','renew',sub.id) + (!paid(sub.id) ? btn('Pay','pay',sub.id,'pay') : '')],
+              btn('Details','subscription',sub.id) + btn('Renew','renew',sub.id) + (!paid(sub.id) ? btn('Record payment','pay',sub.id) : '')],
           'Expiry alert window: 7 days');
     }
     case 'Payments': {
       const list = state.payments.filter(p => !route.filter || p.method === route.filter).sort((a,b) => b.date.localeCompare(a.date));
-      return hero('Payments','Review recorded fees,\npayment methods and receipts.',btn('Record fee','pick-payment')) +
-        directory('payments',filter('Payment method filter','All methods',methods),csv('payments'),
+      return hero('Payments','Review recorded fees,\npayment methods and receipts.',btn('Record payment','pick-payment')) +
+        directory('payments',filter('Payment method filter','All methods',methods),
           paymentColumns,list,paymentRow,'All-time collected ' + moneyTotals(totalsByCurrency(state.payments),s));
     }
     case 'Plans': {
       const list = state.plans.filter(p => !route.filter || p.offered === (route.filter === 'Offered')).sort(byName('name'));
-      return hero('Plans','Set the fee and duration\nfor plans available to members.',btn('Add plan','new-plan')) + sections('Plans') +
-        directory('plans',filter('Plan offer filter','All plans',['Offered','Retired']),csv('plans'),
+      return hero('Plans','Set the fee and duration\nfor plans available to members.',btn('New plan','new-plan')) + sections('Plans') +
+        directory('plans',filter('Plan offer filter','All plans',['Offered','Retired']),
           ['Plan','Term','Fee','Offer','Actions'],list,p =>
-            [esc(p.name),termName(p.months),money(p.fee,p.currency || s.currency,s),chip(p.offered ? 'Offered' : 'Retired'),btn('Edit','edit-plan',p.id)]);
+            [esc(p.name),termName(p.months),money(p.fee,p.currency || s.currency,s),chip(p.offered ? 'Offered' : 'Retired'),btn('Edit plan','edit-plan',p.id)]);
     }
     case 'Reports': return reportsView();
   }
@@ -268,7 +269,7 @@ const paymentColumns = ['Receipt','Member','Plan','Paid on','Method','Amount','A
 const paymentRow = p => {
   const sub = byId('subscriptions',p.subscription);
   return [esc(p.receiptCode || p.id),esc(name(sub?.member)),esc(plan(sub?.plan)),dateText(p.date,state.settings),
-    esc(p.method),money(p.amount,p.currency,state.settings),btn('Receipt','receipt',p.id)];
+    esc(p.method),money(p.amount,p.currency,state.settings),btn('Details','receipt',p.id) + btn('Save receipt','download-receipt',p.id)];
 };
 const paymentTable = payments => table(paymentColumns,[...payments].sort((a,b) => b.date.localeCompare(a.date)).map(paymentRow));
 
@@ -347,9 +348,12 @@ function reportsView() {
     reportState.through = t;
   }
   const rep = businessReport(state, reportState.from, reportState.through, refDate);
+  const average = new Map([...rep.collected].map(([code, total]) => [code, total / rep.filteredPayments.filter(p => (p.currency || 'INR') === code).length]));
+  const memberStatuses = state.members.map(m => currentMemberStatus(state,m.id,refDate));
   const kpiHtml = '<div class="report-kpis">' +
-    panel('Collected in range', '<p class="metric">' + moneyTotals(rep.collected, s) + '</p><small>' + rep.filteredPayments.length + ' payments in selected dates</small>') +
-    panel('Current active members', '<p class="metric">' + state.members.filter(m => ['Active', 'Expiring'].includes(currentMemberStatus(state, m.id, refDate))).length + ' / ' + state.members.length + '</p><small>As of today · all plans</small>') +
+    panel('Collected in range', '<p class="metric">' + moneyTotals(rep.collected, s) + '</p><small>' + rep.filteredPayments.length + ' payments · Avg ' + (average.size ? moneyTotals(average,s) : '—') + '</small>') +
+    panel('Current active members', '<p class="metric">' + state.members.filter(m => ['Active', 'Expiring'].includes(currentMemberStatus(state, m.id, refDate))).length + ' / ' + state.members.length + '</p><small>As of ' + dateText(refDate,s) + ': ' + memberStatuses.filter(kind => kind === 'Expiring').length +
+      ' expiring · ' + memberStatuses.filter(kind => kind === 'Expired').length + ' expired</small>') +
     panel('Current unpaid exposure', '<p class="metric">' + moneyTotals(rep.unpaidTotals,s) + '</p><small>All open unpaid: ' + rep.unpaidCount + ' · ' + rep.renewals.length + ' in renewal queue</small>') +
     '</div>';
 
@@ -368,16 +372,18 @@ function reportsView() {
   }
 
   return hero('Reports', 'Revenue, memberships, renewals\nand tax-ready payment ledgers.',
-    btn('Print / Save PDF','print-report') + btn('Export CSV','export-report-csv')) +
+    btn('Export PDF','print-report') + btn('Export CSV','export-report-csv') + btn('Print','print-report')) +
     '<div class="segments report-tabs" aria-label="Report views">' +
     [['revenue','Revenue & collections'],['plans','Memberships & plans'],['renewals','Renewals & unpaid pipeline'],['ledger','Payment & tax ledger']]
       .map(([key,label]) => btn(label,'report-tab',key,reportState.tab === key ? 'selected' : '')).join('') +
     '</div><div class="tools report-tools">' +
     '<label class="inline-date">Period <select id="report-preset" aria-label="Report period">' +
-    options([['30d','Last 30 days'],['month','This month'],['3','Last 3 months'],['6','Last 6 months'],['ytd','Year to date'],['all','All history'],['custom','Custom range']], reportState.preset) + '</select></label>' +
+    options(reportPeriods, reportState.preset) + '</select></label>' +
     '<label class="inline-date">From <input id="report-from" type="date" value="' + esc(reportState.from) + '"></label>' +
     '<label class="inline-date">To <input id="report-through" type="date" value="' + esc(reportState.through) + '"></label>' +
-    '</div>' + kpiHtml + '<div class="printable-sheet report-detail">' + detailHtml + '</div>';
+    btn('Apply','apply-report') + '<span class="report-period-label">' + reportPeriods.find(([key]) => key === reportState.preset)[1] + '</span></div>' +
+    kpiHtml + '<div class="printable-sheet report-detail">' + detailHtml +
+    '<div class="record-foot">' + (reportState.tab === 'revenue' ? rep.methodBreakdown.length + ' methods' : '') + '</div></div>';
 }
 
 function render() {
@@ -395,6 +401,17 @@ function render() {
   screen.dataset.view = route.view;
   screen.innerHTML = route.view === 'Dashboard' ? dashboard() : records();
   mountDirectory();
+}
+
+function memberDetails(id) {
+  const member = byId('members',id);
+  const current = displaySubscription(state,id,activeToday());
+  const trainer = byId('trainers',member.trainer);
+  show(member.name, '<dl class="member-details"><dt>Phone</dt><dd>' + esc(member.phone || '—') +
+    '</dd><dt>Email</dt><dd>' + esc(member.email || '—') + '</dd><dt>Trainer</dt><dd>' +
+    esc(trainer?.name || 'Unassigned') + '</dd><dt>Plan</dt><dd>' + esc(current ? plan(current.plan) : '—') +
+    '</dd><dt>Membership status</dt><dd>' + chip(status(current,activeToday())) + '</dd></dl><div class="tools">' +
+    btn('Edit','edit-member',id) + btn('Allocate','allocate',id) + '</div>');
 }
 
 function memberForm(id) {
@@ -443,6 +460,20 @@ function allocate(id) {
       byId('members', id, draft).trainer = trainer?.id ?? '';
     });
   });
+}
+
+function trainerAllocate(id) {
+  const trainer = byId('trainers',id);
+  const candidates = state.members.filter(member => member.trainer !== id).map(member => [member.id,member.name]);
+  form('Allocate member · ' + trainer.name, select('member','Member',candidates,'','Choose a member'),
+    'Save allocation', data => {
+      const member = byId('members',data.get('member'));
+      if (!member) throw Error('Choose a member.');
+      if (assigned(id) >= trainer.capacity) throw Error('That trainer is at capacity.');
+      change('Trainer allocation updated · ' + member.name,'Members',member.id,draft => {
+        byId('members',member.id,draft).trainer = id;
+      });
+    });
 }
 
 function planForm(id) {
@@ -680,6 +711,7 @@ const actions = {
   'download-demo': () => downloadFile('gymstack-browser-demo-backup.json', 'application/json', JSON.stringify(state, null, 2)),
   close: () => dialog.close(), 'new-member': () => memberForm(), 'edit-member': memberForm,
   'new-trainer': () => trainerForm(), 'edit-trainer': trainerForm, allocate,
+  'member-details': memberDetails, 'trainer-allocate': trainerAllocate,
   roster: id => show('Trainer roster · ' + byId('trainers', id).name, '<ul>' + state.members.filter(m => m.trainer === id).map(m => '<li>' + esc(m.name) + '</li>').join('') + '</ul>'),
   'new-plan': () => planForm(), 'edit-plan': planForm, 'new-subscription': () => subscriptionForm(),
   renew: id => subscriptionForm(byId('subscriptions', id)), subscription: id => subscriptionDetails(byId('subscriptions', id)),
@@ -692,6 +724,7 @@ const actions = {
   calendar: () => calendar(),
   'import-csv': openCsvImport,
   'export-csv': exportEntityCsv,
+  'apply-report': () => render(),
   'report-tab': id => { reportState.tab = id; render(); },
   'export-report-csv': () => {
     const rep = businessReport(state, reportState.from, reportState.through, activeToday());
