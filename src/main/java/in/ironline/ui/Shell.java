@@ -754,6 +754,7 @@ final class Shell {
     }
 
     private void exportRecords() {
+        if (app.liveLocked()) return;
         GymData snapshot = data();
         LocalDate asOf = today();
         boolean demo = app.demo();

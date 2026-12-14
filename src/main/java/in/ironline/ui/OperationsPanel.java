@@ -163,6 +163,9 @@ final class OperationsPanel {
                 app.lockLive();
             }
         }));
+        if (!app.demo()) {
+            account.getChildren().add(2, Ui.button("Change password", null, "secondary", this::showChangePassword));
+        }
         if (app.liveLocked() && session.staff().role() == Role.OWNER) {
             account.getChildren().add(2, Ui.button("Unlock workspace", Glyph.CHECK, "primary", () -> app.unlockLive(session, error::setText)));
         }
@@ -334,6 +337,50 @@ final class OperationsPanel {
                                 event.detail(), "muted")));
     }
 
+    private void showChangePassword() {
+        if (session == null || app.demo()) return;
+        PasswordField current = new PasswordField();
+        PasswordField updated = new PasswordField();
+        Label dialogError = Ui.wrapped("", "form-error");
+        VBox box = new VBox(10,
+                Ui.label("Change password", "dialog-title"),
+                Ui.wrapped("Signed in as " + session.staff().name() + " (" + session.staff().username() + ").", "muted"),
+                field("Current password", current),
+                field("New password (12–256 characters)", updated),
+                dialogError);
+        box.setPadding(new javafx.geometry.Insets(18));
+        box.getStyleClass().add("app-shell");
+        javafx.stage.Stage modal = new javafx.stage.Stage();
+        modal.initOwner(app.stage());
+        modal.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        modal.setTitle("Change password");
+        box.getChildren().add(Ui.row(8, Ui.space(),
+                Ui.button("Cancel", null, "secondary", modal::close),
+                Ui.button("Update password", Glyph.CHECK, "primary", () -> {
+                    char[] cur = current.getText().toCharArray();
+                    char[] nxt = updated.getText().toCharArray();
+                    current.clear();
+                    updated.clear();
+                    app.run(() -> {
+                        try {
+                            store.changePassword(session, cur, nxt);
+                            return null;
+                        } finally {
+                            Arrays.fill(cur, '\0');
+                            Arrays.fill(nxt, '\0');
+                        }
+                    }, ignored -> {
+                        modal.close();
+                        shell.notice("Password updated.", false);
+                        refresh();
+                    }, dialogError::setText);
+                })));
+        javafx.scene.Scene modalScene = new javafx.scene.Scene(box, 420, 310);
+        modalScene.getStylesheets().setAll(app.stage().getScene().getStylesheets());
+        modal.setScene(modalScene);
+        modal.show();
+    }
+
     private void append(RecordsTable<?> table) {
         body.getChildren().add(table);
     }
@@ -347,7 +394,15 @@ final class OperationsPanel {
                 shell.notice("Ready", false);
                 loaded.accept(value);
             } else if (value instanceof Session discarded) store.signOut(discarded);
-        }, message -> { body.setDisable(false); error.setText(message); });
+        }, message -> {
+            body.setDisable(false);
+            if (session != null && !app.demo() && !store.isSessionValid(session)) {
+                session = null;
+                app.lockLive();
+                return;
+            }
+            error.setText(message);
+        });
     }
 
     @FunctionalInterface private interface Mutation { void run() throws Exception; }

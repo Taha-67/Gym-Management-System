@@ -258,7 +258,8 @@ export function createOperations({getState, update, esc, download, refresh}) {
     const active = body.contains(document.activeElement) ? document.activeElement : null;
     const staff = account();
     if (!staff) {
-      body.innerHTML = '<p>Choose a sample role to see its permitted operations.</p><div class="tools">' +
+      body.innerHTML = '<p>Choose a sample role to see its permitted operations.</p>' +
+        '<p class="muted">Browser demo simulation: sample credentials stay in browser localStorage. Native desktop builds enforce roles against local SQLite and PBKDF2-HMAC-SHA256.</p><div class="tools">' +
         records().staff.filter(entry => entry.id.startsWith('demo.') && entry.enabled)
           .map(entry => button('Continue as ' + roles[entry.role],'demo-role',entry.id)).join('') +
         '</div>' + form(input('Username','username','text') + input('Password','password','password'),'sign-in','Sign in') + notice;
