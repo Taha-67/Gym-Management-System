@@ -1,3 +1,4 @@
+import { icon } from './glyphs.js';
 import { dateText, expiry, money, offset, serializeCsv, status, today } from './workspace.js';
 
 const roles = {OWNER:'Owner', FRONT_DESK:'Front desk', TRAINER:'Trainer'};
@@ -70,7 +71,7 @@ async function passwordHash(password, salt) {
 }
 
 export function createOperations({getState, update, show, dialog, body, esc, download, refresh}) {
-  let staffId, view, from, through;
+  let staffId, view, from, through, visitSelection;
   const state = () => getState();
   const records = () => state().operations;
   const zone = () => state().settings.timezone;
@@ -85,10 +86,12 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
     options.map(([id,label]) => '<option value="' + esc(id) + '">' + esc(label) + '</option>').join('') + '</select></div>';
   const input = (title,name,type,value='') => '<label>' + title + '<input required name="' + name + '" type="' + type + '" value="' + esc(value) + '"></label>';
   const form = (fields,action,label) => '<form class="ops-form tools" data-ops-form="' + action + '">' + fields +
-    '<button type="submit" class="primary">' + label + '</button></form>';
-  const table = (head, rows) => '<div class="table-wrap ops-table"><table><thead><tr>' +
+    '<button type="submit" class="primary">' + (action === 'check-in' ? icon('CHECK') : '') + label + '</button></form>';
+  const table = (head, rows, selectable = []) => '<div class="table-wrap ops-table"><table><thead><tr>' +
     head.map(label => '<th scope="col">' + label + '</th>').join('') + '</tr></thead><tbody>' +
-    (rows.length ? rows.map(cells => '<tr>' + cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')
+    (rows.length ? rows.map((cells,index) => '<tr' + (selectable[index] ? ' data-visit="' + esc(selectable[index]) +
+      '" tabindex="0"' + (selectable[index] === visitSelection ? ' class="selected-record"' : '') : '') + '>' +
+      cells.map(cell => '<td>' + cell + '</td>').join('') + '</tr>').join('')
       : '<tr><td colspan="' + head.length + '">No matching records.</td></tr>') + '</tbody></table></div>';
   const notice = '<p role="alert" class="ops-error" hidden></p>';
   const can = (...allowed) => {
@@ -114,6 +117,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
   }
   function setView(next) {
     view = next;
+    visitSelection = undefined;
     from = next === 'Trainer schedules' ? day() : offset(day(),-6);
     through = next === 'Trainer schedules' ? offset(day(),6) : day();
     render();
@@ -135,14 +139,10 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       .sort((a,b) => b.checkedIn - a.checkedIn);
   }
   function visitRows(visits, openOnly) {
-    const headers = ['Member','Check-in','Check-out','Status'];
-    if (openOnly) headers.push('Action');
-    return table(headers,visits.map(visit => {
-      const cells = [esc(visit.member),esc(stamp(visit.checkedIn)),esc(stamp(visit.checkedOut)),
-        visit.checkedOut === null ? 'Checked in' : 'Completed'];
-      if (openOnly) cells.push(button('Check out','check-out',visit.id));
-      return cells;
-    }));
+    return table(['Member','Check-in','Check-out','Status'],visits.map(visit => [
+      esc(visit.member),esc(stamp(visit.checkedIn)),esc(stamp(visit.checkedOut)),
+      visit.checkedOut === null ? 'Checked in' : 'Completed'
+    ]), openOnly ? visits.map(visit => visit.id) : []);
   }
   function eligible() {
     const now = day();
@@ -152,9 +152,14 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
   }
   function panel(staff) {
     switch (view) {
-      case 'Attendance':
-        return form(select('Member','member',state().members.map(m => [m.id,m.name]),'Choose a member'),'check-in','Check in') +
-          visitRows(records().visits.filter(visit => visit.checkedOut === null),true);
+      case 'Attendance': {
+        const visits = records().visits.filter(visit => visit.checkedOut === null);
+        return '<section class="ops-attendance"><div class="ops-attendance-tools">' +
+          form(select('Member','member',state().members.map(m => [m.id,m.name]),'Choose a member'),'check-in','Check in') +
+          '<button type="button" id="ops-check-out" data-operation="check-out" data-operation-id="' + esc(visitSelection ?? '') + '"' +
+          (visitSelection ? '' : ' disabled') + '>' + icon('CLOCK') + 'Check out</button></div>' +
+          visitRows(visits,true) + '<footer>' + visits.length + (visits.length === 1 ? ' visit' : ' visits') + '</footer></section>';
+      }
       case 'Attendance history': {
         const visits = history();
         return rangeControls() + '<div class="tools"><span>' + visits.filter(v => v.checkedOut !== null).length +
@@ -221,6 +226,11 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
         sections[staff.role].map(tab => button(tab,'view',tab,view === tab ? 'selected' : '')).join('') +
         '</div>' + notice + panel(staff));
     }
+    const heading = dialog.querySelector('.dialog-inner>header');
+    if (!heading.querySelector('.ops-subtitle')) {
+      heading.insertAdjacentHTML('beforeend', '<p class="ops-subtitle">Attendance, trainer availability, renewals and staff access</p>');
+    }
+    body.insertAdjacentHTML('beforeend', '<footer class="ops-dialog-footer">' + button('Close','close') + '</footer>');
     dialog.classList.add('operations-dialog');
   }
   function fail(error) {
@@ -230,6 +240,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
     label.textContent = error instanceof DOMException ? 'Browser storage is unavailable. Allow local storage and try again.' : error.message;
   }
   const click = {
+    close: () => dialog.close(),
     'demo-role': id => {
       if (!records().staff.some(entry => entry.id === id && id.startsWith('demo.') && entry.enabled)) throw Error('Sample role unavailable.');
       staffId = id;
@@ -245,6 +256,7 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
         visit.checkedOut = Math.max(visit.checkedIn,Date.now());
         audit(draft,staff,'Member checked out',visit.member);
       });
+      visitSelection = undefined;
       render();
     },
     'attendance-csv': () => {
@@ -360,7 +372,24 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       render();
     }
   };
+  function selectVisit(row) {
+    visitSelection = row.dataset.visit;
+    for (const item of body.querySelectorAll('[data-visit]')) item.classList.toggle('selected-record', item === row);
+    const checkout = body.querySelector('#ops-check-out');
+    checkout.dataset.operationId = visitSelection;
+    checkout.disabled = false;
+  }
+  body.addEventListener('keydown', event => {
+    const row = event.target.closest('[data-visit]');
+    if (row && ['Enter',' '].includes(event.key)) {
+      event.preventDefault();
+      selectVisit(row);
+      body.querySelector('#ops-check-out').focus();
+    }
+  });
   body.addEventListener('click', event => {
+    const row = event.target.closest('[data-visit]');
+    if (row) { selectVisit(row); return; }
     const control = event.target.closest('[data-operation]');
     if (!control) return;
     try { click[control.dataset.operation](control.dataset.operationId); }
@@ -379,6 +408,6 @@ export function createOperations({getState, update, show, dialog, body, esc, dow
       if (event.target.elements.password) event.target.elements.password.value = '';
     }
   });
-  dialog.addEventListener('close', () => { staffId = undefined; dialog.classList.remove('operations-dialog'); });
+  dialog.addEventListener('close', () => { staffId = undefined; dialog.classList.remove('operations-dialog'); dialog.querySelector('.ops-subtitle')?.remove(); });
   return { open };
 }

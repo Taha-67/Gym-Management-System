@@ -17,7 +17,8 @@ test('operations mirror attendance, schedules, staff and renewals in a separate 
   await dialog.getByLabel('Member', { exact:true }).selectOption({label:'Aarav Sen'});
   await action('Check in').click();
   await expect(dialog.getByRole('alert')).toContainText('already checked in');
-  await dialog.getByRole('row').filter({hasText:'Aarav Sen'}).getByRole('button',{name:'Check out'}).click();
+  await dialog.getByRole('row').filter({hasText:'Aarav Sen'}).click();
+  await action('Check out').click();
   await action('Attendance history').click();
   await expect(dialog.getByText('2 completed', {exact:true})).toBeVisible();
   const download = page.waitForEvent('download');
