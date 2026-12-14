@@ -47,11 +47,13 @@ public final class OperationsStore {
         private final Staff staff;
         private final long issuedAt;
         private long lastActiveAt;
+        private byte[] credentialSalt;
         private boolean valid = true;
 
-        private Session(OperationsStore workspace, Staff staff, long now) {
+        private Session(OperationsStore workspace, Staff staff, byte[] credentialSalt, long now) {
             this.workspace = workspace;
             this.staff = staff;
+            this.credentialSalt = credentialSalt == null ? new byte[0] : credentialSalt.clone();
             this.issuedAt = now;
             this.lastActiveAt = now;
         }
@@ -178,7 +180,7 @@ public final class OperationsStore {
             try (var query = command(connection, "SELECT * FROM operations_staff WHERE username = ? AND enabled = 1", username);
                  var row = query.executeQuery()) {
                 if (!row.next()) throw new GymException("This sample role is unavailable.");
-                return new Session(this, staff(row), clock.millis());
+                return new Session(this, staff(row), row.getBytes("salt"), clock.millis());
             }
         });
     }
@@ -198,7 +200,7 @@ public final class OperationsStore {
             }
             Staff owner = addStaff(connection, username, name, Role.OWNER, null, password);
             audit(connection, owner, "Owner account created", owner.name());
-            return new Session(this, owner, clock.millis());
+            return new Session(this, owner, staffSalt(connection, owner.id()), clock.millis());
         });
     }
 
@@ -207,7 +209,8 @@ public final class OperationsStore {
         if (now < nextAttempt) throw new GymException("Wait before trying to sign in again.");
         if (password == null || password.length > 256) throw new GymException("Incorrect username or password.");
         String key = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
-        Staff verified = read(connection -> {
+        record Authenticated(Staff staff, byte[] salt) {}
+        Authenticated verified = read(connection -> {
             try (var query = command(connection, "SELECT * FROM operations_staff WHERE username = ?", key);
                  var row = query.executeQuery()) {
                 boolean present = row.next();
@@ -215,7 +218,9 @@ public final class OperationsStore {
                 byte[] expected = present ? row.getBytes("password_hash") : new byte[32];
                 int iterations = present ? row.getInt("iterations") : WORK_FACTOR;
                 boolean matches = MessageDigest.isEqual(expected, hash(password, salt, iterations));
-                return present && matches && row.getBoolean("enabled") ? staff(row) : null;
+                return present && matches && row.getBoolean("enabled")
+                        ? new Authenticated(staff(row), salt)
+                        : null;
             }
         });
         if (verified == null) {
@@ -224,7 +229,7 @@ public final class OperationsStore {
         }
         failedAttempts = 0;
         nextAttempt = 0;
-        return new Session(this, verified, now);
+        return new Session(this, verified.staff(), verified.salt(), now);
     }
 
     public void signOut(Session session) {
@@ -280,6 +285,7 @@ public final class OperationsStore {
             execute(connection,
                     "UPDATE operations_staff SET salt = ?, password_hash = ?, iterations = ? WHERE id = ?",
                     nextSalt, hash(newPassword, nextSalt, WORK_FACTOR), WORK_FACTOR, actor.id());
+            session.credentialSalt = nextSalt.clone();
             audit(connection, actor, "Password changed", actor.username());
             return null;
         });
@@ -467,6 +473,16 @@ public final class OperationsStore {
         });
     }
 
+    public void auditIfProtected(Session session, String event, String subject) throws IOException, GymException {
+        if (kind.equals("demo")) return;
+        write(connection -> {
+            if (!exists(connection, "SELECT 1 FROM operations_staff LIMIT 1")) return null;
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            audit(connection, actor, event, subject);
+            return null;
+        });
+    }
+
     public void requireOwnerAccess(Session session) throws IOException, GymException {
         read(connection -> authorize(connection, session, Role.OWNER));
     }
@@ -517,6 +533,10 @@ public final class OperationsStore {
             try (var query = command(connection, "SELECT * FROM operations_staff WHERE id = ? AND enabled = 1",
                     session.staff.id()); var row = query.executeQuery()) {
                 if (row.next()) {
+                    if (!Arrays.equals(session.credentialSalt, row.getBytes("salt"))) {
+                        session.valid = false;
+                        throw new GymException("Your session is no longer valid. Sign in again.");
+                    }
                     Staff account = staff(row);
                     if (List.of(allowed).contains(account.role())) {
                         session.touch(now);
@@ -526,6 +546,13 @@ public final class OperationsStore {
             }
         }
         throw new GymException("You do not have permission for this operation.");
+    }
+
+    private static byte[] staffSalt(Connection connection, String id) throws SQLException {
+        try (var query = command(connection, "SELECT salt FROM operations_staff WHERE id = ?", id);
+             var row = query.executeQuery()) {
+            return row.next() ? row.getBytes(1) : new byte[0];
+        }
     }
 
     private static Staff staff(ResultSet row) throws SQLException {

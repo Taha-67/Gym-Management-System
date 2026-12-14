@@ -122,17 +122,25 @@ class OperationsStoreTest {
             var owner = operations.createOwner("owner", "Sample owner", initial);
             operations.addStaff(owner, "desk", "Sample desk", OperationsStore.Role.FRONT_DESK, null, initial);
             var desk = operations.signIn("desk", initial);
+            var deskConcurrent = operations.signIn("desk", initial);
 
             assertThrows(GymException.class, () -> operations.changePassword(desk, "wrong current pass".toCharArray(), rotated));
             operations.changePassword(desk, initial, rotated);
+            // Active caller session stays valid after self-service rotation, while older session is revoked.
+            operations.requireRenewalAccess(desk);
+            assertThrows(GymException.class, () -> operations.requireRenewalAccess(deskConcurrent));
             assertThrows(GymException.class, () -> operations.signIn("desk", initial));
             var deskReauth = operations.signIn("desk", rotated);
             assertTrue(operations.isSessionValid(deskReauth));
 
             assertThrows(GymException.class, () -> operations.resetStaffPassword(deskReauth, desk.staff().id(), reset));
             operations.resetStaffPassword(owner, desk.staff().id(), reset);
+            // Owner password reset immediately invalidates any prior active sessions for that staff member.
+            assertThrows(GymException.class, () -> operations.requireRenewalAccess(deskReauth));
+            assertThrows(GymException.class, () -> operations.requireRenewalAccess(desk));
             assertThrows(GymException.class, () -> operations.signIn("desk", rotated));
             var deskReset = operations.signIn("desk", reset);
+            operations.auditIfProtected(owner, "Workspace audit check", "Live workspace");
             assertTrue(operations.isSessionValid(deskReset));
 
             // Keep owner active at 20-minute intervals, then expire idle desk session after 31 minutes.
