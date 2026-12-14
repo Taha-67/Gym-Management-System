@@ -1194,6 +1194,22 @@ class DesktopSmokeTest {
             return null;
         });
         capture(stage, evidence.resolve("reports.png"));
+        resize(960, 620);
+        fx(() -> {
+            Pane page = root("#page-reports", Pane.class);
+            javafx.scene.control.ScrollPane scroller = null;
+            for (Node parent = page.getParent(); parent != null; parent = parent.getParent()) {
+                if (parent instanceof javafx.scene.control.ScrollPane scroll && scroll.getContent() == page) {
+                    scroller = scroll;
+                    break;
+                }
+            }
+            assertNotNull(scroller);
+            assertTrue(page.getHeight() > scroller.getViewportBounds().getHeight());
+            scroller.setVvalue(1);
+            return null;
+        });
+        resize(1366, 768);
         for (String tabId : List.of("#report-tab-memberships", "#report-tab-renewals", "#report-tab-ledger", "#report-tab-revenue")) {
             press(tabId);
             Thread.sleep(100);

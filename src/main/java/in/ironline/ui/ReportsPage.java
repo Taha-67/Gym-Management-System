@@ -65,12 +65,18 @@ final class ReportsPage {
         printBtn.setId("reports-print");
         HBox heroActions = Ui.row(8, pdfBtn, csvBtn, printBtn);
 
+        ScrollPane scroll = new ScrollPane();
+        scroll.getStyleClass().add("dashboard-scroll");
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox page = new VBox(8);
+        scroll.setContent(page);
+        Ui.keepViewportLive(scroll);
         page.setId("page-reports");
         page.getStyleClass().addAll("primary-page", "record-page");
         page.getChildren().add(new PageHero("Reports",
                 "Revenue, memberships, renewals\nand tax-ready payment ledgers.",
-                heroActions, page, page).section());
+                heroActions, scroll, page).section());
 
         // Date range filter strip + category tabs
         ComboBox<DateRangePreset> presetBox = Ui.choice(List.of(DateRangePreset.values()), "Date range", Object::toString);
@@ -88,7 +94,9 @@ final class ReportsPage {
         applyDates.setId("report-apply-dates");
 
         ToggleGroup tabsGroup = new ToggleGroup();
-        HBox kindTabs = Ui.row(4);
+        FlowPane kindTabs = new FlowPane(4, 4);
+        kindTabs.setAlignment(Pos.CENTER_LEFT);
+        kindTabs.setPrefWrapLength(750);
         kindTabs.getStyleClass().add("view-tabs");
         kindTabs.setMaxWidth(Region.USE_PREF_SIZE);
         for (ReportKind kind : ReportKind.values()) {
@@ -229,16 +237,21 @@ final class ReportsPage {
             ReceiptPrinter.printNode(app.stage(), printable, activeKind.title(), shell);
         });
 
-        HBox filterBar = Ui.row(8,
-                Ui.label("Period", "muted"), presetBox,
-                Ui.label("From", "muted"), fromPicker,
-                Ui.label("To", "muted"), throughPicker,
-                applyDates, Ui.space(), kpiRangeLbl);
+        FlowPane filterBar = new FlowPane(8, 8,
+                reportField("Period", presetBox), reportField("From", fromPicker),
+                reportField("To", throughPicker), applyDates, kpiRangeLbl);
+        filterBar.setAlignment(Pos.CENTER_LEFT);
         filterBar.getStyleClass().add("record-tools");
 
         renderBody.run();
         page.getChildren().addAll(kindTabs, filterBar, kpis, tableHost);
-        return page;
+        return scroll;
+    }
+
+    private static HBox reportField(String title, Control field) {
+        Label label = Ui.label(title, "muted");
+        label.setLabelFor(field);
+        return Ui.row(7, label, field);
     }
 
     private DateRange resolveRange(LocalDate today, WorkspaceSettings settings) {
@@ -249,9 +262,12 @@ final class ReportsPage {
     }
 
     private static VBox kpiCard(String caption, Label headline, Label detail) {
-        Label head = Ui.label(caption, "status-heading");
+        Label head = Ui.wrapped(caption, "status-heading");
+        headline.setWrapText(true);
+        detail.setWrapText(true);
         VBox box = Ui.panel("chart-panel", 2, head, headline, detail);
         box.setAlignment(Pos.CENTER_LEFT);
+        box.setMinWidth(0);
         return box;
     }
 

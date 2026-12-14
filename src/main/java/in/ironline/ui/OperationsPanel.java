@@ -333,8 +333,6 @@ final class OperationsPanel {
     }
 
     private void append(RecordsTable<?> table) {
-        table.setPrefHeight(350);
-        table.setMaxHeight(430);
         body.getChildren().add(table);
     }
 
@@ -343,8 +341,10 @@ final class OperationsPanel {
         body.setDisable(true);
         app.run(action, value -> {
             body.setDisable(false);
-            if (active) loaded.accept(value);
-            else if (value instanceof Session discarded) store.signOut(discarded);
+            if (active) {
+                shell.notice("Ready", false);
+                loaded.accept(value);
+            } else if (value instanceof Session discarded) store.signOut(discarded);
         }, message -> { body.setDisable(false); error.setText(message); });
     }
 

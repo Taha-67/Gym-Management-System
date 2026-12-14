@@ -840,7 +840,6 @@ final class Forms {
         VBox body = new VBox(10, errorLbl, table);
         body.getStyleClass().add("dialog-content");
         pane.setContent(boundedBody(app, body));
-        dialog.setOnShown(e -> WindowsCaption.style(dialog.getTitle()));
         dialog.show();
     }
 
@@ -962,7 +961,10 @@ final class Forms {
         dialog.setOnCloseRequest(event -> { if (pending[0]) event.consume(); });
         dialog.setOnShown(event -> {
             WindowsCaption.style(dialog.getTitle());
-            Platform.runLater((initial == null ? cancel : initial)::requestFocus);
+            Platform.runLater(() -> {
+                placeDialog(dialog);
+                (initial == null ? cancel : initial).requestFocus();
+            });
         });
         save.addEventFilter(ActionEvent.ACTION, event -> {
             event.consume();
@@ -971,7 +973,7 @@ final class Forms {
             try {
                 work = prepare.capture();
             } catch (GymException invalid) {
-                showError(error, content, invalid.getMessage());
+                showError(dialog, error, content, invalid.getMessage());
                 return;
             }
             error.setText("");
@@ -989,37 +991,34 @@ final class Forms {
             }, message -> {
                 pending[0] = false;
                 pane.setDisable(false);
-                showError(error, content, message);
+                showError(dialog, error, content, message);
                 shell.notice("Action needs attention.", true);
             });
         });
         dialog.show();
     }
 
-    private static void showError(Label error, ScrollPane content, String message) {
+    private static void showError(Dialog<?> dialog, Label error, ScrollPane content, String message) {
         error.setText(message);
-        content.getScene().getWindow().sizeToScene();
+        placeDialog(dialog);
         content.setVvalue(0);
         error.requestFocus();
     }
 
-    Dialog<ButtonType> dialog(String title, String subtitle) {
+    private Dialog<ButtonType> dialog(String title, String subtitle) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
         dialog.setTitle(title + " — GymStack");
         DialogPane pane = dialog.getDialogPane();
         dialog.setOnShown(event -> {
             WindowsCaption.style(dialog.getTitle());
-            Platform.runLater(() -> {
-                if (pane.getScene() != null && pane.getScene().getWindow() != null) {
-                    pane.getScene().getWindow().sizeToScene();
-                }
-            });
+            Platform.runLater(() -> placeDialog(dialog));
         });
         pane.getStylesheets().add(GymApp.STYLESHEET);
         pane.getStyleClass().add("gymstack-dialog");
-        pane.setMinWidth(DIALOG_WIDTH);
-        pane.setPrefWidth(DIALOG_WIDTH);
+        double width = Math.min(DIALOG_WIDTH, ownerBounds(app.stage()).getWidth() - 24);
+        pane.setMinWidth(width);
+        pane.setPrefWidth(width);
         VBox heading = new VBox(5, Ui.wrapped(title, "dialog-title"), Ui.wrapped(subtitle, "muted"));
         heading.getStyleClass().add("header-panel");
         pane.setHeader(heading);
@@ -1046,10 +1045,7 @@ final class Forms {
     }
 
     private static ScrollPane boundedBody(GymApp app, VBox body) {
-        Rectangle2D bounds = Screen.getScreensForRectangle(app.stage().getX(), app.stage().getY(),
-                app.stage().getWidth(), app.stage().getHeight()).stream().findFirst().orElse(Screen.getPrimary())
-                .getVisualBounds();
-        double maxBodyHeight = Math.max(120, bounds.getHeight() - 218);
+        double maxBodyHeight = Math.max(120, ownerBounds(app.stage()).getHeight() - 218);
         ScrollPane scroll = new ScrollPane(body) {
             @Override protected double computePrefHeight(double width) {
                 return Math.min(maxBodyHeight, body.prefHeight(width > 0 ? width : DIALOG_WIDTH - 4));
@@ -1062,6 +1058,25 @@ final class Forms {
         scroll.getStyleClass().add("dialog-scroll");
         Ui.keepViewportLive(scroll);
         return scroll;
+    }
+
+    private static Rectangle2D ownerBounds(javafx.stage.Window owner) {
+        double centerX = owner.getX() + owner.getWidth() / 2;
+        double centerY = owner.getY() + owner.getHeight() / 2;
+        return Screen.getScreensForRectangle(centerX, centerY, 1, 1).stream().findFirst()
+                .orElse(Screen.getPrimary()).getVisualBounds();
+    }
+
+    private static void placeDialog(Dialog<?> dialog) {
+        if (!dialog.isShowing()) return;
+        var window = dialog.getDialogPane().getScene().getWindow();
+        var owner = dialog.getOwner();
+        var bounds = ownerBounds(owner);
+        window.sizeToScene();
+        double x = owner.getX() + (owner.getWidth() - window.getWidth()) / 2;
+        double y = owner.getY() + (owner.getHeight() - window.getHeight()) / 2;
+        window.setX(Math.clamp(x, bounds.getMinX(), Math.max(bounds.getMinX(), bounds.getMaxX() - window.getWidth())));
+        window.setY(Math.clamp(y, bounds.getMinY(), Math.max(bounds.getMinY(), bounds.getMaxY() - window.getHeight())));
     }
 
     private static FlowPane detailActions(Button... buttons) {

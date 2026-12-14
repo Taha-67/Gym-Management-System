@@ -535,10 +535,21 @@
 .menu-item { -fx-padding: 7 12; -fx-background-radius: 5; }
 .menu-item .label { -fx-text-fill: -ink; }
 
-.date-picker .text-field { -fx-border-color: transparent; -fx-background-color: transparent; }
-.date-picker .arrow-button, .combo-box .arrow-button { -fx-background-color: transparent; }
-.date-picker .arrow-button:hover { -fx-background-color: -raised; -fx-background-radius: 0 12 12 0; }
-.date-picker .arrow-button .arrow { -fx-background-color: -muted; }
+.date-picker > .text-field {
+    -fx-border-color: transparent;
+    -fx-background-color: transparent;
+    -fx-min-height: 0;
+    -fx-padding: 5 0 5 11;
+}
+.date-picker > .arrow-button, .combo-box > .arrow-button { -fx-background-color: transparent; }
+.date-picker > .arrow-button { -fx-padding: 0 8; -fx-pref-width: 32; -fx-min-width: 32; }
+.date-picker > .arrow-button:hover { -fx-background-color: -raised; -fx-background-radius: 0 8 8 0; }
+.date-picker > .arrow-button > .arrow {
+    -fx-background-color: -accent;
+    -fx-min-width: 14; -fx-pref-width: 14;
+    -fx-min-height: 14; -fx-pref-height: 14;
+    -fx-shape: "M 2 2 H 4 V 0 H 5.5 V 2 H 8.5 V 0 H 10 V 2 H 12 V 13 H 2 Z M 3.5 3.5 V 5 H 10.5 V 3.5 Z M 3.5 6.5 V 11.5 H 10.5 V 6.5 Z";
+}
 .date-picker-popup {
     -fx-background-color: linear-gradient(to bottom, #303637, #232729);
     -fx-border-color: #535B59 #3A4141 #333839 #3A4141;
@@ -1017,6 +1028,7 @@
 .record-page .record-action:disabled { -fx-opacity: .57; }
 .record-page .button.record-action:hover { -fx-background-color: #27352d; }
 .record-page .button.record-action:focused { -fx-border-color: -accent; }
+#page-reports .table-panel > .hbox { -fx-padding: 8 12; }
 .record-page .table-view .column-header-background { -fx-background-color: #1b2525; }
 .record-page .table-view .column-header, .record-page .table-view .filler {
     -fx-pref-height: 38; -fx-border-color: -line transparent -line transparent;
@@ -1024,7 +1036,7 @@
 .record-page .table-view .column-header .label { -fx-text-fill: #c3cfc6; -fx-font-size: 11; }
 .record-page .table-row-cell:filled { -fx-border-color: transparent transparent rgba(184,204,193,.105) transparent; }
 .record-page .table-row-cell:filled:hover { -fx-background-color: -row-hover; }
-.record-page .table-row-cell:filled:selected { -fx-background-color: -row-active; -fx-border-color: transparent transparent -line -accent; }
+.record-page .table-row-cell:filled:selected { -fx-background-color: -row-active; -fx-border-color: transparent transparent -line transparent; }
 .record-page .table-view:focused .table-row-cell:filled:focused { -fx-border-color: -accent-border; }
 .record-page .table-cell { -fx-font-size: 13; -fx-text-fill: #d6ded9; }
 .record-page .table-cell.primary-cell, .record-page .table-cell.numeric-cell { -fx-text-fill: #f0f5ef; }
@@ -1059,16 +1071,22 @@
 .gymstack-dialog .dialog-content { -fx-padding: 19 24 16; }
 .gymstack-dialog > .button-bar { -fx-background-color: #182223; }
 .gymstack-dialog .field-label { -fx-font-size: 13; -fx-text-fill: #dce6df; }
-.record-page .text-field, .record-page .combo-box, .gymstack-dialog .text-field,
-.gymstack-dialog .combo-box, .gymstack-dialog .date-picker {
+.record-page .text-field, .record-page .combo-box, .record-page .date-picker,
+.gymstack-dialog .text-field, .gymstack-dialog .combo-box, .gymstack-dialog .date-picker {
     -fx-background-color: -input-surface; -fx-border-color: #3b4a45;
     -fx-background-radius: 8; -fx-border-radius: 8; -fx-min-height: 36;
     -fx-prompt-text-fill: #abbab1;
 }
-.gymstack-dialog .date-picker > .text-field { -fx-border-color: transparent; -fx-background-color: transparent; }
+.record-page .date-picker > .text-field, .gymstack-dialog .date-picker > .text-field {
+    -fx-border-color: transparent; -fx-background-color: transparent; -fx-min-height: 0;
+}
 .record-page .text-field:focused, .record-page .combo-box:focused, .record-page .combo-box:showing,
 .gymstack-dialog .text-field:focused, .gymstack-dialog .combo-box:focused, .gymstack-dialog .combo-box:showing,
 .gymstack-dialog .date-picker:focused, .gymstack-dialog .date-picker:showing { -fx-border-color: -accent; }
+.record-tools .button, .operations-content .button, .gymstack-dialog .button {
+    -fx-min-height: 36;
+    -fx-graphic-text-gap: 7;
+}
 .record-page .button.primary, .gymstack-dialog .button, .popover-card .button.mini-accent {
     -fx-background-radius: 8; -fx-border-radius: 8;
 }
