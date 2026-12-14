@@ -138,16 +138,24 @@ function dashboard() {
       '<span class="days">' + (remaining === 0 ? 'Today' : remaining + ' ' + (remaining === 1 ? 'day' : 'days')) + '</span>' + btn('Renew', 'renew', sub.id) + '</div>';
   }).join('');
   const unpaid = state.subscriptions.filter(sub => !paid(sub.id)).length;
+  const allTimeTotals = totalsByCurrency(state.payments);
+  const matchesAllTime = allTimeTotals.size === periodTotals.size
+    && [...allTimeTotals.entries()].every(([cur, val]) => Math.abs((periodTotals.get(cur) || 0) - val) < 0.005);
+  const periodNote = period === 'all' ? ''
+    : '<div class="revenue-period"><small>Selected period</small><strong class="amount">' +
+      (matchesAllTime ? 'Matches all-time' : moneyTotals(periodTotals, s)) + '</strong></div>';
   return hero('Gym overview', 'Your gym at a glance.',
     btn(dateText(date, s), 'calendar', '', 'calendar-action') +
     '<select id="quick" aria-label="Quick actions"><option value="">Quick actions</option><option value="new-member">Register member</option><option value="new-subscription">Add subscription</option><option value="pick-payment">Record fee</option><option value="import-csv">Import CSV</option></select>') +
     '<div class="dashboard-grid"><div><div class="summary-row">' + metric('Members', state.members.length, state.members.filter(m => m.trainer).length + ' with a trainer') +
     metric('Trainers', state.trainers.length, state.trainers.filter(t => assigned(t.id)).length + ' with assignments') +
-    panel('Memberships', '<p class="metric">' + state.subscriptions.length + '</p><div class="statuses">' + statusesHtml + '</div>') +
-    '</div><section class="panel"><div class="panel-head"><h2>Revenue overview</h2><select id="period" aria-label="Revenue period">' +
-    options([['3', 'Last 3 months'], ['6', 'Last 6 months'], ['12', 'Last 12 months'], ['all', 'All history']], period) + '</select></div>' +
-    '<p class="metric">' + moneyTotals(totalsByCurrency(state.payments), s) + ' <small>All-time revenue</small></p>' +
-    '<p class="muted">Selected period · <strong class="amount">' + moneyTotals(periodTotals, s) + '</strong></p><div class="chart">' + chart + '</div></section></div>' +
+    '<section class="panel membership-card"><div class="membership-total"><h2>Memberships</h2><p class="metric">' + state.subscriptions.length + '</p><small>Subscriptions</small></div>' +
+    '<div class="membership-statuses"><p class="status-heading">Member status</p><div class="statuses">' + statusesHtml + '</div></div></section>' +
+    '</div><section class="panel"><div class="panel-head revenue-head"><div><h2>Revenue overview</h2>' +
+    '<p class="metric">' + moneyTotals(allTimeTotals, s) + ' <small>All-time revenue</small></p></div>' +
+    '<div class="revenue-controls">' + periodNote + '<select id="period" aria-label="Revenue period">' +
+    options([['3', 'Last 3 months'], ['6', 'Last 6 months'], ['12', 'Last 12 months'], ['all', 'All history']], period) + '</select></div></div>' +
+    '<div class="chart">' + chart + '</div></section></div>' +
     '<section class="panel queue"><div class="panel-head"><h2>Renewal queue</h2><span title="All unpaid subscriptions in this workspace">' + btn('Unpaid (' + unpaid + ')', 'filter-subscriptions', 'Unpaid') + '</span>' +
     btn('View all (' + queue.length + ')', 'filter-subscriptions', 'Expiring') + '</div>' + queueRows +
     (queue.length < 5 ? '<p class="muted">Renewal outlook · ' + (later ? 'Next after the queue ' + dateText(later.end, s) : 'No later expirations scheduled') + '</p>' : '') +

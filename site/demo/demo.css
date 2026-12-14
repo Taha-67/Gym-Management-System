@@ -45,17 +45,26 @@ main{min-width:0;padding:clamp(.7rem,2vw,1.5rem)}
 .banner-actions :is(button,select):hover{background:#23312c;border-color:var(--sage)}
 .banner-actions :is(button,select):active{background:#2d3b31}
 .banner-actions :is(button,select):focus-visible{outline-offset:2px}
-.summary-row{display:grid;grid-template-columns:1fr 1fr 1.7fr;gap:.65rem}
+.summary-row{display:grid;grid-template-columns:1fr 1fr 2fr;gap:.65rem}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:.65rem;padding:.82rem;min-width:0}
 .panel h2{font-size:1rem;line-height:1.25;letter-spacing:-.025em;margin:0}
 .panel h3{font-size:.9rem}
 .panel + .panel,.activity{margin-top:.65rem}
 .summary-row>.panel{margin:0}
-.metric{font-size:1.9rem;font-weight:650;letter-spacing:-.05em;margin:.25rem 0}
-.statuses{display:grid;gap:.15rem}
-.statuses button{font-size:.74rem;display:flex;justify-content:space-between;min-height:24px;padding:.06rem .35rem;background:transparent;border-color:transparent;text-align:left}
+.metric{font-size:1.9rem;font-weight:650;letter-spacing:-.05em;margin:.25rem 0;line-height:1.05}
+.metric small{font-size:.78rem;font-weight:450;letter-spacing:0;color:var(--muted);vertical-align:middle;margin-left:.3rem}
+.membership-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.7rem;align-items:start}
+.membership-total{min-width:5.8rem}
+.status-heading{margin:0 0 .2rem;font-size:.73rem;color:var(--muted);font-weight:600}
+.statuses{display:grid;gap:.1rem}
+.statuses button{font-size:.74rem;display:flex;justify-content:space-between;min-height:22px;padding:.04rem .35rem;background:transparent;border-color:transparent;text-align:left}
 .statuses button:hover{background:var(--panel-2);border-color:var(--line)}
-.dashboard-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:.65rem}
+.dashboard-grid{display:grid;grid-template-columns:minmax(0,1.88fr) minmax(305px,1fr);gap:.65rem}
+.revenue-head{align-items:flex-start;flex-wrap:wrap}
+.revenue-controls{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-left:auto}
+.revenue-period{display:grid;text-align:right;line-height:1.2}
+.revenue-period small{font-size:.73rem;color:var(--muted)}
+.revenue-period .amount{font-size:.86rem}
 .queue{display:flex;flex-direction:column;margin:0!important}
 .queue .panel-head{flex-wrap:wrap}
 .renewal-row{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px 56px;border-top:1px solid var(--line);padding:.45rem 0;min-height:49px;font-size:.8rem}
@@ -118,6 +127,7 @@ form [role=alert]{color:#ffb9a4}
   .printable-sheet *{color:#111!important}
 }
 @media(max-width:1050px){.demo-shell{grid-template-columns:125px minmax(0,1fr)}.dashboard-grid,.report-kpis{grid-template-columns:1fr}.queue{margin-top:.2rem!important}}
+@media(max-width:720px){.membership-card{grid-template-columns:1fr}}
 @media(max-width:675px){
   .toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.4rem;padding:.55rem}
   .toolbar .brand{justify-self:start}

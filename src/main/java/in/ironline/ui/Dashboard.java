@@ -56,7 +56,7 @@ final class Dashboard {
         renewal.setId("renewal-queue");
         ColumnConstraints mainColumn = new ColumnConstraints();
         ColumnConstraints queueColumn = new ColumnConstraints();
-        queueColumn.setPercentWidth(32);
+        queueColumn.setPercentWidth(35);
         GridPane middle = new GridPane();
         middle.setId("dashboard-primary");
         middle.setHgap(12);
@@ -86,7 +86,7 @@ final class Dashboard {
 
     private static void arrangeOverview(GridPane middle, VBox renewal, ColumnConstraints main,
                                         ColumnConstraints queue, boolean sideBySide) {
-        main.setPercentWidth(sideBySide ? 68 : 100);
+        main.setPercentWidth(sideBySide ? 65 : 100);
         middle.getColumnConstraints().setAll(sideBySide ? List.of(main, queue) : List.of(main));
         GridPane.setConstraints(renewal, sideBySide ? 1 : 0, sideBySide ? 0 : 1);
     }
@@ -221,6 +221,7 @@ final class Dashboard {
 
     private static VBox expiring(Shell shell, GymOverview view) {
         Label title = Ui.label("Renewal queue", "section-title");
+        title.setMinWidth(Region.USE_PREF_SIZE);
         List<Membership> memberships = view.expiring();
         VBox items = new VBox();
         for (Membership membership : memberships.stream().limit(RENEWAL_ROWS).toList()) {
@@ -292,10 +293,12 @@ final class Dashboard {
         Button viewAll = Ui.button("View all (" + memberships.size() + ")", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
+        viewAll.setMinWidth(Region.USE_PREF_SIZE);
         long unpaid = shell.data().memberships().stream().filter(term -> view.payment(term.id()) == null).count();
         Button outstanding = Ui.button("Unpaid (" + unpaid + ")", null, "text-button",
                 () -> shell.showMemberships("Unpaid"));
         outstanding.setId("view-unpaid");
+        outstanding.setMinWidth(Region.USE_PREF_SIZE);
         outstanding.setAccessibleText("View " + unpaid + " unpaid subscriptions");
         outstanding.setTooltip(new Tooltip("Counts all unpaid subscriptions in this workspace, including those outside the renewal queue."));
         HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
