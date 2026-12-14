@@ -16,8 +16,16 @@
   <div class="history"><button id="back" type="button" aria-label="Go back">←</button><button id="forward" type="button" aria-label="Go forward">→</button></div>
   <search><label class="sr-only" for="search">Search records</label><input id="search" type="search" placeholder="Find a member, trainer, plan or payment…"><kbd>Ctrl + K</kbd></search>
   <button id="renewal-alert" type="button" data-action="filter-subscriptions" data-id="Expiring" hidden></button>
-  <details class="toolbar-menu"><summary><span class="demo-badge">DEMO</span> Workspace</summary><button id="reset" type="button">Reset Demo</button></details>
-  <details class="toolbar-menu"><summary><span id="export-icon"></span> Export</summary><div id="exports"></div></details>
+  <details class="toolbar-menu">
+    <summary><span class="demo-badge">DEMO</span> Workspace</summary>
+    <div id="workspace-actions">
+      <button type="button" data-action="navigate" data-id="Reports">Reports</button>
+      <button type="button" data-action="import-csv">Import CSV</button>
+      <div id="exports"></div>
+      <button id="reset" type="button">Reset Demo</button>
+    </div>
+  </details>
+  <button id="export-workspace" type="button"></button>
 </header>
 <div class="demo-shell">
   <aside><nav id="navigation" aria-label="Workspace"></nav><button id="settings" type="button">Settings</button></aside>

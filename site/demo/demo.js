@@ -10,8 +10,8 @@ const $ = selector => document.querySelector(selector);
 const screen = $('#screen');
 const dialog = $('#dialog');
 const body = $('#dialog-body');
-const links = ['Dashboard', 'Members', 'Trainers', 'Memberships', 'Payments', 'Plans', 'Reports'];
-const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS', 'CHART'];
+const links = ['Dashboard', 'Members', 'Trainers', 'Memberships', 'Payments', 'Plans'];
+const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS'];
 let state = loadWorkspace();
 let route = { view: 'Dashboard', filter: '' };
 let back = [], forward = [], period = '6';
@@ -31,7 +31,7 @@ const shortDate = date => {
   return formatted.split(/[ ,]/).filter(Boolean).slice(0, 2).join(' ');
 };
 const btn = (label, action, id = '', classes = '') => '<button type="button" class="' + classes +
-  '" data-action="' + action + '" data-id="' + esc(id) + '">' + (classes.includes('calendar-action') ? icon('PLANS') : ['new-member', 'new-trainer', 'new-subscription', 'new-plan'].includes(action) ? icon('PLUS') : action === 'pick-payment' ? icon('PAYMENTS') : '') + esc(label) + '</button>';
+  '" data-action="' + action + '" data-id="' + esc(id) + '">' + (classes.includes('view-link') ? '' : classes.includes('calendar-action') ? icon('PLANS') : ['new-member', 'new-trainer', 'new-subscription', 'new-plan'].includes(action) ? icon('PLUS') : action === 'pick-payment' ? icon('PAYMENTS') : '') + esc(label) + (classes.includes('view-link') ? icon('ARROW') : '') + '</button>';
 const options = (items, value) => items.map(([key, label]) => '<option value="' + esc(key) + '"' +
   (String(key) === String(value) ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
 const select = (field, title, items, value, placeholder = '') => {
@@ -132,9 +132,9 @@ function dashboard() {
   const ceiling = Math.ceil(highest / step) * step;
   const compactBar = n => n === 0 ? '0' : n >= 100000 ? (n / 100000).toFixed(1).replace(/\.0$/, '') + 'L' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n));
   const chart = groups.map((group, index) => {
-    const label = new Intl.DateTimeFormat(s.locale || 'en', { month: 'short', timeZone: 'UTC' }).format(new Date(group.month + '-01T00:00:00Z'));
+    const label = new Intl.DateTimeFormat(s.locale || 'en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(group.month + '-01T00:00:00Z'));
     return '<button type="button" data-action="month" data-id="' + group.month + '" aria-label="' + label + ' ' + group.month.slice(0, 4) + ', ' + moneyTotals(group.totalsByCurrency, s) + ', ' +
-      group.records.length + ' payments"' + (index === groups.length - 1 ? ' class="current-month"' : '') + '><span class="bar-track"><span class="bar" data-val="' + compactBar(group.total) + '" style="--bar-height:' + group.total / ceiling * 100 + '%"></span></span><span class="month-label">' + label + '</span></button>';
+      group.records.length + ' payments"' + (index === groups.length - 1 ? ' class="current-month"' : '') + '><span class="bar-track"><span class="bar' + (group.total === 0 ? ' zero' : '') + '" data-val="' + compactBar(group.total) + '" style="--bar-height:' + group.total / ceiling * 100 + '%"></span></span><span class="month-label">' + label + '</span></button>';
   }).join('');
   const queue = state.subscriptions.filter(sub => status(sub, date) === 'Expiring').sort((a, b) => a.end.localeCompare(b.end));
   const later = state.subscriptions.filter(sub => sub.end > offset(date, 7)).sort((a, b) => a.end.localeCompare(b.end))[0];
@@ -166,10 +166,10 @@ function dashboard() {
     '<button type="button" data-action="expand-revenue" aria-label="Expand revenue overview">' + icon('ARROW_UP_RIGHT') + '</button></div></div>' +
     '<div class="chart"><div class="axis" aria-hidden="true">' + Array.from({length:6}, (_, i) => '<span>' + compactBar(ceiling * (5 - i) / 5) + '</span>').join('') + '</div><div class="plot">' + chart + '</div></div></section></div>' +
     '<section class="panel queue"><div class="panel-head">' + heading('Renewal queue', 'PLANS') + '<span title="All unpaid subscriptions in this workspace">' + btn('Unpaid (' + unpaid + ')', 'filter-subscriptions', 'Unpaid') + '</span>' +
-    btn('View all (' + queue.length + ')', 'filter-subscriptions', 'Expiring') + '</div>' + queueRows +
+    btn('View all (' + queue.length + ')', 'filter-subscriptions', 'Expiring', 'view-link') + '</div>' + queueRows +
     (queue.length < 5 ? '<p class="muted">Renewal outlook · ' + (later ? 'Next after the queue ' + dateText(later.end, s) : 'No later expirations scheduled') + '</p>' : '') +
-    '<div class="renewal-foot"><span>' + queue.length + ' renewals pending</span><span>Next due: ' + (queue.length ? shortDate(queue[0].end) : '—') + '</span></div></section></div>' +
-    '<section class="panel activity"><div class="panel-head">' + heading('Recent activity', 'ACTIVITY') + '' + btn('View all', 'activity') + '</div>' +
+    '<div class="renewal-foot"><span>' + icon('CLOCK') + ' ' + queue.length + ' renewals pending</span><span>Next due: ' + (queue.length ? shortDate(queue[0].end) : '—') + '</span></div></section></div>' +
+    '<section class="panel activity"><div class="panel-head">' + heading('Recent activity', 'ACTIVITY') + '' + btn('View all', 'activity', '', 'view-link') + '</div>' +
     state.activity.slice(0, 4).map(activityRow).join('') + '</section>';
 }
 
@@ -730,7 +730,20 @@ $('#settings').setAttribute('aria-label', 'Settings');
 $('#close').innerHTML = icon('CLOSE');
 $('#rail-toggle').innerHTML = icon('SIDEBAR');
 document.querySelector('.toolbar search').insertAdjacentHTML('afterbegin', icon('SEARCH'));
-$('#export-icon').innerHTML = icon('EXPORT');
+$('#export-workspace').innerHTML = icon('EXPORT') + 'Export';
+$('#export-workspace').addEventListener('click', () => {
+  const settings = state.settings;
+  const lines = [
+    'GymStack Demo workspace', 'Members: ' + state.members.length,
+    'Trainers: ' + state.trainers.length, 'Subscriptions: ' + state.subscriptions.length,
+    'Payments: ' + state.payments.length,
+    'All-time collected: ' + moneyTotals(totalsByCurrency(state.payments), settings),
+    '', 'Payments', ...[...state.payments].sort((a,b) => b.date.localeCompare(a.date))
+      .map(record => [record.receiptCode || record.id,dateText(record.date,settings),
+        name(byId('subscriptions',record.subscription)?.member),record.method,money(record.amount,record.currency,settings)].join(' · '))
+  ];
+  downloadFile('gymstack-demo-summary.txt','text/plain;charset=utf-8',lines.join('\n'));
+});
 $('#exports').innerHTML = [['members','Members'],['trainers','Trainers'],['subscriptions','Subscriptions'],['payments','Payments'],['plans','Plans']]
   .map(([id,label]) => btn(label + ' CSV', 'export-csv', id)).join('');
 $('#rail-toggle').addEventListener('click', event => {

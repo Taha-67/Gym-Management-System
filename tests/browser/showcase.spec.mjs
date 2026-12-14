@@ -11,6 +11,10 @@ const recordAction = async (page, record, name) => {
   await button(page.getByRole('group', { name: 'Selected record actions' }), name).click();
 };
 const nav = (page, name) => button(page.getByRole('navigation', { name: 'Workspace' }), name);
+async function openReports(page) {
+  await page.locator('.toolbar-menu summary').click();
+  await button(page.locator('#workspace-actions'), 'Reports').click();
+}
 const select = async (locator, label) => {
   const value = await locator.getByRole('option', { name: label }).getAttribute('value');
   await locator.selectOption(value);
@@ -298,9 +302,10 @@ test('the seven demo tabs share the same photographic hero at each viewport size
       return [x + window.scrollX, y + window.scrollY, width, height];
     });
     const expected = await geometry();
-    expect(photo[0]).toContain('gym.webp');
+    expect(photo[0]).toContain('dashboard-gym.png');
     for (const name of ['Members', 'Trainers', 'Memberships', 'Payments', 'Plans', 'Reports']) {
-      await page.locator('#navigation').getByRole('button', { name, exact: true }).click();
+      if (name === 'Reports') await openReports(page);
+      else await nav(page, name).click();
       await expect(banner.getByRole('heading', { name, exact: true })).toBeVisible();
       expect(await geometry()).toEqual(expected);
       expect(await banner.evaluate(node => {
@@ -373,7 +378,7 @@ test('v1.4.0 i18n, branded receipts, CSV import and reports work cleanly in brow
   await expect(row(page, 'Elena Vance')).toBeVisible();
 
   // Reports navigation & category switching + Axe accessibility verification
-  await nav(page, 'Reports').click();
+  await openReports(page);
   for (const label of ['Memberships & plans', 'Renewals & unpaid pipeline', 'Payment & tax ledger', 'Revenue & collections']) {
     await button(page, label).click();
     await expect(page.locator('main table').first()).toBeVisible();

@@ -402,3 +402,56 @@ dialog { width:min(512px,calc(100% - 20px)); background:var(--glass-reflection),
 .opening-days { display:flex; flex-wrap:wrap; gap:8px }
 .dialog-inner .opening-days input { width:18px; height:18px; min-height:0; padding:0 }
 @media(max-width:420px) { .settings-fields { grid-template-columns:1fr } }
+
+/* v1.3.0 uses 68/32 Dashboard columns and a 24/24/52 summary row (JavaFX Dashboard). */
+.dashboard-grid { grid-template-columns:minmax(0,68fr) minmax(0,32fr) }
+#workspace-actions { display:grid; gap:4px }
+#export-workspace { display:inline-flex; align-items:center; gap:7px; height:38px; padding:0 12px; border-radius:10px; background:#171c1d; white-space:nowrap }
+#export-workspace .glyph { color:#a2a7a7 }
+#renewal-alert { min-width:61px }
+.toolbar .brand { font-size:21px }
+aside nav { gap:6px }
+aside button { min-height:40.5px }
+#settings { border:0; position:relative; margin-top:10px }
+#settings::before { content:""; position:absolute; inset:-10px 0 auto; border-top:1px solid #303d38 }
+.banner h1 { line-height:1.2 }
+.banner-actions { align-content:start }
+.summary-row>.panel { min-height:124px; padding-top:20px }
+.membership-total { padding-top:11px }
+.statuses button { font-weight:400 }
+.status-count,.status-pct { font:11px ui-monospace,Consolas,monospace }
+.dashboard-main>.panel { padding:9px 14px 7px 15px }
+.chart { height:clamp(106px,calc(48svh - 247px),190px); padding-top:16px; margin-top:8px; grid-template-columns:25px minmax(0,1fr) }
+.axis { margin-block:-8px -5px }
+.plot::before { inset:0 0 20px }
+.revenue-controls select { min-width:142px }
+.queue { padding:9px 13px 8px 14px }
+.queue .panel-head { min-height:34px; gap:5px }
+.queue .panel-head button,.activity .panel-head button { font-size:12px; font-weight:400 }
+.renewal-foot .glyph,.view-link .glyph { width:16px; height:16px; color:var(--sage) }
+.view-link .glyph { margin-left:6px }
+.queue-person small { color:#d5ded6 }
+.activity-row { min-height:38px }
+@media(min-width:1194px) and (min-height:765px) {
+ .banner { padding-top:18px }
+ .banner-actions { bottom:16px }
+}
+@media(max-width:1193px) { .dashboard-grid { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:675px) {
+ #renewal-alert { min-width:35px }
+ #export-workspace { grid-column:4; grid-row:2; height:34px; padding:0 5px; font-size:11px }
+ #settings::before { display:none }
+ aside button { min-height:32px }
+ .revenue-controls select { min-width:0 }
+}
+
+body { --gym-scene:url(../assets/dashboard-gym.png); --glass-face:linear-gradient(to bottom right,rgba(30,37,37,.94),rgba(18,23,24,.98) 67%) }
+.summary-row>.panel.membership-card { grid-template-columns:170px minmax(0,1fr); padding-top:0 }
+.summary-row h2 { gap:10px }
+.membership-statuses { padding-top:6px; padding-bottom:6px }
+.view-link,.renewal-foot span:first-child { display:inline-flex; align-items:center; white-space:nowrap }
+.view-link { gap:2px }
+.renewal-foot span:first-child { gap:6px }
+.chart .bar.zero { background:transparent }
+@media(min-width:901px) { aside { height:calc(100% + 21px) } }
+@media(max-width:675px) { .summary-row>.panel.membership-card { grid-template-columns:auto minmax(0,1fr) } }
