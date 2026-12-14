@@ -372,7 +372,13 @@ public final class OperationsStore {
             Staff actor = authorize(connection, session, Role.OWNER);
             try (var select = command(connection, "SELECT * FROM operations_staff WHERE id = ?", id);
                  var row = select.executeQuery()) {
-                if (!row.next() || Role.OWNER.name().equals(row.getString("role"))) {
+                if (!row.next()) {
+                    throw new GymException("Choose a staff account.");
+                }
+                if (Role.OWNER.name().equals(row.getString("role"))) {
+                    if (!enabled && countActiveOwners(connection) <= 1) {
+                        throw new GymException("The active owner account cannot be disabled.");
+                    }
                     throw new GymException("Choose a staff account.");
                 }
                 Staff account = staff(row);
@@ -658,7 +664,7 @@ public final class OperationsStore {
         synchronized (store) {
             var file = store.databaseFile();
             if (!Files.isRegularFile(file)) throw new IOException("The workspace database is unavailable.");
-            try (Connection connection = SqliteDatabase.open(file, readOnly)) {
+            try (Connection connection = store.openDatabase(readOnly)) {
                 if (!exists(connection, "SELECT 1 FROM metadata WHERE key = 'workspace_kind' AND value = ?", kind)) {
                     throw new IOException("The selected workspace database does not match.");
                 }
@@ -675,6 +681,14 @@ public final class OperationsStore {
             } catch (SQLException failure) {
                 throw new IOException("Could not read or update operations data.", failure);
             }
+        }
+    }
+
+    private static int countActiveOwners(Connection connection) throws SQLException {
+        try (var query = command(connection, "SELECT COUNT(*) FROM operations_staff WHERE role = ? AND enabled = 1",
+                Role.OWNER.name());
+             var rows = query.executeQuery()) {
+            return rows.next() ? rows.getInt(1) : 0;
         }
     }
 

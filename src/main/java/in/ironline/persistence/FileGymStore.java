@@ -17,46 +17,300 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/** SQLite-backed workspace store with safe .ser migration, settings inclusion, rolling backups, and verified restore. */
+/** SQLite-backed workspace store with encrypted Live storage, DPAPI/passphrase key envelopes, safe migration, rolling backups, and verified restore. */
 public final class FileGymStore implements GymStore {
     public static final int SCHEMA_VERSION = SqliteDatabase.SCHEMA_VERSION;
     public static final int MAX_AUTO_BACKUPS = 10;
+    public static final int MIN_PASSPHRASE_LENGTH = 10;
     private static final DateTimeFormatter BACKUP_STAMP =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(ZoneOffset.UTC);
     private static final List<String> PROTECTED_NAMES = List.of(
             "demo.db", "gym.db", "demo.ser", "gym.ser",
+            "live-key.enc",
             "demo-settings.properties", "live-settings.properties",
-            "workspace.txt", "window.properties", "application.lock"
+            "workspace.txt", "window.properties", "application.lock",
+            "demo.db-wal", "demo.db-shm", "demo.db-journal",
+            "gym.db-wal", "gym.db-shm", "gym.db-journal"
     );
+
+    public enum KeyUnlockRequirement {
+        NONE,
+        INITIAL_PASSPHRASE_SETUP,
+        PASSPHRASE_REQUIRED,
+        RECOVERY_KEY_REQUIRED,
+        KEY_ENVELOPE_MISSING,
+        CORRUPT_KEY_ENVELOPE
+    }
+
+    public static final class WorkspaceKeyRequiredException extends IOException {
+        private final KeyUnlockRequirement requirement;
+
+        public WorkspaceKeyRequiredException(KeyUnlockRequirement requirement, String message) {
+            super(message);
+            this.requirement = requirement;
+        }
+
+        public WorkspaceKeyRequiredException(KeyUnlockRequirement requirement, String message, Throwable cause) {
+            super(message, cause);
+            this.requirement = requirement;
+        }
+
+        public KeyUnlockRequirement requirement() {
+            return requirement;
+        }
+    }
 
     private final Path directory;
     private final boolean demo;
     private final Path dbFile;
+    private final Path keyFile;
     private final Path legacyFile;
     private final Path legacyArchiveDir;
     private final Path settingsFile;
     private final Path backupDir;
     private final Path corruptArchiveDir;
+    private final Path preEncryptionBackupDir;
+    private byte[] unlockedDek;
+    private char[] pendingRecoveryKey;
 
     public FileGymStore(Path directory, boolean demo) {
         this.directory = directory.toAbsolutePath().normalize();
         this.demo = demo;
         this.dbFile = this.directory.resolve(demo ? "demo.db" : "gym.db");
+        this.keyFile = this.directory.resolve("live-key.enc");
         this.legacyFile = this.directory.resolve(demo ? "demo.ser" : "gym.ser");
         this.legacyArchiveDir = this.directory.resolve("legacy");
         this.settingsFile = this.directory.resolve(demo ? "demo-settings.properties" : "live-settings.properties");
         this.backupDir = this.directory.resolve("backups").resolve(demo ? "demo" : "live");
         this.corruptArchiveDir = this.backupDir.resolve("preserved-corrupt");
+        this.preEncryptionBackupDir = this.backupDir.resolve("pre-encryption");
     }
 
     public Path databaseFile() { return dbFile; }
+    public Path keyEnvelopeFile() { return keyFile; }
     public Path legacyFile() { return legacyFile; }
     public Path legacyArchiveDirectory() { return legacyArchiveDir; }
     public Path settingsFile() { return settingsFile; }
     public Path backupDirectory() { return backupDir; }
     public Path preservedCorruptDirectory() { return corruptArchiveDir; }
+    public Path preEncryptionBackupDirectory() { return preEncryptionBackupDir; }
     public String workspaceKind() { return demo ? "demo" : "live"; }
     public boolean isDemo() { return demo; }
+    public boolean isEncryptedWorkspace() { return !demo; }
+
+    public synchronized boolean isKeyUnlocked() {
+        return demo || (unlockedDek != null && unlockedDek.length == SqliteDatabase.DEK_BYTES);
+    }
+
+    public synchronized KeyEnvelope.ProtectionMode protectionMode() throws IOException {
+        if (demo || !Files.isRegularFile(keyFile)) return null;
+        return KeyEnvelope.load(keyFile, "live").mode();
+    }
+
+    public synchronized KeyUnlockRequirement keyUnlockRequirement() {
+        if (demo || isKeyUnlocked()) return KeyUnlockRequirement.NONE;
+        if (!Files.exists(keyFile)) {
+            try {
+                if (Files.exists(dbFile) && Files.size(dbFile) >= 16 && !SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+                    return KeyUnlockRequirement.KEY_ENVELOPE_MISSING;
+                }
+            } catch (IOException ignored) {
+                return KeyUnlockRequirement.CORRUPT_KEY_ENVELOPE;
+            }
+            return WindowsDataProtection.isDpapiAvailable()
+                    ? KeyUnlockRequirement.NONE
+                    : KeyUnlockRequirement.INITIAL_PASSPHRASE_SETUP;
+        }
+        try {
+            KeyEnvelope envelope = KeyEnvelope.load(keyFile, "live");
+            if (envelope.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+                return KeyUnlockRequirement.PASSPHRASE_REQUIRED;
+            }
+            return WindowsDataProtection.isDpapiAvailable()
+                    ? KeyUnlockRequirement.NONE
+                    : KeyUnlockRequirement.RECOVERY_KEY_REQUIRED;
+        } catch (IOException corrupt) {
+            return KeyUnlockRequirement.CORRUPT_KEY_ENVELOPE;
+        }
+    }
+
+    public synchronized void lockWorkspaceKey() {
+        clearArray(unlockedDek);
+        unlockedDek = null;
+        clearChars(pendingRecoveryKey);
+        pendingRecoveryKey = null;
+    }
+
+    /** Returns and immediately wipes the newly generated Recovery Key shown once after key initialization or rotation. */
+    public synchronized char[] consumePendingRecoveryKey() {
+        if (pendingRecoveryKey == null) return null;
+        char[] copy = Arrays.copyOf(pendingRecoveryKey, pendingRecoveryKey.length);
+        clearChars(pendingRecoveryKey);
+        pendingRecoveryKey = null;
+        return copy;
+    }
+
+    /** Initializes a fresh or migrating Live key envelope with a required Workspace Passphrase (macOS/Linux or optional Windows mode). */
+    public synchronized char[] setupLiveWithPassphrase(char[] passphrase) throws IOException {
+        if (demo) throw new IOException("Demo workspace does not use workspace encryption.");
+        validatePassphrase(passphrase);
+        if (Files.isRegularFile(keyFile)) {
+            unlockWithPassphrase(passphrase);
+            return null;
+        }
+        byte[] dek = KeyEnvelope.generateDek();
+        char[] recoveryKey = KeyEnvelope.generateRecoveryKey().toCharArray();
+        try {
+            KeyEnvelope envelope = KeyEnvelope.createWithPassphraseAndRecovery("live", dek, passphrase, recoveryKey);
+            envelope.save(keyFile);
+            setUnlockedDek(dek);
+            setPendingRecoveryKey(recoveryKey);
+            return Arrays.copyOf(recoveryKey, recoveryKey.length);
+        } catch (Throwable failure) {
+            clearArray(dek);
+            throw failure;
+        } finally {
+            clearChars(recoveryKey);
+        }
+    }
+
+    public synchronized void unlockWithPassphrase(char[] passphrase) throws IOException {
+        if (demo) return;
+        if (passphrase == null || passphrase.length == 0) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
+                    "Enter the Live workspace passphrase.");
+        }
+        if (!Files.isRegularFile(keyFile)) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.KEY_ENVELOPE_MISSING,
+                    "Workspace key file (live-key.enc) is missing.");
+        }
+        KeyEnvelope envelope = loadEnvelopeStrict();
+        byte[] dek;
+        try {
+            dek = envelope.unwrapWithPassphrase(passphrase);
+        } catch (IOException failure) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
+                    failure.getMessage(), failure);
+        }
+        verifyKeyAgainstExistingDbIfEncrypted(dek);
+        setUnlockedDek(dek);
+        clearArray(dek);
+    }
+
+    public synchronized boolean verifyRecoveryKey(char[] recoveryKey) throws IOException {
+        if (demo) return false;
+        if (!Files.isRegularFile(keyFile)) return false;
+        KeyEnvelope envelope = loadEnvelopeStrict();
+        try {
+            byte[] dek = envelope.unwrapWithRecoveryKey(recoveryKey);
+            clearArray(dek);
+            return true;
+        } catch (IOException invalid) {
+            return false;
+        }
+    }
+
+    public synchronized void unlockWithRecoveryKey(char[] recoveryKey, char[] replacementPassphrase) throws IOException {
+        if (demo) return;
+        if (recoveryKey == null || recoveryKey.length == 0) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.RECOVERY_KEY_REQUIRED,
+                    "Enter your GymStack Recovery Key.");
+        }
+        KeyEnvelope envelope = loadEnvelopeStrict();
+        byte[] dek = envelope.unwrapWithRecoveryKey(recoveryKey);
+        try {
+            verifyKeyAgainstExistingDbIfEncrypted(dek);
+            if (replacementPassphrase != null && replacementPassphrase.length > 0) {
+                validatePassphrase(replacementPassphrase);
+                envelope.withPassphrase(dek, replacementPassphrase, recoveryKey).save(keyFile);
+            } else if (envelope.mode() == KeyEnvelope.ProtectionMode.DPAPI_WITH_RECOVERY
+                    && WindowsDataProtection.isDpapiAvailable()) {
+                // Re-wrap DPAPI slot for the current Windows user after cross-machine Recovery Key unlock.
+                envelope.withDpapi(dek, recoveryKey).save(keyFile);
+            }
+            setUnlockedDek(dek);
+        } finally {
+            clearArray(dek);
+        }
+    }
+
+    /** Switches protection mode to mandatory Passphrase+Recovery (removing DPAPI bypass slot) and optionally rotates the DB DEK. */
+    public synchronized char[] enablePassphraseProtection(char[] newPassphrase, boolean rotateDek) throws IOException {
+        if (demo) throw new IOException("Demo workspace does not use encryption.");
+        validatePassphrase(newPassphrase);
+        byte[] currentDek = ensureLiveDekUnlocked();
+        byte[] targetDek = rotateDek ? KeyEnvelope.generateDek() : Arrays.copyOf(currentDek, currentDek.length);
+        char[] newRecovery = KeyEnvelope.generateRecoveryKey().toCharArray();
+        try {
+            KeyEnvelope newEnvelope = KeyEnvelope.createWithPassphraseAndRecovery("live", targetDek, newPassphrase, newRecovery);
+            applyKeyTransition(currentDek, targetDek, newEnvelope, rotateDek);
+            clearChars(pendingRecoveryKey);
+            pendingRecoveryKey = null;
+            return Arrays.copyOf(newRecovery, newRecovery.length);
+        } finally {
+            clearArray(currentDek);
+            clearArray(targetDek);
+            clearChars(newRecovery);
+        }
+    }
+
+    /** Switches protection mode to Windows DPAPI+Recovery and optionally rotates the DB DEK. */
+    public synchronized char[] switchToDpapiProtection(boolean rotateDek) throws IOException {
+        if (demo) throw new IOException("Demo workspace does not use encryption.");
+        if (!WindowsDataProtection.isDpapiAvailable()) {
+            throw new IOException("Windows Data Protection (DPAPI) is not available on this operating system.");
+        }
+        byte[] currentDek = ensureLiveDekUnlocked();
+        byte[] targetDek = rotateDek ? KeyEnvelope.generateDek() : Arrays.copyOf(currentDek, currentDek.length);
+        char[] newRecovery = KeyEnvelope.generateRecoveryKey().toCharArray();
+        try {
+            KeyEnvelope newEnvelope = KeyEnvelope.createWithDpapiAndRecovery("live", targetDek, newRecovery);
+            applyKeyTransition(currentDek, targetDek, newEnvelope, rotateDek);
+            clearChars(pendingRecoveryKey);
+            pendingRecoveryKey = null;
+            return Arrays.copyOf(newRecovery, newRecovery.length);
+        } finally {
+            clearArray(currentDek);
+            clearArray(targetDek);
+            clearChars(newRecovery);
+        }
+    }
+
+    /** Rotates both the 256-bit ChaCha20 database DEK and the 160-bit Recovery Key, preserving a verified backup. */
+    public synchronized char[] rotateEncryptionAndRecoveryKey(char[] passphraseIfPassphraseMode) throws IOException {
+        if (demo) throw new IOException("Demo workspace does not use encryption.");
+        byte[] currentDek = ensureLiveDekUnlocked();
+        KeyEnvelope currentEnvelope = loadEnvelopeStrict();
+        byte[] newDek = KeyEnvelope.generateDek();
+        char[] newRecovery = KeyEnvelope.generateRecoveryKey().toCharArray();
+        try {
+            KeyEnvelope newEnvelope;
+            if (currentEnvelope.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+                validatePassphrase(passphraseIfPassphraseMode);
+                newEnvelope = KeyEnvelope.createWithPassphraseAndRecovery("live", newDek, passphraseIfPassphraseMode, newRecovery);
+            } else {
+                newEnvelope = KeyEnvelope.createWithDpapiAndRecovery("live", newDek, newRecovery);
+            }
+            applyKeyTransition(currentDek, newDek, newEnvelope, true);
+            clearChars(pendingRecoveryKey);
+            pendingRecoveryKey = null;
+            return Arrays.copyOf(newRecovery, newRecovery.length);
+        } finally {
+            clearArray(currentDek);
+            clearArray(newDek);
+            clearChars(newRecovery);
+        }
+    }
+
+    /** Package-private connection opener so OperationsStore shares active DEK lifecycle cleanly without duplicating keys. */
+    synchronized java.sql.Connection openDatabase(boolean readOnly) throws IOException, java.sql.SQLException {
+        byte[] key = activeKeyOrNull();
+        try {
+            return SqliteDatabase.open(dbFile, readOnly, key);
+        } finally {
+            clearArray(key);
+        }
+    }
 
     public static String workspaceFingerprint(GymData data, WorkspaceSettings settings, boolean demo) {
         return (demo ? "demo:" : "live:") + SqliteDatabase.contentDigest(data, settings);
@@ -64,7 +318,12 @@ public final class FileGymStore implements GymStore {
 
     @Override
     public synchronized Map<String, Integer> receiptHighWaterMarks() throws IOException {
-        return SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind());
+        byte[] key = activeKeyIfDbExists();
+        try {
+            return SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind(), key);
+        } finally {
+            clearArray(key);
+        }
     }
 
     public boolean hasLegacyArchive() {
@@ -78,25 +337,35 @@ public final class FileGymStore implements GymStore {
         return state == null ? null : state.data();
     }
 
-    /** Loads records and business settings together, performing safe migration or v1->v2 upgrade when needed. */
+    /** Loads records and business settings together, performing safe v1.6 plaintext->encrypted migration, .ser migration, or schema upgrade when needed. */
     public synchronized WorkspaceState loadWorkspace() throws IOException {
         cleanupStaleTempFiles();
         if (Files.exists(dbFile)) {
-            var snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-            String statusWarning = null;
-            if (Files.exists(legacyFile)) {
-                statusWarning = reconcileStrayLegacyFile(snapshot);
+            if (!demo && SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+                return migratePlaintextDbToEncrypted();
             }
-            if (snapshot.schemaVersion() < SCHEMA_VERSION) {
-                int priorVersion = snapshot.schemaVersion();
-                writeBackup(BackupEntry.Kind.SAFETY, "safety");
-                SettingsLoadResult imported = readSettingsFallback();
-                SqliteDatabase.upgradeToCurrentSchema(dbFile, demo, imported.settings());
-                snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-                return new WorkspaceState(snapshot.data(), snapshot.settings(),
-                        priorVersion < 2 && imported.unreadableFallback(), statusWarning);
+            byte[] key = activeKeyOrNull();
+            try {
+                var snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind(), key);
+                String statusWarning = null;
+                if (Files.exists(legacyFile)) {
+                    statusWarning = reconcileStrayLegacyFile(snapshot);
+                }
+                if (snapshot.schemaVersion() < SCHEMA_VERSION) {
+                    int priorVersion = snapshot.schemaVersion();
+                    writeBackup(BackupEntry.Kind.SAFETY, "safety");
+                    SettingsLoadResult imported = readSettingsFallback();
+                    SqliteDatabase.upgradeToCurrentSchema(dbFile, demo, imported.settings(), key);
+                    snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind(), key);
+                    if (!demo) archivePlaintextLiveSettingsIfPresent();
+                    return new WorkspaceState(snapshot.data(), snapshot.settings(),
+                            priorVersion < 2 && imported.unreadableFallback(), statusWarning);
+                }
+                if (!demo) archivePlaintextLiveSettingsIfPresent();
+                return new WorkspaceState(snapshot.data(), snapshot.settings(), false, statusWarning);
+            } finally {
+                clearArray(key);
             }
-            return new WorkspaceState(snapshot.data(), snapshot.settings(), false, statusWarning);
         }
         if (Files.exists(legacyFile)) {
             return migrateLegacyArchive();
@@ -110,49 +379,84 @@ public final class FileGymStore implements GymStore {
         if (!Files.exists(dbFile)) {
             settings = readSettingsFallback().settings();
         }
-        SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
+        byte[] key = activeKeyOrNull();
+        try {
+            SqliteDatabase.save(dbFile, data, settings, demo, Map.of(), false, key);
+            if (!demo) archivePlaintextLiveSettingsIfPresent();
+        } finally {
+            clearArray(key);
+        }
     }
 
     @Override
     public synchronized void reset(GymData data) throws IOException {
-        SqliteDatabase.save(dbFile, data, null, demo, Map.of(), demo);
+        byte[] key = activeKeyOrNull();
+        try {
+            SqliteDatabase.save(dbFile, data, null, demo, Map.of(), demo, key);
+            if (!demo) archivePlaintextLiveSettingsIfPresent();
+        } finally {
+            clearArray(key);
+        }
     }
 
-    /** Commits records and settings atomically in SQLite, then syncs the .properties mirror non-fatally. */
+    /** Commits records and settings atomically in SQLite; only Demo syncs a non-secret .properties mirror. */
     public synchronized String saveWithSettings(GymData data, WorkspaceSettings settings) throws IOException {
-        SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
-        return trySyncSettingsMirror(settings);
+        byte[] key = activeKeyOrNull();
+        try {
+            SqliteDatabase.save(dbFile, data, settings, demo, Map.of(), false, key);
+            if (!demo) {
+                archivePlaintextLiveSettingsIfPresent();
+                return null;
+            }
+            return trySyncSettingsMirror(settings);
+        } finally {
+            clearArray(key);
+        }
     }
 
-    /** Commits settings atomically in SQLite, then syncs the .properties mirror non-fatally. */
+    /** Commits settings atomically in SQLite; Live keeps settings strictly inside encrypted gym.db. */
     public synchronized String saveSettings(WorkspaceSettings settings) throws IOException {
-        SqliteDatabase.saveSettingsOnly(dbFile, settings, demo);
-        return trySyncSettingsMirror(settings);
+        byte[] key = activeKeyOrNull();
+        try {
+            SqliteDatabase.saveSettingsOnly(dbFile, settings, demo, key);
+            if (!demo) {
+                archivePlaintextLiveSettingsIfPresent();
+                return null;
+            }
+            return trySyncSettingsMirror(settings);
+        } finally {
+            clearArray(key);
+        }
     }
 
     /** Ensures at least one automatic backup matches the current workspace content digest (records + settings). */
     public synchronized BackupEntry ensureRollingBackup() throws IOException {
         if (!Files.exists(dbFile)) return null;
-        var snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-        String currentDigest = snapshot.metadata().get("content_digest");
-        List<BackupEntry> existing = listBackups();
-        for (BackupEntry entry : existing) {
-            if (entry.kind() == BackupEntry.Kind.AUTO && entry.checksum() == BackupEntry.ChecksumStatus.VERIFIED) {
-                try {
-                    var latestAuto = SqliteDatabase.readAndVerify(entry.file(), workspaceKind());
-                    if (Objects.equals(currentDigest, latestAuto.metadata().get("content_digest"))
-                            && Objects.equals(snapshot.metadata().get("operations_revision"), latestAuto.metadata().get("operations_revision"))) {
-                        return entry;
+        byte[] key = activeKeyOrNull();
+        try {
+            var snapshot = SqliteDatabase.readAndVerify(dbFile, workspaceKind(), key);
+            String currentDigest = snapshot.metadata().get("content_digest");
+            List<BackupEntry> existing = listBackups();
+            for (BackupEntry entry : existing) {
+                if (entry.kind() == BackupEntry.Kind.AUTO && entry.checksum() == BackupEntry.ChecksumStatus.VERIFIED) {
+                    try {
+                        var latestAuto = SqliteDatabase.readAndVerify(entry.file(), workspaceKind(), key);
+                        if (Objects.equals(currentDigest, latestAuto.metadata().get("content_digest"))
+                                && Objects.equals(snapshot.metadata().get("operations_revision"), latestAuto.metadata().get("operations_revision"))) {
+                            return entry;
+                        }
+                    } catch (IOException ignored) {
+                        // Replace unreadable automatic snapshot cleanly with a fresh verified one.
                     }
-                } catch (IOException ignored) {
-                    // Replace unreadable automatic snapshot cleanly with a fresh verified one.
+                    break;
                 }
-                break;
             }
+            BackupEntry created = writeBackup(BackupEntry.Kind.AUTO, "auto");
+            pruneAutoBackups();
+            return created;
+        } finally {
+            clearArray(key);
         }
-        BackupEntry created = writeBackup(BackupEntry.Kind.AUTO, "auto");
-        pruneAutoBackups();
-        return created;
     }
 
     public synchronized BackupEntry createBackup(BackupEntry.Kind kind) throws IOException {
@@ -160,43 +464,80 @@ public final class FileGymStore implements GymStore {
         if (!Files.exists(dbFile)) {
             throw new IOException("No workspace database exists yet to back up.");
         }
-        SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-        String prefix = switch (kind) {
-            case AUTO -> "auto";
-            case MANUAL -> "manual";
-            case SAFETY -> "safety";
-        };
-        BackupEntry created = writeBackup(kind, prefix);
-        if (kind == BackupEntry.Kind.AUTO) pruneAutoBackups();
-        return created;
+        byte[] key = activeKeyOrNull();
+        try {
+            SqliteDatabase.readAndVerify(dbFile, workspaceKind(), key);
+            String prefix = switch (kind) {
+                case AUTO -> "auto";
+                case MANUAL -> "manual";
+                case SAFETY -> "safety";
+            };
+            BackupEntry created = writeBackup(kind, prefix);
+            if (kind == BackupEntry.Kind.AUTO) pruneAutoBackups();
+            return created;
+        } finally {
+            clearArray(key);
+        }
     }
 
-    /** Exports a verified standalone SQLite backup plus sibling .sha256 file outside managed workspace files. */
+    /** Exports a verified standalone backup plus sibling .sha256 (and encrypted .key.enc sidecar for Live portability). */
     public synchronized BackupEntry exportBackupCopy(Path destination) throws IOException {
+        return exportBackupCopy(destination, null);
+    }
+
+    /** Exports a verified standalone backup; optional exportPassphrase creates a portable passphrase-wrapped key sidecar. */
+    public synchronized BackupEntry exportBackupCopy(Path destination, char[] exportPassphrase) throws IOException {
         if (!Files.exists(dbFile)) {
             throw new IOException("No workspace database exists yet to export.");
         }
         Path target = validateExportDestination(destination);
         Path shaTarget = target.resolveSibling(target.getFileName() + ".sha256");
+        Path keyTarget = target.resolveSibling(target.getFileName() + ".key.enc");
         Files.createDirectories(target.getParent());
-        SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-
-        Path staged = Files.createTempFile(target.getParent(), "gymstack-export-", ".tmp");
-        Path stagedSha = target.resolveSibling(staged.getFileName() + ".sha256");
+        byte[] sourceKey = activeKeyOrNull();
+        byte[] exportKey = sourceKey;
+        KeyEnvelope exportEnvelope = null;
+        if (!demo && exportPassphrase != null && exportPassphrase.length > 0) {
+            validatePassphrase(exportPassphrase);
+            exportKey = KeyEnvelope.generateDek();
+            char[] backupRecovery = KeyEnvelope.generateRecoveryKey().toCharArray();
+            try {
+                exportEnvelope = KeyEnvelope.createWithPassphraseAndRecovery("live", exportKey, exportPassphrase, backupRecovery);
+            } finally {
+                clearChars(backupRecovery);
+            }
+        }
         try {
-            SqliteDatabase.vacuumInto(dbFile, staged);
-            SqliteDatabase.readAndVerify(staged, workspaceKind());
-            String hash = sha256Hex(staged);
-            Files.writeString(stagedSha, hash + "  " + target.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
-            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            SqliteDatabase.restrictOwnerOnly(target);
-            SqliteDatabase.restrictOwnerOnly(shaTarget);
-            return new BackupEntry(target, BackupEntry.Kind.MANUAL, Files.getLastModifiedTime(target).toInstant(),
-                    Files.size(target), BackupEntry.ChecksumStatus.VERIFIED);
+            SqliteDatabase.readAndVerify(dbFile, workspaceKind(), sourceKey);
+
+            Path staged = Files.createTempFile(target.getParent(), "gymstack-export-", ".tmp");
+            Path stagedSha = target.resolveSibling(staged.getFileName() + ".sha256");
+            try {
+                SqliteDatabase.vacuumInto(dbFile, sourceKey, staged, exportKey);
+                SqliteDatabase.readAndVerify(staged, workspaceKind(), exportKey);
+                String hash = sha256Hex(staged);
+                Files.writeString(stagedSha, hash + "  " + target.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
+                Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                if (!demo) {
+                    if (exportEnvelope != null) {
+                        exportEnvelope.save(keyTarget);
+                    } else if (Files.isRegularFile(keyFile)) {
+                        KeyEnvelope.load(keyFile, "live").save(keyTarget);
+                    }
+                    SqliteDatabase.restrictOwnerOnly(keyTarget);
+                }
+                SqliteDatabase.restrictOwnerOnly(target);
+                SqliteDatabase.restrictOwnerOnly(shaTarget);
+                return new BackupEntry(target, BackupEntry.Kind.MANUAL, Files.getLastModifiedTime(target).toInstant(),
+                        Files.size(target), BackupEntry.ChecksumStatus.VERIFIED);
+            } finally {
+                Files.deleteIfExists(staged);
+                Files.deleteIfExists(stagedSha);
+            }
         } finally {
-            Files.deleteIfExists(staged);
-            Files.deleteIfExists(stagedSha);
+            if (exportKey != sourceKey) clearArray(exportKey);
+            clearArray(sourceKey);
         }
     }
 
@@ -220,6 +561,10 @@ public final class FileGymStore implements GymStore {
     }
 
     public synchronized WorkspaceState validateBackup(Path source) throws IOException {
+        return validateBackup(source, null);
+    }
+
+    public synchronized WorkspaceState validateBackup(Path source, char[] backupCredential) throws IOException {
         Path file = source.toAbsolutePath().normalize();
         if (!Files.isRegularFile(file) || Files.size(file) == 0) {
             throw new IOException("Selected backup file is empty or does not exist.");
@@ -228,40 +573,69 @@ public final class FileGymStore implements GymStore {
         if (checksum == BackupEntry.ChecksumStatus.MISMATCH) {
             throw new IOException("Backup verification failed: SHA-256 checksum does not match " + file.getFileName() + ".");
         }
-        var snapshot = SqliteDatabase.readAndVerify(file, workspaceKind());
-        return new WorkspaceState(snapshot.data(), snapshot.settings(), false);
+        byte[] key = resolveBackupReadKey(file, backupCredential);
+        try {
+            var snapshot = SqliteDatabase.readAndVerify(file, workspaceKind(), key);
+            return new WorkspaceState(snapshot.data(), snapshot.settings(), false);
+        } finally {
+            clearArray(key);
+        }
     }
 
-    /** Restores a verified backup atomically, strictly preserving valid active DBs via mandatory safety backups
-     *  and preserving corrupt DBs before recovery. */
+    /** Restores a verified backup atomically, strictly preserving valid active DBs via mandatory safety backups,
+     *  supporting both encrypted and legacy unencrypted backups, and preserving corrupt DBs before recovery. */
     public synchronized WorkspaceState restoreBackup(Path source) throws IOException {
-        validateBackup(source);
+        return restoreBackup(source, null);
+    }
+
+    public synchronized WorkspaceState restoreBackup(Path source, char[] backupCredential) throws IOException {
+        validateBackup(source, backupCredential);
         Files.createDirectories(directory);
         SqliteDatabase.restrictOwnerOnly(directory);
+        Path normalizedSource = source.toAbsolutePath().normalize();
+        byte[] targetKey = activeKeyOrNull();
+        byte[] backupKey = resolveBackupReadKey(normalizedSource, backupCredential);
         Path staged = Files.createTempFile(directory, (demo ? "demo" : "gym") + "-restore-", ".tmp");
+        Path stagedTarget = Files.createTempFile(directory, (demo ? "demo" : "gym") + "-restore-enc-", ".tmp");
         try {
-            Files.copy(source.toAbsolutePath().normalize(), staged, StandardCopyOption.REPLACE_EXISTING);
-            var stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind());
+            Files.copy(normalizedSource, staged, StandardCopyOption.REPLACE_EXISTING);
+            var stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind(), backupKey);
             if (stagedSnap.schemaVersion() < SCHEMA_VERSION) {
                 SettingsLoadResult imported = readSettingsFallback();
-                SqliteDatabase.upgradeToCurrentSchema(staged, demo, imported.settings());
-                stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind());
+                SqliteDatabase.upgradeToCurrentSchema(staged, demo, imported.settings(), backupKey);
+                stagedSnap = SqliteDatabase.readAndVerify(staged, workspaceKind(), backupKey);
+            }
+
+            Path readyToInstall = staged;
+            if (!demo) {
+                if (backupKey == null) {
+                    // Legacy pre-encryption backup restored into v1.7+ Live workspace: convert to encrypted DB.
+                    SqliteDatabase.vacuumInto(staged, null, stagedTarget, targetKey);
+                    SqliteDatabase.readAndVerify(stagedTarget, workspaceKind(), targetKey);
+                    readyToInstall = stagedTarget;
+                } else if (!Arrays.equals(backupKey, targetKey)) {
+                    // Encrypted backup from another machine or pre-rotation key: rekey cleanly to active DEK.
+                    SqliteDatabase.rekeyDatabase(staged, backupKey, targetKey);
+                    SqliteDatabase.readAndVerify(staged, workspaceKind(), targetKey);
+                }
             }
 
             boolean currentValid = false;
             Map<String, Integer> preservedSequences = Map.of();
             if (Files.exists(dbFile)) {
+                boolean currentPlain = !demo && SqliteDatabase.isPlaintextSqliteFile(dbFile);
+                byte[] inspectKey = currentPlain ? null : targetKey;
                 try {
-                    SqliteDatabase.readAndVerify(dbFile, workspaceKind());
+                    SqliteDatabase.readAndVerify(dbFile, workspaceKind(), inspectKey);
                     currentValid = true;
-                    preservedSequences = SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind());
+                    preservedSequences = SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind(), inspectKey);
                 } catch (IOException corruptOrMismatch) {
                     currentValid = false;
                 }
                 if (currentValid) {
                     // Valid active DB: safety backup MUST succeed or restore aborts without modifying dbFile.
                     try {
-                        writeBackup(BackupEntry.Kind.SAFETY, "safety");
+                        writeBackupWithKey(BackupEntry.Kind.SAFETY, "safety", inspectKey);
                     } catch (IOException safetyFailure) {
                         throw new IOException("Could not create a safety backup before restoring; active database was left untouched. "
                                 + safetyFailure.getMessage(), safetyFailure);
@@ -271,19 +645,28 @@ public final class FileGymStore implements GymStore {
                     preserveCorruptDatabase(dbFile);
                 }
             }
-            SqliteDatabase.mergeReceiptHighWaterMarks(staged, preservedSequences);
+            SqliteDatabase.mergeReceiptHighWaterMarks(readyToInstall, preservedSequences, targetKey);
 
             try {
-                Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(readyToInstall, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(staged, dbFile, StandardCopyOption.REPLACE_EXISTING);
-            SqliteDatabase.restrictOwnerOnly(dbFile);
+                Files.move(readyToInstall, dbFile, StandardCopyOption.REPLACE_EXISTING);
             }
-            var restoredSnap = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-            String mirrorWarning = trySyncSettingsMirror(restoredSnap.settings());
+            SqliteDatabase.restrictOwnerOnly(dbFile);
+            var restoredSnap = SqliteDatabase.readAndVerify(dbFile, workspaceKind(), targetKey);
+            String mirrorWarning;
+            if (!demo) {
+                archivePlaintextLiveSettingsIfPresent();
+                mirrorWarning = null;
+            } else {
+                mirrorWarning = trySyncSettingsMirror(restoredSnap.settings());
+            }
             return new WorkspaceState(restoredSnap.data(), restoredSnap.settings(), false, mirrorWarning);
         } finally {
+            clearArray(targetKey);
+            clearArray(backupKey);
             Files.deleteIfExists(staged);
+            Files.deleteIfExists(stagedTarget);
         }
     }
 
@@ -310,6 +693,7 @@ public final class FileGymStore implements GymStore {
         if (legacyData == null) return null;
         SqliteDatabase.validateDomainIntegrity(legacyData);
 
+        byte[] key = activeKeyOrNull();
         SettingsLoadResult settingsLoad = readSettingsFallback();
         String legacyHash = sha256Hex(legacyFile);
         Files.createDirectories(directory);
@@ -320,22 +704,77 @@ public final class FileGymStore implements GymStore {
             meta.put("migrated_from_legacy", legacyFile.getFileName().toString());
             meta.put("legacy_sha256", legacyHash);
             meta.put("migrated_at", Instant.now().toString());
-            SqliteDatabase.stageCopyVerified(legacyData, settingsLoad.settings(), demo, staged, meta);
+            SqliteDatabase.stageCopyVerified(legacyData, settingsLoad.settings(), demo, staged, meta, key);
 
             if (Files.exists(dbFile)) {
                 throw new IOException("Target database appeared concurrently during legacy migration.");
             }
             Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE);
+            SqliteDatabase.restrictOwnerOnly(dbFile);
+
+            // Preserve original pre-encryption .ser cleanly in legacy/ without deleting user's historical records.
+            archiveLegacyFile(legacyHash, legacyFile.getFileName().toString());
+            if (!demo) archivePlaintextLiveSettingsIfPresent();
+
+            var verified = SqliteDatabase.readAndVerify(dbFile, workspaceKind(), key);
+            return new WorkspaceState(verified.data(), verified.settings(), settingsLoad.unreadableFallback(), null);
         } finally {
+            clearArray(key);
             Files.deleteIfExists(staged);
         }
+    }
 
-        // Only after the new SQLite database is safely committed and verified, archive legacy .ser out of top-level
-        // data/ into legacy/ so older GymStack binaries cannot unknowingly resume stale .ser records on downgrade.
-        archiveLegacyFile(legacyHash, legacyFile.getFileName().toString());
+    /** Crash-safe upgrade from unencrypted v1.x-v1.6.0 Live SQLite DB into ChaCha20 encrypted gym.db. */
+    private WorkspaceState migratePlaintextDbToEncrypted() throws IOException {
+        SqliteDatabase.restrictOwnerOnly(directory);
+        var plainSnap = SqliteDatabase.readAndVerify(dbFile, "live", null);
+        if (plainSnap == null) return null;
+        byte[] key = activeKeyOrNull();
+        try {
+            // Step 1: Preserve verified pre-encryption snapshot outside main dbFile before touching dbFile.
+            preservePreEncryptionDatabase(dbFile);
+            SettingsLoadResult imported = readSettingsFallback();
 
-        var verified = SqliteDatabase.readAndVerify(dbFile, workspaceKind());
-        return new WorkspaceState(verified.data(), verified.settings(), settingsLoad.unreadableFallback(), null);
+            // Step 2: Vacuum plaintext DB into a verified encrypted ChaCha20 temporary database.
+            Path staged = Files.createTempFile(directory, "gym-encrypting-", ".tmp");
+            try {
+                SqliteDatabase.vacuumInto(dbFile, null, staged, key);
+                var encSnap = SqliteDatabase.readAndVerify(staged, "live", key);
+                if (encSnap.schemaVersion() < SCHEMA_VERSION) {
+                    writeBackupFromSource(staged, BackupEntry.Kind.SAFETY, "safety", key);
+                    SqliteDatabase.upgradeToCurrentSchema(staged, false, imported.settings(), key);
+                    encSnap = SqliteDatabase.readAndVerify(staged, "live", key);
+                }
+                if (!SqliteDatabase.equivalent(plainSnap.data(), encSnap.data())) {
+                    throw new IOException("Encrypted database verification failed: record comparison mismatch.");
+                }
+                if (SqliteDatabase.isPlaintextSqliteFile(staged)) {
+                    throw new IOException("Encrypted database verification failed: plaintext header remained.");
+                }
+                // Step 3: Atomically swap verified encrypted DB over dbFile.
+                try {
+                    Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(staged, dbFile, StandardCopyOption.REPLACE_EXISTING);
+                }
+                SqliteDatabase.restrictOwnerOnly(dbFile);
+            } finally {
+                Files.deleteIfExists(staged);
+            }
+
+            // Step 4: Eliminate live plaintext settings mirror after archiving pre-upgrade copy safely.
+            archivePlaintextLiveSettingsIfPresent();
+
+            var finalSnap = SqliteDatabase.readAndVerify(dbFile, "live", key);
+            String warning = null;
+            if (Files.exists(legacyFile)) {
+                warning = reconcileStrayLegacyFile(finalSnap);
+            }
+            return new WorkspaceState(finalSnap.data(), finalSnap.settings(),
+                    plainSnap.schemaVersion() < 2 && imported.unreadableFallback(), warning);
+        } finally {
+            clearArray(key);
+        }
     }
 
     private String reconcileStrayLegacyFile(SqliteDatabase.WorkspaceSnapshot snapshot) throws IOException {
@@ -567,6 +1006,20 @@ public final class FileGymStore implements GymStore {
     }
 
     private BackupEntry writeBackup(BackupEntry.Kind kind, String prefix) throws IOException {
+        byte[] key = activeKeyOrNull();
+        try {
+            return writeBackupWithKey(kind, prefix, key);
+        } finally {
+            clearArray(key);
+        }
+    }
+
+    private BackupEntry writeBackupWithKey(BackupEntry.Kind kind, String prefix, byte[] sourceAndDestKey) throws IOException {
+        return writeBackupFromSource(dbFile, kind, prefix, sourceAndDestKey);
+    }
+
+    private BackupEntry writeBackupFromSource(Path sourceDb, BackupEntry.Kind kind, String prefix,
+                                              byte[] sourceAndDestKey) throws IOException {
         Files.createDirectories(backupDir);
         SqliteDatabase.restrictOwnerOnly(backupDir);
         String name = prefix + "-" + BACKUP_STAMP.format(Instant.now()) + ".db";
@@ -575,8 +1028,8 @@ public final class FileGymStore implements GymStore {
         Path staged = Files.createTempFile(backupDir, "backup-", ".tmp");
         Path stagedSha = backupDir.resolve(staged.getFileName() + ".sha256");
         try {
-            SqliteDatabase.vacuumInto(dbFile, staged);
-            SqliteDatabase.readAndVerify(staged, workspaceKind());
+            SqliteDatabase.vacuumInto(sourceDb, sourceAndDestKey, staged, sourceAndDestKey);
+            SqliteDatabase.readAndVerify(staged, workspaceKind(), sourceAndDestKey);
             String hash = sha256Hex(staged);
             Files.writeString(stagedSha, hash + "  " + name + System.lineSeparator(), StandardCharsets.UTF_8);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -609,7 +1062,9 @@ public final class FileGymStore implements GymStore {
                     for (Path p : stream.toList()) {
                         String name = p.getFileName().toString();
                         if ((name.startsWith("demo-migrating-") || name.startsWith("gym-migrating-")
+                                || name.startsWith("gym-encrypting-")
                                 || name.startsWith("gymdb-") || name.contains("-restore-")
+                                || name.startsWith("live-key-") || name.startsWith("gym-rekey-")
                                 || name.startsWith("settings-") || name.startsWith("workspace-")
                                 || name.startsWith("window-")) && name.endsWith(".tmp")) {
                             Files.deleteIfExists(p);
@@ -685,6 +1140,254 @@ public final class FileGymStore implements GymStore {
         } catch (NoSuchAlgorithmException unreachable) {
             throw new IllegalStateException(unreachable);
         }
+    }
+
+    private byte[] activeKeyIfDbExists() throws IOException {
+        if (demo) return null;
+        if (Files.exists(dbFile) && SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+            return null;
+        }
+        return activeKeyOrNull();
+    }
+
+    private byte[] activeKeyOrNull() throws IOException {
+        if (demo) return null;
+        return ensureLiveDekUnlocked();
+    }
+
+    private byte[] ensureLiveDekUnlocked() throws IOException {
+        if (unlockedDek != null && unlockedDek.length == SqliteDatabase.DEK_BYTES) {
+            return Arrays.copyOf(unlockedDek, unlockedDek.length);
+        }
+        if (!Files.exists(keyFile)) {
+            if (Files.exists(dbFile) && Files.size(dbFile) >= 16 && !SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+                throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.KEY_ENVELOPE_MISSING,
+                        "Encrypted Live database exists, but live-key.enc is missing. "
+                                + "Restore live-key.enc or restore a portable encrypted backup with its Recovery Key.");
+            }
+            if (!WindowsDataProtection.isDpapiAvailable()) {
+                throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.INITIAL_PASSPHRASE_SETUP,
+                        "Set a Live workspace passphrase to initialize database encryption on this system.");
+            }
+            byte[] dek = KeyEnvelope.generateDek();
+            char[] recovery = KeyEnvelope.generateRecoveryKey().toCharArray();
+            try {
+                KeyEnvelope envelope = KeyEnvelope.createWithDpapiAndRecovery("live", dek, recovery);
+                envelope.save(keyFile);
+                setUnlockedDek(dek);
+                setPendingRecoveryKey(recovery);
+                return Arrays.copyOf(dek, dek.length);
+            } finally {
+                clearArray(dek);
+                clearChars(recovery);
+            }
+        }
+
+        KeyEnvelope envelope = loadEnvelopeStrict();
+        if (envelope.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.PASSPHRASE_REQUIRED,
+                    "Enter the Live workspace passphrase to unlock encrypted storage.");
+        }
+        if (!WindowsDataProtection.isDpapiAvailable()) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.RECOVERY_KEY_REQUIRED,
+                    "This encrypted Live workspace uses Windows DPAPI protection, which is unavailable on this OS. "
+                            + "Unlock with your Recovery Key and set a workspace passphrase.");
+        }
+        byte[] dek;
+        try {
+            dek = envelope.unwrapWithDpapi();
+        } catch (IOException dpapiFailure) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.RECOVERY_KEY_REQUIRED,
+                    "Windows could not automatically unwrap the Live key (for example, after moving to another PC or user account). "
+                            + "Unlock using your Recovery Key.",
+                    dpapiFailure);
+        }
+        setUnlockedDek(dek);
+        return dek;
+    }
+
+    private KeyEnvelope loadEnvelopeStrict() throws IOException {
+        try {
+            return KeyEnvelope.load(keyFile, "live");
+        } catch (IOException failure) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.CORRUPT_KEY_ENVELOPE,
+                    "Could not read workspace encryption envelope (live-key.enc). " + failure.getMessage(), failure);
+        }
+    }
+
+    private void verifyKeyAgainstExistingDbIfEncrypted(byte[] candidateDek) throws IOException {
+        if (Files.isRegularFile(dbFile) && Files.size(dbFile) >= 16 && !SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+            SqliteDatabase.readAndVerify(dbFile, "live", candidateDek);
+        }
+    }
+
+    private byte[] resolveBackupReadKey(Path backupFile, char[] credential) throws IOException {
+        if (demo || SqliteDatabase.isPlaintextSqliteFile(backupFile)) {
+            return null;
+        }
+        if (isKeyUnlocked()) {
+            byte[] current = Arrays.copyOf(unlockedDek, unlockedDek.length);
+            try {
+                SqliteDatabase.readAndVerify(backupFile, "live", current);
+                return current;
+            } catch (IOException mismatch) {
+                clearArray(current);
+            }
+        }
+        Path siblingKey = backupFile.resolveSibling(backupFile.getFileName() + ".key.enc");
+        KeyEnvelope candidateEnv = null;
+        if (Files.isRegularFile(siblingKey)) {
+            candidateEnv = KeyEnvelope.load(siblingKey, "live");
+        } else if (Files.isRegularFile(keyFile)) {
+            candidateEnv = KeyEnvelope.load(keyFile, "live");
+        }
+        if (candidateEnv == null) {
+            throw new WorkspaceKeyRequiredException(KeyUnlockRequirement.KEY_ENVELOPE_MISSING,
+                    "Encrypted backup requires its key envelope (" + siblingKey.getFileName() + ") or active workspace key.");
+        }
+        if (credential != null && credential.length > 0) {
+            byte[] unwrapped;
+            try {
+                unwrapped = candidateEnv.unwrapWithRecoveryKey(credential);
+                return unwrapped;
+            } catch (IOException notRecovery) {
+                if (candidateEnv.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+                    return candidateEnv.unwrapWithPassphrase(credential);
+                }
+                throw notRecovery;
+            }
+        }
+        if (candidateEnv.mode() == KeyEnvelope.ProtectionMode.DPAPI_WITH_RECOVERY
+                && WindowsDataProtection.isDpapiAvailable()) {
+            try {
+                byte[] unwrapped = candidateEnv.unwrapWithDpapi();
+                try {
+                    SqliteDatabase.readAndVerify(backupFile, "live", unwrapped);
+                    return unwrapped;
+                } catch (IOException mismatched) {
+                    clearArray(unwrapped);
+                }
+            } catch (IOException ignored) {
+                // Fall through to credential prompt
+            }
+        }
+        throw new WorkspaceKeyRequiredException(
+                candidateEnv.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY
+                        ? KeyUnlockRequirement.PASSPHRASE_REQUIRED
+                        : KeyUnlockRequirement.RECOVERY_KEY_REQUIRED,
+                "Enter the Recovery Key"
+                        + (candidateEnv.mode() == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY
+                        ? " or export passphrase" : "")
+                        + " for this encrypted backup.");
+    }
+
+    private void applyKeyTransition(byte[] currentDek, byte[] targetDek, KeyEnvelope newEnvelope, boolean rotateDek) throws IOException {
+        Files.createDirectories(directory);
+        if (Files.isRegularFile(keyFile)) {
+            Files.createDirectories(backupDir);
+            SqliteDatabase.restrictOwnerOnly(backupDir);
+            String stamp = BACKUP_STAMP.format(Instant.now());
+            Path keyBackup = backupDir.resolve("safety-key-" + stamp + ".enc");
+            Files.copy(keyFile, keyBackup, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(keyBackup);
+        }
+        if (Files.isRegularFile(dbFile) && !SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+            writeBackupWithKey(BackupEntry.Kind.SAFETY, "safety", currentDek);
+        }
+        if (rotateDek && Files.isRegularFile(dbFile) && !SqliteDatabase.isPlaintextSqliteFile(dbFile)) {
+            Path stagedDb = Files.createTempFile(directory, "gym-rekey-", ".tmp");
+            try {
+                SqliteDatabase.vacuumInto(dbFile, currentDek, stagedDb, targetDek);
+                SqliteDatabase.readAndVerify(stagedDb, "live", targetDek);
+                newEnvelope.save(keyFile);
+                try {
+                    Files.move(stagedDb, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(stagedDb, dbFile, StandardCopyOption.REPLACE_EXISTING);
+                }
+                SqliteDatabase.restrictOwnerOnly(dbFile);
+            } finally {
+                Files.deleteIfExists(stagedDb);
+            }
+        } else {
+            newEnvelope.save(keyFile);
+        }
+        setUnlockedDek(targetDek);
+        if (Files.isRegularFile(dbFile)) {
+            writeBackupWithKey(BackupEntry.Kind.MANUAL, "manual", targetDek);
+        }
+    }
+
+    private void preservePreEncryptionDatabase(Path sourceDb) throws IOException {
+        Files.createDirectories(preEncryptionBackupDir);
+        SqliteDatabase.restrictOwnerOnly(preEncryptionBackupDir);
+        String sourceHash = sha256Hex(sourceDb);
+        try (var list = Files.list(preEncryptionBackupDir)) {
+            for (Path existing : list.toList()) {
+                if (Files.isRegularFile(existing) && existing.getFileName().toString().endsWith(".db")
+                        && sha256Hex(existing).equalsIgnoreCase(sourceHash)) {
+                    return;
+                }
+            }
+        }
+        String name = "pre-encryption-" + BACKUP_STAMP.format(Instant.now()) + ".db";
+        Path target = preEncryptionBackupDir.resolve(name);
+        Path shaTarget = preEncryptionBackupDir.resolve(name + ".sha256");
+        Path staged = Files.createTempFile(preEncryptionBackupDir, "pre-enc-", ".tmp");
+        Path stagedSha = preEncryptionBackupDir.resolve(staged.getFileName() + ".sha256");
+        try {
+            SqliteDatabase.vacuumInto(sourceDb, null, staged, null);
+            String hash = sha256Hex(staged);
+            Files.writeString(stagedSha, hash + "  " + name + System.lineSeparator(), StandardCharsets.UTF_8);
+            Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(target);
+            SqliteDatabase.restrictOwnerOnly(shaTarget);
+        } finally {
+            Files.deleteIfExists(staged);
+            Files.deleteIfExists(stagedSha);
+        }
+    }
+
+    private void archivePlaintextLiveSettingsIfPresent() {
+        if (demo || !Files.isRegularFile(settingsFile)) return;
+        try {
+            Files.createDirectories(preEncryptionBackupDir);
+            SqliteDatabase.restrictOwnerOnly(preEncryptionBackupDir);
+            String hash = sha256Hex(settingsFile);
+            Path archive = preEncryptionBackupDir.resolve("live-settings-" + BACKUP_STAMP.format(Instant.now()) + ".properties");
+            Path shaArchive = archive.resolveSibling(archive.getFileName() + ".sha256");
+            Files.writeString(shaArchive, hash + "  " + archive.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
+            Files.move(settingsFile, archive, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(archive);
+            SqliteDatabase.restrictOwnerOnly(shaArchive);
+        } catch (IOException ignored) {
+            // Do not fail a committed SQLite transaction if legacy settings cleanup fails.
+        }
+    }
+
+    private void setUnlockedDek(byte[] dek) {
+        clearArray(unlockedDek);
+        unlockedDek = Arrays.copyOf(dek, dek.length);
+    }
+
+    private void setPendingRecoveryKey(char[] recovery) {
+        clearChars(pendingRecoveryKey);
+        pendingRecoveryKey = Arrays.copyOf(recovery, recovery.length);
+    }
+
+    private static void validatePassphrase(char[] passphrase) throws IOException {
+        if (passphrase == null || passphrase.length < MIN_PASSPHRASE_LENGTH) {
+            throw new IOException("Workspace passphrase must be at least " + MIN_PASSPHRASE_LENGTH + " characters.");
+        }
+    }
+
+    private static void clearArray(byte[] data) {
+        if (data != null) Arrays.fill(data, (byte) 0);
+    }
+
+    private static void clearChars(char[] data) {
+        if (data != null) Arrays.fill(data, '\0');
     }
 
     public record WorkspaceState(GymData data, WorkspaceSettings settings,
