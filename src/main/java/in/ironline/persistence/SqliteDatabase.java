@@ -2,8 +2,12 @@ package in.ironline.persistence;
 
 import in.ironline.model.*;
 import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteConnection;
+import org.sqlite.SQLiteLimits;
+import org.sqlite.mc.SQLiteMCChacha20Config;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -20,8 +24,11 @@ import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** SQLite persistence engine, strict identity/schema validator, and atomic snapshot helper. */
+/** SQLite persistence engine, SQLite3MultipleCiphers ChaCha20 encryption, strict schema validation, and atomic snapshot helper. */
 final class SqliteDatabase {
+    private static final byte[] SQLITE_HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
+    private static final String CIPHER_NAME = "chacha20";
+    static final int DEK_BYTES = 32;
     static final int SCHEMA_VERSION = 5;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
@@ -42,27 +49,102 @@ final class SqliteDatabase {
 
     private SqliteDatabase() {}
 
+    static boolean isPlaintextSqliteFile(Path file) throws IOException {
+        if (file == null || !Files.isRegularFile(file) || Files.size(file) < SQLITE_HEADER.length) {
+            return false;
+        }
+        byte[] prefix = new byte[SQLITE_HEADER.length];
+        try (InputStream in = Files.newInputStream(file)) {
+            int read = in.readNBytes(prefix, 0, prefix.length);
+            return read == prefix.length && Arrays.equals(prefix, SQLITE_HEADER);
+        }
+    }
+
     static Connection open(Path file, boolean readOnly) throws SQLException {
-        SQLiteConfig config = new SQLiteConfig();
+        return open(file, readOnly, null);
+    }
+
+    static Connection open(Path file, boolean readOnly, byte[] encryptionKey) throws SQLException {
+        if (encryptionKey != null && encryptionKey.length != DEK_BYTES) {
+            throw new IllegalArgumentException("Workspace encryption key must be 32 bytes.");
+        }
+        Path normalized = file.toAbsolutePath().normalize();
+        try {
+            if (Files.isRegularFile(normalized) && Files.size(normalized) >= SQLITE_HEADER.length) {
+                boolean plainHeader = isPlaintextSqliteFile(normalized);
+                if (encryptionKey != null && plainHeader) {
+                    throw new SQLException("Unencrypted database must be migrated before encrypted access.");
+                }
+                if (encryptionKey == null && !plainHeader) {
+                    throw new SQLException("Encrypted database cannot be loaded or restored without its workspace key.");
+                }
+            }
+        } catch (IOException io) {
+            throw new SQLException("Could not inspect database header.", io);
+        }
+
+        SQLiteConfig config = encryptionKey == null
+                ? new SQLiteConfig()
+                : SQLiteMCChacha20Config.getDefault()
+                        .withRawUnsaltedKey(encryptionKey)
+                        .build();
         config.setReadOnly(readOnly);
         config.setBusyTimeout(5000);
         config.enforceForeignKeys(true);
+        config.enableLoadExtension(false);
         if (!readOnly) {
             config.setJournalMode(SQLiteConfig.JournalMode.DELETE);
             config.setSynchronous(SQLiteConfig.SynchronousMode.FULL);
         }
-        String url = "jdbc:sqlite:" + file.toAbsolutePath().normalize();
-        return DriverManager.getConnection(url, config.toProperties());
+        String url = "jdbc:sqlite:" + normalized;
+        Connection conn = DriverManager.getConnection(url, config.toProperties());
+        try {
+            applyConnectionHardening(conn, normalized, encryptionKey != null);
+            return conn;
+        } catch (SQLException | RuntimeException failure) {
+            try {
+                conn.close();
+            } catch (SQLException sup) {
+                failure.addSuppressed(sup);
+            }
+            throw failure;
+        }
+    }
+
+    private static void applyConnectionHardening(Connection conn, Path file, boolean encrypted) throws SQLException {
+        if (conn instanceof SQLiteConnection sqliteConn) {
+            sqliteConn.setLimit(SQLiteLimits.SQLITE_LIMIT_EXPR_DEPTH, 128);
+            sqliteConn.setLimit(SQLiteLimits.SQLITE_LIMIT_TRIGGER_DEPTH, 8);
+        }
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA trusted_schema = OFF");
+            st.execute("PRAGMA cell_size_check = ON");
+            if (encrypted) {
+                try (ResultSet rs = st.executeQuery("PRAGMA cipher")) {
+                    String activeCipher = rs.next() ? rs.getString(1) : null;
+                    if (!CIPHER_NAME.equalsIgnoreCase(activeCipher)) {
+                        throw new SQLException("Expected ChaCha20 encryption on " + file.getFileName()
+                                + " but cipher was " + activeCipher + ".");
+                    }
+                }
+            }
+        }
     }
 
     static WorkspaceSnapshot readAndVerify(Path file, String expectedWorkspaceKind) throws IOException {
+        return readAndVerify(file, expectedWorkspaceKind, null);
+    }
+
+    static WorkspaceSnapshot readAndVerify(Path file, String expectedWorkspaceKind,
+                                             byte[] encryptionKey) throws IOException {
         if (!Files.exists(file)) return null;
         if (Files.isDirectory(file) || Files.size(file) == 0) {
             throw new IOException("Could not open " + file.getFileName()
                     + ". The database file is empty or incomplete, and has been preserved.");
         }
-        try (Connection conn = open(file, true)) {
+        try (Connection conn = open(file, true, encryptionKey)) {
             verifyIntegrity(conn, file);
+            verifyAllowedSchemaObjects(conn, file);
             int version = userVersion(conn);
             if (version <= 0) {
                 throw new IOException("Could not open " + file.getFileName()
@@ -85,18 +167,31 @@ final class SqliteDatabase {
             return new WorkspaceSnapshot(data, settings, meta, version);
         } catch (SQLException | RuntimeException failure) {
             if (failure instanceof IOException io) throw io;
+            String msg = failure.getMessage() == null ? "" : failure.getMessage();
+            if (encryptionKey != null && (msg.contains("SQLITE_NOTADB") || msg.contains("file is not a database")
+                    || msg.contains("SQLITE_CORRUPT") || msg.contains("database disk image is malformed"))) {
+                throw new EncryptedDatabaseException("Could not unlock or verify encrypted database "
+                        + file.getFileName() + ". The workspace key may not match or the file was modified. "
+                        + "The original file has been preserved.", failure);
+            }
             throw new IOException("Could not open " + file.getFileName()
-                    + ". The original file has been preserved. " + failure.getMessage(), failure);
+                    + ". The original file has been preserved. " + msg, failure);
         }
     }
 
     static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
                      Map<String, String> extraMeta) throws IOException {
-        save(file, data, settings, demo, extraMeta, false);
+        save(file, data, settings, demo, extraMeta, false, null);
     }
 
     static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
                      Map<String, String> extraMeta, boolean resetOperations) throws IOException {
+        save(file, data, settings, demo, extraMeta, resetOperations, null);
+    }
+
+    static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
+                     Map<String, String> extraMeta, boolean resetOperations,
+                     byte[] encryptionKey) throws IOException {
         String expectedKind = demo ? "demo" : "live";
         WorkspaceSettings effectiveSettings = settings == null ? WorkspaceSettings.defaults(demo) : settings;
         validateDomainIntegrity(data);
@@ -106,7 +201,10 @@ final class SqliteDatabase {
             try {
                 Map<String, String> meta = new LinkedHashMap<>(extraMeta);
                 meta.putIfAbsent("created_at", Instant.now().toString());
-                stageCopyVerified(data, effectiveSettings, demo, staged, meta);
+                if (encryptionKey != null) {
+                    meta.put("encryption_cipher", CIPHER_NAME);
+                }
+                stageCopyVerified(data, effectiveSettings, demo, staged, meta, encryptionKey);
                 Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 restrictOwnerOnly(file.getParent());
                 restrictOwnerOnly(file);
@@ -116,12 +214,12 @@ final class SqliteDatabase {
             return;
         }
 
-        WorkspaceSnapshot current = readAndVerify(file, expectedKind);
+        WorkspaceSnapshot current = readAndVerify(file, expectedKind, encryptionKey);
         WorkspaceSettings settingsToPersist = settings != null ? settings : current.settings();
         if (current.schemaVersion() < SCHEMA_VERSION) {
-            upgradeToCurrentSchema(file, demo, settingsToPersist, current.schemaVersion());
+            upgradeToCurrentSchema(file, demo, settingsToPersist, current.schemaVersion(), encryptionKey);
         }
-        try (Connection conn = open(file, false)) {
+        try (Connection conn = open(file, false, encryptionKey)) {
             conn.setAutoCommit(false);
             try {
                 if (resetOperations) {
@@ -136,7 +234,11 @@ final class SqliteDatabase {
                 writeDataRows(conn, data);
                 syncReceiptSequences(conn, data);
                 writeSettingsRow(conn, settingsToPersist);
-                upsertMetadata(conn, demo, extraMeta, data, settingsToPersist);
+                Map<String, String> metaUpdates = new LinkedHashMap<>(extraMeta);
+                if (encryptionKey != null) {
+                    metaUpdates.put("encryption_cipher", CIPHER_NAME);
+                }
+                upsertMetadata(conn, demo, metaUpdates, data, settingsToPersist);
                 conn.commit();
                 restrictOwnerOnly(file);
             } catch (SQLException | RuntimeException failure) {
@@ -149,17 +251,22 @@ final class SqliteDatabase {
     }
 
     static void saveSettingsOnly(Path file, WorkspaceSettings settings, boolean demo) throws IOException {
+        saveSettingsOnly(file, settings, demo, null);
+    }
+
+    static void saveSettingsOnly(Path file, WorkspaceSettings settings, boolean demo,
+                                 byte[] encryptionKey) throws IOException {
         Objects.requireNonNull(settings);
         String expectedKind = demo ? "demo" : "live";
-        WorkspaceSnapshot current = readAndVerify(file, expectedKind);
+        WorkspaceSnapshot current = readAndVerify(file, expectedKind, encryptionKey);
         if (current == null) {
             throw new IOException("No workspace database exists to save settings.");
         }
         if (current.schemaVersion() < SCHEMA_VERSION) {
-            upgradeToCurrentSchema(file, demo, settings, current.schemaVersion());
+            upgradeToCurrentSchema(file, demo, settings, current.schemaVersion(), encryptionKey);
             return;
         }
-        try (Connection conn = open(file, false)) {
+        try (Connection conn = open(file, false, encryptionKey)) {
             conn.setAutoCommit(false);
             try {
                 writeSettingsRow(conn, settings);
@@ -176,21 +283,26 @@ final class SqliteDatabase {
     }
 
     static void upgradeToCurrentSchema(Path file, boolean demo, WorkspaceSettings importedSettings) throws IOException {
+        upgradeToCurrentSchema(file, demo, importedSettings, null);
+    }
+
+    static void upgradeToCurrentSchema(Path file, boolean demo, WorkspaceSettings importedSettings,
+                                       byte[] encryptionKey) throws IOException {
         String expectedKind = demo ? "demo" : "live";
-        WorkspaceSnapshot snap = readAndVerify(file, expectedKind);
+        WorkspaceSnapshot snap = readAndVerify(file, expectedKind, encryptionKey);
         if (snap == null || snap.schemaVersion() >= SCHEMA_VERSION) return;
-        upgradeToCurrentSchema(file, demo, importedSettings, snap.schemaVersion());
+        upgradeToCurrentSchema(file, demo, importedSettings, snap.schemaVersion(), encryptionKey);
     }
 
     private static void upgradeToCurrentSchema(Path file, boolean demo, WorkspaceSettings importedSettings,
-                                               int fromVersion) throws IOException {
+                                               int fromVersion, byte[] encryptionKey) throws IOException {
         String expectedKind = demo ? "demo" : "live";
-        WorkspaceSnapshot snap = readAndVerify(file, expectedKind);
+        WorkspaceSnapshot snap = readAndVerify(file, expectedKind, encryptionKey);
         if (snap == null || snap.schemaVersion() >= SCHEMA_VERSION) return;
         WorkspaceSettings baseSettings = fromVersion >= 2
                 ? snap.settings()
                 : (importedSettings == null ? WorkspaceSettings.defaults(demo) : importedSettings);
-        try (Connection conn = open(file, false)) {
+        try (Connection conn = open(file, false, encryptionKey)) {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
                 if (fromVersion < 2) {
@@ -280,22 +392,69 @@ final class SqliteDatabase {
 
     static void stageCopyVerified(GymData data, WorkspaceSettings settings, boolean demo,
                                   Path destination, Map<String, String> extraMeta) throws IOException {
+        stageCopyVerified(data, settings, demo, destination, extraMeta, null);
+    }
+
+    static void stageCopyVerified(GymData data, WorkspaceSettings settings, boolean demo,
+                                  Path destination, Map<String, String> extraMeta,
+                                  byte[] encryptionKey) throws IOException {
         WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(demo) : settings;
-        writeBrandNew(destination, data, effective, demo, extraMeta);
-        WorkspaceSnapshot verified = readAndVerify(destination, demo ? "demo" : "live");
+        writeBrandNew(destination, data, effective, demo, extraMeta, encryptionKey);
+        WorkspaceSnapshot verified = readAndVerify(destination, demo ? "demo" : "live", encryptionKey);
         if (verified == null || !equivalent(data, verified.data()) || !effective.equals(verified.settings())) {
             throw new IOException("Database verification failed after writing staged snapshot.");
+        }
+        if (encryptionKey != null && isPlaintextSqliteFile(destination)) {
+            throw new IOException("Database encryption verification failed: staged snapshot still carries a plaintext header.");
         }
     }
 
     static void vacuumInto(Path sourceDb, Path destinationFile) throws IOException {
+        vacuumInto(sourceDb, null, destinationFile, null);
+    }
+
+    static void vacuumInto(Path sourceDb, byte[] sourceKey, Path destinationFile, byte[] destinationKey) throws IOException {
+        if (destinationKey != null && destinationKey.length != DEK_BYTES) {
+            throw new IllegalArgumentException("Destination encryption key must be 32 bytes.");
+        }
         Files.deleteIfExists(destinationFile);
-        try (Connection conn = open(sourceDb, true);
-             PreparedStatement stmt = conn.prepareStatement("VACUUM INTO ?")) {
-            stmt.setString(1, destinationFile.toAbsolutePath().normalize().toString());
-            stmt.execute();
+        Path normalizedDest = destinationFile.toAbsolutePath().normalize();
+        try (Connection conn = open(sourceDb, true, sourceKey)) {
+            if (destinationKey == null) {
+                try (PreparedStatement stmt = conn.prepareStatement("VACUUM INTO ?")) {
+                    stmt.setString(1, normalizedDest.toString());
+                    stmt.execute();
+                }
+            } else {
+                String uri = normalizedDest.toUri().toString()
+                        + "?cipher=" + CIPHER_NAME
+                        + "&legacy=0&key=raw:" + toHex(destinationKey);
+                try (Statement st = conn.createStatement()) {
+                    st.execute("VACUUM INTO '" + uri.replace("'", "''") + "'");
+                }
+                if (isPlaintextSqliteFile(normalizedDest)) {
+                    throw new IOException("Encrypted VACUUM verification failed: plaintext header detected.");
+                }
+            }
         } catch (SQLException failure) {
             throw new IOException("Could not create backup snapshot. " + failure.getMessage(), failure);
+        }
+    }
+
+    static void rekeyDatabase(Path file, byte[] currentKey, byte[] newKey) throws IOException {
+        Objects.requireNonNull(currentKey);
+        Objects.requireNonNull(newKey);
+        if (currentKey.length != DEK_BYTES || newKey.length != DEK_BYTES) {
+            throw new IllegalArgumentException("Encryption keys must be 32 bytes.");
+        }
+        try (Connection conn = open(file, false, currentKey);
+             Statement st = conn.createStatement()) {
+            st.execute("PRAGMA rekey = 'raw:" + toHex(newKey) + "'");
+        } catch (SQLException failure) {
+            throw new IOException("Could not rotate database encryption key cleanly. " + failure.getMessage(), failure);
+        }
+        if (isPlaintextSqliteFile(file)) {
+            throw new IOException("Database key rotation verification failed: plaintext header detected.");
         }
     }
 
@@ -417,9 +576,10 @@ final class SqliteDatabase {
     }
 
     private static void writeBrandNew(Path target, GymData data, WorkspaceSettings settings,
-                                      boolean demo, Map<String, String> meta) throws IOException {
+                                      boolean demo, Map<String, String> meta,
+                                      byte[] encryptionKey) throws IOException {
         Files.deleteIfExists(target);
-        try (Connection conn = open(target, false)) {
+        try (Connection conn = open(target, false, encryptionKey)) {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
                 createSchema(st);
@@ -428,7 +588,11 @@ final class SqliteDatabase {
                 writeDataRows(conn, data);
                 syncReceiptSequences(conn, data);
                 writeSettingsRow(conn, settings);
-                upsertMetadata(conn, demo, meta, data, settings);
+                Map<String, String> fullMeta = new LinkedHashMap<>(meta);
+                if (encryptionKey != null) {
+                    fullMeta.put("encryption_cipher", CIPHER_NAME);
+                }
+                upsertMetadata(conn, demo, fullMeta, data, settings);
                 conn.commit();
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
@@ -810,6 +974,25 @@ final class SqliteDatabase {
         }
     }
 
+    private static void verifyAllowedSchemaObjects(Connection conn, Path file) throws SQLException, IOException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT type, name, sql FROM sqlite_master")) {
+            while (rs.next()) {
+                String type = rs.getString(1);
+                String sql = rs.getString(3);
+                if (!"table".equalsIgnoreCase(type) && !"index".equalsIgnoreCase(type)) {
+                    throw new IOException(file.getFileName()
+                            + " contains unsupported SQLite schema object (" + type + "). The file has been preserved.");
+                }
+                if ("table".equalsIgnoreCase(type) && sql != null
+                        && sql.toUpperCase(Locale.ROOT).contains("VIRTUAL TABLE")) {
+                    throw new IOException(file.getFileName()
+                            + " contains unsupported virtual tables. The file has been preserved.");
+                }
+            }
+        }
+    }
+
     private static void validateMetadata(Map<String, String> meta, Path file, int version,
                                          String expectedWorkspaceKind) throws IOException {
         if (!FORMAT_ID.equals(meta.get("format"))) {
@@ -1077,12 +1260,17 @@ final class SqliteDatabase {
     }
 
     static Map<String, Integer> readReceiptHighWaterMarks(Path file, String expectedWorkspaceKind) throws IOException {
+        return readReceiptHighWaterMarks(file, expectedWorkspaceKind, null);
+    }
+
+    static Map<String, Integer> readReceiptHighWaterMarks(Path file, String expectedWorkspaceKind,
+                                                          byte[] encryptionKey) throws IOException {
         if (!Files.exists(file)) return Map.of();
-        WorkspaceSnapshot snap = readAndVerify(file, expectedWorkspaceKind);
+        WorkspaceSnapshot snap = readAndVerify(file, expectedWorkspaceKind, encryptionKey);
         if (snap == null) return Map.of();
         Map<String, Integer> marks = new LinkedHashMap<>(extractReceiptSequencesFromData(snap.data()));
         if (snap.schemaVersion() >= 4) {
-            try (Connection conn = open(file, true);
+            try (Connection conn = open(file, true, encryptionKey);
                  Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT prefix_year, last_seq FROM receipt_sequences")) {
                 while (rs.next()) {
@@ -1096,8 +1284,13 @@ final class SqliteDatabase {
     }
 
     static void mergeReceiptHighWaterMarks(Path file, Map<String, Integer> extraMarks) throws IOException {
+        mergeReceiptHighWaterMarks(file, extraMarks, null);
+    }
+
+    static void mergeReceiptHighWaterMarks(Path file, Map<String, Integer> extraMarks,
+                                           byte[] encryptionKey) throws IOException {
         if (extraMarks == null || extraMarks.isEmpty() || !Files.exists(file)) return;
-        try (Connection conn = open(file, false)) {
+        try (Connection conn = open(file, false, encryptionKey)) {
             conn.setAutoCommit(false);
             try {
                 mergeReceiptSequencesIntoConnection(conn, extraMarks);
@@ -1115,6 +1308,21 @@ final class SqliteDatabase {
         try {
             conn.rollback();
         } catch (SQLException ignored) {
+        }
+    }
+
+    private static String toHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            sb.append(Character.forDigit((b >>> 4) & 0xF, 16));
+            sb.append(Character.forDigit(b & 0xF, 16));
+        }
+        return sb.toString();
+    }
+
+    static final class EncryptedDatabaseException extends IOException {
+        EncryptedDatabaseException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 

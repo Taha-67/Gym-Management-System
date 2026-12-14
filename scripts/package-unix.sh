@@ -113,7 +113,7 @@ fi
 "$ROOT/mvnw" -B \
     org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies \
     -DincludeScope=runtime \
-    -DincludeGroupIds=net.java.dev.jna,org.xerial,org.apache.pdfbox,commons-logging \
+    -DincludeGroupIds=net.java.dev.jna,io.github.willena,org.apache.pdfbox,commons-logging \
     "-Djavafx.platform=$JAVAFX_CLASSIFIER" \
     "-DoutputDirectory=$APP_INPUT"
 

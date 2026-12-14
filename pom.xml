@@ -24,9 +24,9 @@
             <version>5.18.1</version>
         </dependency>
         <dependency>
-            <groupId>org.xerial</groupId>
+            <groupId>io.github.willena</groupId>
             <artifactId>sqlite-jdbc</artifactId>
-            <version>3.55.0.0</version>
+            <version>3.53.4.0</version>
         </dependency>
         <dependency>
             <groupId>org.apache.pdfbox</groupId>

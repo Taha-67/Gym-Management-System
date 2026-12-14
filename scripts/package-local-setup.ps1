@@ -52,7 +52,7 @@ try {
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'package', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
         '-DincludeScope=runtime', '-DincludeGroupIds=org.openjfx', '-DincludeClassifiers=win', "-DoutputDirectory=$appInput")
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
-        '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna,org.xerial,org.apache.pdfbox,commons-logging', "-DoutputDirectory=$appInput")
+        '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna,io.github.willena,org.apache.pdfbox,commons-logging', "-DoutputDirectory=$appInput")
     Copy-Item -LiteralPath (Join-Path $target $jar) -Destination $appInput
     foreach ($module in @('base', 'graphics', 'controls')) {
         if (!(Test-Path -LiteralPath (Join-Path $appInput "javafx-$module-$javafx-win.jar") -PathType Leaf)) {
