@@ -190,6 +190,8 @@ public final class FileGymStore implements GymStore {
             Files.writeString(stagedSha, hash + "  " + target.getFileName() + System.lineSeparator(), StandardCharsets.UTF_8);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(target);
+            SqliteDatabase.restrictOwnerOnly(shaTarget);
             return new BackupEntry(target, BackupEntry.Kind.MANUAL, Files.getLastModifiedTime(target).toInstant(),
                     Files.size(target), BackupEntry.ChecksumStatus.VERIFIED);
         } finally {
@@ -407,6 +409,7 @@ public final class FileGymStore implements GymStore {
 
     private void preserveCorruptDatabase(Path corruptDb) throws IOException {
         Files.createDirectories(corruptArchiveDir);
+        SqliteDatabase.restrictOwnerOnly(corruptArchiveDir);
         long sourceSize = Files.size(corruptDb);
         String hash = sourceSize > 0 ? sha256Hex(corruptDb) : null;
         if (hash != null) {
@@ -546,6 +549,7 @@ public final class FileGymStore implements GymStore {
         if (settings == null) return null;
         try {
             settings.save(settingsFile);
+            SqliteDatabase.restrictOwnerOnly(settingsFile);
             return null;
         } catch (IOException failure) {
             return "Saved in database, but could not update " + settingsFile.getFileName()
@@ -564,6 +568,7 @@ public final class FileGymStore implements GymStore {
 
     private BackupEntry writeBackup(BackupEntry.Kind kind, String prefix) throws IOException {
         Files.createDirectories(backupDir);
+        SqliteDatabase.restrictOwnerOnly(backupDir);
         String name = prefix + "-" + BACKUP_STAMP.format(Instant.now()) + ".db";
         Path target = backupDir.resolve(name);
         Path shaTarget = backupDir.resolve(name + ".sha256");
@@ -576,6 +581,8 @@ public final class FileGymStore implements GymStore {
             Files.writeString(stagedSha, hash + "  " + name + System.lineSeparator(), StandardCharsets.UTF_8);
             Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             Files.move(stagedSha, shaTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            SqliteDatabase.restrictOwnerOnly(target);
+            SqliteDatabase.restrictOwnerOnly(shaTarget);
             return new BackupEntry(target, kind, Files.getLastModifiedTime(target).toInstant(),
                     Files.size(target), BackupEntry.ChecksumStatus.VERIFIED);
         } finally {

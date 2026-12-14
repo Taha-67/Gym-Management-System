@@ -242,6 +242,7 @@ public final class GymApp extends Application {
             backupWarning = "Automatic backup warning: " + backupFailure.getMessage();
         }
         if (!demo && !operations.needsOwner()) {
+            auditProtected("Backup restored", source.getFileName().toString());
             Platform.runLater(this::lockLive);
         }
         String nonFatalWarning = restored.statusWarning() != null ? restored.statusWarning() : backupWarning;
@@ -293,12 +294,25 @@ public final class GymApp extends Application {
 
     boolean liveLocked() { return liveLocked; }
 
+    void requireOwnerOperation() throws IOException, in.ironline.model.GymException {
+        if (!demo) operations.requireScope(activeSession, true);
+    }
+
+    void auditProtected(String event, String subject) {
+        if (demo || activeSession == null) return;
+        try {
+            operations.auditIfProtected(activeSession, event, subject);
+        } catch (IOException | in.ironline.model.GymException ignored) {
+        }
+    }
+
     void setActiveSession(in.ironline.persistence.OperationsStore.Session session) {
         activeSession = session;
     }
 
     void lockLive() {
         if (demo) return;
+        auditProtected("Workspace locked", "Live workspace");
         liveLocked = true;
         activeSession = null;
         shell.closeOperations();
@@ -334,6 +348,7 @@ public final class GymApp extends Application {
         run(() -> { operations.requireOwnerAccess(session); return null; }, ignored -> {
             activeSession = session;
             liveLocked = false;
+            auditProtected("Workspace unlocked", "Live workspace");
             renderWorkspace();
             shell.ownerUnlocked();
         }, onFailure);

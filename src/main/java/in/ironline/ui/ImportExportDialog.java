@@ -230,7 +230,9 @@ final class ImportExportDialog {
         var settings = app.settings();
         var today = shell.today();
         app.run(() -> {
+            app.requireOwnerOperation();
             Reports.write(destination.toPath(), DataTransferService.exportCsv(kind, data, settings, today));
+            app.auditProtected("CSV exported", destination.getName());
             return destination.getName();
         }, saved -> shell.notice("Exported " + saved, false), error -> shell.notice("Export failed. " + error, true));
     }
@@ -245,8 +247,12 @@ final class ImportExportDialog {
         var data = shell.data();
         var settings = app.settings();
         var today = shell.today();
-        app.run(() -> DataTransferService.exportAllCsv(folder.toPath(), data, settings, today),
-                files -> shell.notice("Exported " + files.size() + " CSV files to " + folder.getName(), false),
+        app.run(() -> {
+            app.requireOwnerOperation();
+            var exported = DataTransferService.exportAllCsv(folder.toPath(), data, settings, today);
+            app.auditProtected("Workspace CSV bundle exported", folder.getName());
+            return exported;
+        }, files -> shell.notice("Exported " + files.size() + " CSV files to " + folder.getName(), false),
                 error -> shell.notice("CSV export failed. " + error, true));
     }
 

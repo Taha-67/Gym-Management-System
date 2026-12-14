@@ -524,11 +524,21 @@ class FileGymStoreTest {
         Files.writeString(file, "sqlite");
         SqliteDatabase.restrictOwnerOnly(sub);
         SqliteDatabase.restrictOwnerOnly(file);
+        FileGymStore secured = new FileGymStore(dir.resolve("secured-ws"), false);
+        new GymService(secured, CLOCK, new GymData()).saveMember("Protected User", "9711111111", "");
+        var backup = secured.createBackup(BackupEntry.Kind.MANUAL);
+        var exported = secured.exportBackupCopy(dir.resolve("exported-copy.db"));
         if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")) {
             assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(
                     Files.getPosixFilePermissions(sub)));
             assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
                     Files.getPosixFilePermissions(file)));
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(secured.databaseFile())));
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(backup.file())));
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
+                    Files.getPosixFilePermissions(exported.file())));
         }
     }
 }

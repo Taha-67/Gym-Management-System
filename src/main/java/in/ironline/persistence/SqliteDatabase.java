@@ -108,6 +108,8 @@ final class SqliteDatabase {
                 meta.putIfAbsent("created_at", Instant.now().toString());
                 stageCopyVerified(data, effectiveSettings, demo, staged, meta);
                 Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                restrictOwnerOnly(file.getParent());
+                restrictOwnerOnly(file);
             } finally {
                 Files.deleteIfExists(staged);
             }
@@ -136,6 +138,7 @@ final class SqliteDatabase {
                 writeSettingsRow(conn, settingsToPersist);
                 upsertMetadata(conn, demo, extraMeta, data, settingsToPersist);
                 conn.commit();
+                restrictOwnerOnly(file);
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
                 throw failure;
@@ -162,6 +165,7 @@ final class SqliteDatabase {
                 writeSettingsRow(conn, settings);
                 upsertMetadata(conn, demo, Map.of(), current.data(), settings);
                 conn.commit();
+                restrictOwnerOnly(file);
             } catch (SQLException | RuntimeException failure) {
                 rollbackQuietly(conn);
                 throw failure;

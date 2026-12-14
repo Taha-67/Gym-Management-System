@@ -715,7 +715,9 @@ final class Forms {
         table.setPrefHeight(260);
 
         Button createBtn = Ui.button("Create backup", Glyph.DISK, "primary", () -> app.run(() -> {
-            store.createBackup(BackupEntry.Kind.MANUAL);
+            app.requireOwnerOperation();
+            var created = store.createBackup(BackupEntry.Kind.MANUAL);
+            app.auditProtected("Backup created", created.file().getFileName().toString());
             return null;
         }, ignored -> {
             dialog.close();
@@ -733,7 +735,12 @@ final class Forms {
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("GymStack SQLite backups (*.db)", "*.db"));
             File chosen = chooser.showSaveDialog(pane.getScene().getWindow());
             if (chosen == null) return;
-            app.run(() -> store.exportBackupCopy(chosen.toPath()), exported ->
+            app.run(() -> {
+                app.requireOwnerOperation();
+                var exported = store.exportBackupCopy(chosen.toPath());
+                app.auditProtected("Backup exported", exported.file().getFileName().toString());
+                return exported;
+            }, exported ->
                     shell.notice("Saved verified backup " + exported.file().getFileName(), false),
                     message -> shell.notice("Backup export failed. " + message, true));
         });
