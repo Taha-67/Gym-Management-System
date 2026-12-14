@@ -61,22 +61,43 @@ public final class Reports {
 
     public static String receipt(Payment payment, Membership term, boolean demo, WorkspaceSettings settings) {
         WorkspaceSettings effective = settings == null ? Formats.activeSettings() : settings;
+        ReceiptSnapshot snap = payment.receiptSnapshot();
         StringBuilder out = new StringBuilder();
-        out.append(heading("Membership fee receipt", demo, effective));
+        if (snap != null) {
+            String title = snap.gymName().isBlank() ? "GymStack" : snap.gymName();
+            String branchLoc = snap.branch().isBlank() ? snap.location()
+                    : (snap.location().isBlank() ? snap.branch() : snap.branch() + " · " + snap.location());
+            out.append(title);
+            if (!branchLoc.isBlank()) out.append(" · ").append(branchLoc);
+            out.append('\n');
+            if (demo) out.append("Demo workspace · sample data\n");
+            out.append("Membership fee receipt\n").append("-".repeat(48)).append('\n');
+        } else {
+            out.append("GymStack\n");
+            if (demo) out.append("Demo workspace · sample data\n");
+            out.append("Membership fee receipt (Legacy pre-v1.4.0)\n").append("-".repeat(48)).append('\n');
+        }
         out.append("Receipt       ").append(payment.receiptNumber()).append('\n')
                 .append("Payment ID    ").append(payment.id()).append('\n')
                 .append("Received on   ").append(date(payment.paidOn(), effective)).append('\n')
-                .append("Received from ").append(payment.memberName()).append('\n')
-                .append("Membership    ").append(payment.planName()).append(" · ").append(term.term()).append('\n')
-                .append("Period        ").append(date(term.start(), effective)).append(" to ").append(date(term.end(), effective)).append('\n')
-                .append("Method        ").append(payment.method()).append('\n')
+                .append("Received from ").append(payment.memberName()).append('\n');
+        if (snap != null && !snap.memberCode().isBlank()) {
+            out.append("Member ID     ").append(snap.memberCode()).append('\n');
+        }
+        out.append("Membership    ").append(payment.planName());
+        if (term != null) out.append(" · ").append(term.term());
+        out.append('\n');
+        if (term != null) {
+            out.append("Period        ").append(date(term.start(), effective)).append(" to ").append(date(term.end(), effective)).append('\n');
+        }
+        out.append("Method        ").append(payment.method()).append('\n')
                 .append("Currency      ").append(payment.currencyCode()).append('\n')
                 .append("Amount        ").append(money(payment.amount(), payment.currencyCode(), effective)).append('\n');
-        if (!effective.taxId().isBlank()) {
-            out.append("Tax ID        ").append(effective.taxId()).append('\n');
-        }
-        if (!effective.receiptFooter().isBlank()) {
-            out.append("\n").append(effective.receiptFooter()).append('\n');
+        if (snap != null) {
+            if (!snap.taxId().isBlank()) out.append("Tax ID        ").append(snap.taxId()).append('\n');
+            if (!snap.receiptFooter().isBlank()) out.append('\n').append(snap.receiptFooter()).append('\n');
+        } else {
+            out.append("\nHistorical receipt (pre-v1.4.0): issuer and contact snapshot unavailable.\n");
         }
         return out.toString();
     }
