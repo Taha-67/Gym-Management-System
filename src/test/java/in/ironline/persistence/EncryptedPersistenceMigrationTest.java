@@ -215,4 +215,75 @@ class EncryptedPersistenceMigrationTest {
         String ownerId = owner.staff().id();
         assertThrows(GymException.class, () -> ops.setStaffEnabled(owner, ownerId, false));
     }
+
+    @Test
+    void postRotationPreRotationBackupRestoreStaleEnvelopeAndFailedRestorePreserveData() throws Exception {
+        Path wsDir = temp.resolve("post-rotation");
+        FileGymStore store = new FileGymStore(wsDir, false);
+        char[] pass = "RotationGuard!2026".toCharArray();
+        char[] recovery1 = store.setupLiveWithPassphrase(pass);
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Before Rotation", "9100000011", "before@gym.invalid");
+
+        // Export portable backup before rotation and save a copy of the pre-rotation key envelope.
+        Path preRotationExport = temp.resolve("pre-rotation-export.db");
+        store.exportBackupCopy(preRotationExport);
+        byte[] staleEnvelopeBytes = Files.readAllBytes(store.keyEnvelopeFile());
+
+        // Rotate DEK and add a post-rotation member.
+        char[] recovery2 = store.rotateEncryptionAndRecoveryKey(pass);
+        assertFalse(Arrays.equals(recovery1, recovery2));
+        service.saveMember("After Rotation", "9100000022", "after@gym.invalid");
+        assertEquals(2, store.load().members().size());
+
+        // Replacing live-key.enc with the stale pre-rotation envelope must fail cleanly without corrupting gym.db.
+        Path staleDir = temp.resolve("stale-env-check");
+        Files.createDirectories(staleDir);
+        Files.copy(store.databaseFile(), staleDir.resolve("gym.db"));
+        Files.write(staleDir.resolve("live-key.enc"), staleEnvelopeBytes);
+        FileGymStore staleStore = new FileGymStore(staleDir, false);
+        assertThrows(IOException.class, () -> staleStore.unlockWithPassphrase(pass));
+        assertThrows(IOException.class, () -> staleStore.unlockWithRecoveryKey(recovery1, null));
+
+        // Corrupt/truncated backup restore failure leaves active gym.db untouched.
+        Path truncatedBackup = temp.resolve("truncated.db");
+        Files.write(truncatedBackup, new byte[]{1, 2, 3, 4, 5});
+        assertThrows(IOException.class, () -> store.restoreBackup(truncatedBackup));
+        assertEquals(2, store.load().members().size());
+
+        // Restoring the pre-rotation exported backup using its pre-rotation Recovery Key rekeys cleanly into active DEK.
+        FileGymStore.WorkspaceState restored = store.restoreBackup(preRotationExport, recovery1);
+        assertEquals(1, restored.data().members().size());
+        assertEquals("Before Rotation", restored.data().members().getFirst().name());
+        FileGymStore reopened = new FileGymStore(wsDir, false);
+        reopened.unlockWithPassphrase(pass);
+        assertEquals("Before Rotation", reopened.load().members().getFirst().name());
+    }
+
+    @Test
+    void noPlaintextWalJournalOrTempFilesRemainAfterLiveOperations() throws Exception {
+        Path wsDir = temp.resolve("leak-check");
+        FileGymStore store = new FileGymStore(wsDir, false);
+        store.setupLiveWithPassphrase("NoLeakPassphrase!2026".toCharArray());
+        GymService service = new GymService(store, CLOCK, new GymData());
+        service.saveMember("Canary Secret Member", "9998887776", "canary@secret.invalid");
+        OperationsStore ops = new OperationsStore(store, CLOCK, false);
+        var owner = ops.createOwner("owner", "Canary Owner", "OwnerLongSecret!2026".toCharArray());
+        ops.checkIn(owner, service.data().members().getFirst().id());
+        store.createBackup(BackupEntry.Kind.MANUAL);
+        store.lockWorkspaceKey();
+
+        try (var walk = Files.walk(wsDir)) {
+            for (Path file : walk.toList()) {
+                if (!Files.isRegularFile(file)) continue;
+                String name = file.getFileName().toString();
+                assertFalse(name.endsWith("-wal") || name.endsWith("-shm") || name.endsWith("-journal") || name.endsWith(".tmp"),
+                        "Temporary or journal file should not remain: " + file);
+                String raw = Files.readString(file, StandardCharsets.ISO_8859_1);
+                assertFalse(raw.contains("Canary Secret Member"), "Plaintext leak in " + file);
+                assertFalse(raw.contains("9998887776"), "Plaintext phone leak in " + file);
+                assertFalse(raw.contains("OwnerLongSecret"), "Password leak in " + file);
+            }
+        }
+    }
 }
