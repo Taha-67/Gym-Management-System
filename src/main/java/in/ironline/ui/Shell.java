@@ -582,7 +582,7 @@ final class Shell {
                     "Reset demo", () -> {
                         app.store().createBackup(in.ironline.persistence.BackupEntry.Kind.SAFETY);
                         app.service().reset(DemoData.create(today()));
-                    }, "Demo records reset."));
+                    }, "Demo records reset.", this::closeOperations));
             workspaceMenu.getItems().add(reset);
         }
     }

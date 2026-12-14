@@ -920,16 +920,20 @@ final class Forms {
     }
 
     void confirm(String title, String description, String action, Work work, String success) {
-        actionable(title, description, action, null, () -> work, success, true);
+        confirm(title, description, action, work, success, () -> {});
+    }
+
+    void confirm(String title, String description, String action, Work work, String success, Runnable afterSave) {
+        actionable(title, description, action, null, () -> work, success, afterSave, true);
     }
 
     private void form(String title, String description, String action, Node initial,
                       Prepare prepare, String success, Node... fields) {
-        actionable(title, description, action, initial, prepare, success, false, fields);
+        actionable(title, description, action, initial, prepare, success, () -> {}, false, fields);
     }
 
     private void actionable(String title, String description, String action, Node initial,
-                            Prepare prepare, String success, boolean destructive, Node... fields) {
+                            Prepare prepare, String success, Runnable afterSave, boolean destructive, Node... fields) {
         Dialog<ButtonType> dialog = dialog(title, description);
         DialogPane pane = dialog.getDialogPane();
         ButtonType submit = new ButtonType(action, ButtonBar.ButtonData.OK_DONE);
@@ -986,6 +990,7 @@ final class Forms {
                 pending[0] = false;
                 dialog.setResult(submit);
                 dialog.close();
+                afterSave.run();
                 shell.refresh();
                 shell.notice(success, false);
             }, message -> {

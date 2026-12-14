@@ -1277,7 +1277,18 @@ class DesktopSmokeTest {
         assertNull(fx(() -> operationsButton("Staff")));
         press("#nav-dashboard");
         press("#nav-operations");
+        await(() -> operationsButton("Continue as Owner") != null && !operationsButton("Continue as Owner").isDisabled());
+        fx(() -> { operationsButton("Continue as Owner").fire(); return null; });
+        await(() -> operationsButton("Check in") != null && !operationsButton("Check in").isDisabled());
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().stream()
+                    .filter(item -> item.getText().startsWith("Reset demo records"))
+                    .findFirst().orElseThrow().fire();
+            return null;
+        });
+        fireDialog();
         await(() -> operationsButton("Continue as Owner") != null);
+        assertNull(fx(() -> operationsButton("Sign out")));
         press("#nav-dashboard");
     }
 
