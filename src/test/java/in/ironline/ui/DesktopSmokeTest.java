@@ -1315,6 +1315,7 @@ class DesktopSmokeTest {
         fx(() -> { operationsButton("Trainer schedules").fire(); return null; });
         await(() -> operationsButton("Add schedule") != null && !operationsButton("Add schedule").isDisabled());
         capture(stage, evidence.resolve("operations-schedule.png"));
+        await(() -> operationsButton("Sign out") != null && !operationsButton("Sign out").isDisabled());
         fx(() -> { operationsButton("Sign out").fire(); return null; });
         await(() -> operationsButton("Continue as Trainer") != null);
         fx(() -> { operationsButton("Continue as Trainer").fire(); return null; });
@@ -1355,10 +1356,18 @@ class DesktopSmokeTest {
         fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
         await(() -> operationsButton("Sign in") != null);
         signIntoOperations("test.desk", "test desk password");
-        await(() -> operationsButton("Attendance") != null);
+        await(() -> operationsButton("Attendance") != null
+                && operationsButton("Sign out") != null
+                && !operationsButton("Sign out").isDisabled()
+                && !stage.getScene().getRoot().isDisabled());
         assertNull(fx(() -> operationsButton("Unlock workspace")));
         assertNull(fx(() -> stage.getScene().lookup("#nav-reports")));
-        fx(() -> { operationsButton("Sign out").fire(); return null; });
+        fx(() -> {
+            Button signOut = operationsButton("Sign out");
+            assertFalse(signOut.isDisabled(), "Sign out must be enabled before firing");
+            signOut.fire();
+            return null;
+        });
         await(() -> stage.getScene().lookup("#export-records") == null && hasLockedButton("Staff sign-in"));
         fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
         await(() -> operationsButton("Sign in") != null);
