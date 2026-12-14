@@ -11,7 +11,6 @@ import in.ironline.service.CsvCodec;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
-import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.FlowPane;
@@ -43,7 +42,8 @@ final class OperationsPanel {
     private final GymApp app;
     private final Shell shell;
     private final OperationsStore store;
-    private final Dialog<ButtonType> dialog;
+    private final ScrollPane page = new ScrollPane();
+    private boolean active;
     private final VBox body = new VBox(10);
     private final Label error = Ui.wrapped("", "danger");
     private Session session;
@@ -51,43 +51,55 @@ final class OperationsPanel {
     private LocalDate from;
     private LocalDate through;
 
-    OperationsPanel(GymApp app, Shell shell, Forms forms) {
+    OperationsPanel(GymApp app, Shell shell) {
         this.app = app;
         this.shell = shell;
         store = app.operations();
-        dialog = forms.dialog("Gym operations", "Attendance, trainer availability, renewals and staff access");
-        dialog.getDialogPane().setPrefWidth(820);
-        dialog.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
-        dialog.getDialogPane().lookupButton(ButtonType.CLOSE).getStyleClass().add("secondary");
-        body.getStyleClass().addAll("dialog-content", "record-page");
-        body.setPadding(new Insets(12, 18, 12, 18));
-        ScrollPane scroll = new ScrollPane(body);
-        scroll.setFitToWidth(true);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.getStyleClass().add("dialog-scroll");
-        Ui.keepViewportLive(scroll);
-        scroll.setPrefViewportHeight(390);
-        dialog.getDialogPane().setContent(scroll);
-        dialog.setOnHidden(event -> store.signOut(session));
+        VBox content = new VBox(11);
+        content.getStyleClass().addAll("primary-page", "record-page");
+        content.getChildren().addAll(
+                new PageHero("Operations", "Attendance, schedules and staff access",
+                        null, page, content).section(), body);
+        body.getStyleClass().add("operations-content");
+        page.setId("page-operations");
+        page.getStyleClass().add("dashboard-scroll");
+        page.setContent(content);
+        page.setFitToWidth(true);
+        page.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        Ui.keepViewportLive(page);
         error.visibleProperty().bind(error.textProperty().isNotEmpty());
         error.managedProperty().bind(error.visibleProperty());
     }
 
-    void open() {
-        dialog.show();
+    Node open() {
+        if (active) return page;
+        active = true;
         if (app.demo()) {
             run(() -> { store.initializeDemo(shell.today(), zone()); return null; }, ignored -> demoAccounts());
         } else {
             run(store::needsOwner, this::credentials);
         }
+        return page;
+    }
+
+    void close() {
+        active = false;
+        store.signOut(session);
+        session = null;
+    }
+
+    void ownerUnlocked() {
+        if (session != null) refresh();
     }
 
     private void demoAccounts() {
         body.getChildren().setAll(Ui.wrapped("Choose a sample role to see its permitted operations.", "muted"), error);
+        FlowPane roles = new FlowPane(8, 8);
         for (Role role : Role.values()) {
-            body.getChildren().add(Ui.button("Continue as " + role, null, "secondary",
+            roles.getChildren().add(Ui.button("Continue as " + role, null, "secondary",
                     () -> run(() -> store.demoSession(role), this::signedIn)));
         }
+        body.getChildren().add(1, roles);
     }
 
     private void credentials(boolean setup) {
@@ -112,12 +124,13 @@ final class OperationsPanel {
                 : "Sign in to access this workspace’s operations.", "muted"), field("Username", username));
         if (setup) body.getChildren().add(field("Display name", display));
         body.getChildren().addAll(field("Password", password), submit, error);
+        body.getChildren().stream().filter(VBox.class::isInstance).map(VBox.class::cast).forEach(field -> field.setMaxWidth(360));
         password.setOnAction(event -> submit.fire());
     }
 
     private void signedIn(Session signedIn) {
         session = signedIn;
-        if (!app.demo() && signedIn.staff().role() != Role.OWNER) app.lockLive();
+        if (!app.demo() && signedIn.staff().role() != Role.OWNER) app.restrictToOperations();
         select(signedIn.staff().role() == Role.TRAINER ? View.SCHEDULE : View.ATTENDANCE);
     }
 
@@ -146,11 +159,10 @@ final class OperationsPanel {
             if (app.demo()) demoAccounts();
             else {
                 app.lockLive();
-                credentials(false);
             }
         }));
         if (app.liveLocked() && session.staff().role() == Role.OWNER) {
-            account.getChildren().add(2, Ui.button("Unlock workspace", Glyph.CHECK, "primary", () -> app.unlockLive(session)));
+            account.getChildren().add(2, Ui.button("Unlock workspace", Glyph.CHECK, "primary", () -> app.unlockLive(session, error::setText)));
         }
         body.getChildren().setAll(account, tabs, error);
         switch (view) {
@@ -166,7 +178,7 @@ final class OperationsPanel {
     private void dateRange(Runnable load) {
         DatePicker first = Ui.date(from);
         DatePicker last = Ui.date(through);
-        body.getChildren().add(Ui.row(8, field("From", first), field("Through", last),
+        body.getChildren().add(new FlowPane(8, 6, field("From", first), field("Through", last),
                 Ui.button("Apply", Glyph.CHECK, "secondary", () -> {
                     try {
                         LocalDate a = Ui.readDate(first);
@@ -203,7 +215,7 @@ final class OperationsPanel {
                     String csv = CsvCodec.write(List.of("Member", "Check-in", "Check-out", "Status"), visits.stream()
                             .map(v -> List.of(v.member(), stamp(v.checkedIn()), stamp(v.checkedOut()),
                                     v.checkedOut() == null ? "Checked in" : "Completed")).toList(), true);
-                    shell.saveBinary(dialog.getDialogPane().getScene().getWindow(), "Export attendance",
+                    shell.saveBinary(app.stage(), "Export attendance",
                             "gymstack-attendance.csv", new FileChooser.ExtensionFilter("CSV files (*.csv)", "*.csv"),
                             () -> csv.getBytes(StandardCharsets.UTF_8));
                 })), null);
@@ -321,8 +333,8 @@ final class OperationsPanel {
     }
 
     private void append(RecordsTable<?> table) {
-        table.setPrefHeight(310);
-        table.setMaxHeight(365);
+        table.setPrefHeight(350);
+        table.setMaxHeight(430);
         body.getChildren().add(table);
     }
 
@@ -331,7 +343,7 @@ final class OperationsPanel {
         body.setDisable(true);
         app.run(action, value -> {
             body.setDisable(false);
-            if (dialog.isShowing()) loaded.accept(value);
+            if (active) loaded.accept(value);
             else if (value instanceof Session discarded) store.signOut(discarded);
         }, message -> { body.setDisable(false); error.setText(message); });
     }

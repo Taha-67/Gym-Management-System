@@ -1185,11 +1185,7 @@ class DesktopSmokeTest {
 
     private void verifyV140DesktopFeatures(Path evidence) throws Exception {
         resize(1366, 768);
-        fx(() -> {
-            root("#workspace-menu", MenuButton.class).getItems().stream()
-                    .filter(item -> "workspace-reports".equals(item.getId())).findFirst().orElseThrow().fire();
-            return null;
-        });
+        press("#nav-reports");
         await(() -> root("#page-reports", Pane.class) != null && root("#report-kpi-revenue", Label.class) != null);
         Thread.sleep(220);
         fx(() -> {
@@ -1245,20 +1241,17 @@ class DesktopSmokeTest {
 
 
     private void verifyOperations(Path evidence) throws Exception {
-        fx(() -> {
-            root("#workspace-menu", MenuButton.class).getItems().stream()
-                    .filter(item -> "workspace-operations".equals(item.getId())).findFirst().orElseThrow().fire();
-            return null;
-        });
+        press("#nav-operations");
+        await(() -> stage.getScene().lookup("#page-operations") != null);
         await(() -> operationsButton("Continue as Owner") != null && !operationsButton("Continue as Owner").isDisabled());
         fx(() -> { operationsButton("Continue as Owner").fire(); return null; });
         await(() -> operationsButton("Check out") != null && !operationsButton("Check in").isDisabled());
-        captureScene(dialog().getScene(), evidence.resolve("operations-attendance.png"));
+        capture(stage, evidence.resolve("operations-attendance.png"));
         fx(() -> { operationsButton("Attendance history").fire(); return null; });
         await(() -> operationsButton("Export CSV") != null && !operationsButton("Export CSV").isDisabled());
         fx(() -> { operationsButton("Trainer schedules").fire(); return null; });
         await(() -> operationsButton("Add schedule") != null && !operationsButton("Add schedule").isDisabled());
-        captureScene(dialog().getScene(), evidence.resolve("operations-schedule.png"));
+        capture(stage, evidence.resolve("operations-schedule.png"));
         fx(() -> { operationsButton("Sign out").fire(); return null; });
         await(() -> operationsButton("Continue as Trainer") != null);
         fx(() -> { operationsButton("Continue as Trainer").fire(); return null; });
@@ -1266,7 +1259,10 @@ class DesktopSmokeTest {
         assertNull(fx(() -> operationsButton("Check in")));
         assertNull(fx(() -> operationsButton("Add schedule")));
         assertNull(fx(() -> operationsButton("Staff")));
-        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+        press("#nav-dashboard");
+        press("#nav-operations");
+        await(() -> operationsButton("Continue as Owner") != null);
+        press("#nav-dashboard");
     }
 
 
@@ -1287,15 +1283,17 @@ class DesktopSmokeTest {
         signIntoOperations("test.desk", "test desk password");
         await(() -> operationsButton("Attendance") != null);
         assertNull(fx(() -> operationsButton("Unlock workspace")));
-        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+        assertNull(fx(() -> stage.getScene().lookup("#nav-reports")));
+        fx(() -> { operationsButton("Sign out").fire(); return null; });
         assertNull(fx(() -> stage.getScene().lookup("#export-records")));
         fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
         await(() -> operationsButton("Sign in") != null);
         signIntoOperations("test.owner", "test owner password");
-        await(() -> operationsButton("Unlock workspace") != null);
+        await(() -> operationsButton("Unlock workspace") != null && !operationsButton("Unlock workspace").isDisabled());
         fx(() -> { operationsButton("Unlock workspace").fire(); return null; });
         await(() -> stage.getScene().lookup("#export-records") != null);
-        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+        assertNotNull(fx(() -> stage.getScene().lookup("#nav-reports")));
+        press("#nav-dashboard");
     }
 
     private Button lockedButton(String label) {
@@ -1305,11 +1303,12 @@ class DesktopSmokeTest {
 
     private void signIntoOperations(String username, String password) throws Exception {
         fx(() -> {
-            TextField login = dialog().lookupAll(".text-field").stream().filter(TextField.class::isInstance)
+            var operationsPage = stage.getScene().lookup("#page-operations");
+            TextField login = operationsPage.lookupAll(".text-field").stream().filter(TextField.class::isInstance)
                     .map(TextField.class::cast).filter(field -> "Username".equals(field.getPromptText()))
                     .findFirst().orElseThrow();
             login.setText(username);
-            ((javafx.scene.control.PasswordField) dialog().lookup(".password-field")).setText(password);
+            ((javafx.scene.control.PasswordField) operationsPage.lookup(".password-field")).setText(password);
             operationsButton("Sign in").fire();
             return null;
         });
@@ -1317,7 +1316,9 @@ class DesktopSmokeTest {
 
 
     private Button operationsButton(String label) {
-        return dialog().lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast)
+        var page = stage.getScene().lookup("#page-operations");
+        if (page == null) return null;
+        return page.lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast)
                 .filter(button -> label.equals(button.getText())).findFirst().orElse(null);
     }
 

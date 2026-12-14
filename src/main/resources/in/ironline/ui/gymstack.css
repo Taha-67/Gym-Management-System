@@ -1145,3 +1145,11 @@
 .analysis-chart .collection-bar { -fx-fill: linear-gradient(to bottom,#a4be86,#45564c); }
 .analysis-chart .collection-bar.current-bar, .analysis-chart .collection-bar:inspected { -fx-fill: #b7d990; }
 .analysis-chart .chart-axis-label { -fx-text-fill: #c8d3cb; }
+
+.operations-content {
+    -fx-background-color: -control;
+    -fx-background-radius: 12;
+    -fx-border-color: -line;
+    -fx-border-radius: 12;
+    -fx-padding: 12;
+}

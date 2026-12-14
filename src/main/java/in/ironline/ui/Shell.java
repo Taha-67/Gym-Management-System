@@ -45,7 +45,8 @@ final class Shell {
         TRAINERS("Trainers", Glyph.TRAINERS),
         MEMBERSHIPS("Memberships", Glyph.PLANS),
         PAYMENTS("Payments", Glyph.PAYMENTS),
-        REPORTS("Reports", Glyph.CHART);
+        REPORTS("Reports", Glyph.CHART),
+        OPERATIONS("Operations", Glyph.SETTINGS);
 
         final String title;
         final Glyph icon;
@@ -83,6 +84,7 @@ final class Shell {
     private final Forms forms;
     private final RecordPages records;
     private final ReportsPage reportsPage;
+    private OperationsPanel operationsPanel;
 
     private VBox sidebarDock;
     private MenuButton workspaceMenu;
@@ -264,7 +266,6 @@ final class Shell {
         navItemsBox.getChildren().clear();
         navItemsBox.setFillWidth(true);
         for (Section item : Section.values()) {
-            if (item == Section.REPORTS) continue;
             ToggleButton button = new ToggleButton(item.title, item.icon.draw(18));
             button.setId("nav-" + item.name().toLowerCase(Locale.ROOT));
             button.getStyleClass().add("nav-button");
@@ -292,7 +293,7 @@ final class Shell {
         plansLink.setToggleGroup(group);
         plansLink.setTooltip(new Tooltip("Plans"));
         plansLink.setOnAction(e -> openPlans());
-        navItemsBox.getChildren().add(plansLink);
+        navItemsBox.getChildren().add(navItemsBox.getChildren().indexOf(navigation.get(Section.REPORTS)), plansLink);
         plansLink.setGraphic(Glyph.LAYERS.draw(18));
         Button settings = Ui.button("Settings", Glyph.SETTINGS, "rail-shortcut", forms::workspaceSettings);
         settings.setId("workspace-settings");
@@ -335,7 +336,29 @@ final class Shell {
                 animate ? Motion.RAIL_MS * Math.min(1, distance) : 0);
     }
 
-    void openOperations() { new OperationsPanel(app, this, forms).open(); }
+    void openOperations() {
+        if (app.liveLocked()) app.restrictToOperations();
+        else navigate(Section.OPERATIONS);
+    }
+
+    Node operationsPage() {
+        section = Section.OPERATIONS;
+        if (operationsPanel == null) operationsPanel = new OperationsPanel(app, this);
+        return operationsPanel.open();
+    }
+
+    void detachOperationsPage() {
+        if (section == Section.OPERATIONS) main.setCenter(null);
+    }
+
+    void closeOperations() {
+        if (operationsPanel != null) operationsPanel.close();
+        operationsPanel = null;
+    }
+
+    void ownerUnlocked() {
+        if (operationsPanel != null) operationsPanel.ownerUnlocked();
+    }
 
     void refresh() {
         render(false);
@@ -469,6 +492,8 @@ final class Shell {
     }
 
     private void render(boolean focusPlanTab) {
+        if (app.liveLocked()) return;
+        if (section != Section.OPERATIONS) closeOperations();
         boolean dashboard = section == Section.DASHBOARD;
         shellRoot.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("overview"), dashboard);
         plansLink.getToggleGroup().selectToggle(section == Section.MEMBERSHIPS && showPlans ? plansLink : navigation.get(section));
@@ -484,10 +509,11 @@ final class Shell {
             case MEMBERSHIPS -> showPlans ? records.plans() : records.memberships(summary);
             case PAYMENTS -> records.payments();
             case REPORTS -> reportsPage.build();
+            case OPERATIONS -> operationsPage();
         };
         Node outgoing = main.getCenter();
         boolean changedPage = outgoing != null && !java.util.Objects.equals(page.getId(), outgoing.getId());
-        main.setCenter(page);
+        if (page != outgoing) main.setCenter(page);
         if (changedPage) pageMotion.move(page.opacityProperty(), .93, 1, Motion.PAGE_MS);
 
         if (focusPlanTab) {
@@ -511,6 +537,7 @@ final class Shell {
     }
 
     void workspaceChanged() {
+        closeOperations();
         updateWorkspaceControl();
         back.clear();
         forward.clear();
@@ -538,9 +565,6 @@ final class Shell {
         backupsItem.setOnAction(event -> forms.backups());
         MenuItem importItem = new MenuItem("Import CSV…");
         importItem.setOnAction(event -> ImportExportDialog.openImport(app, this, null));
-        MenuItem reports = new MenuItem("Reports");
-        reports.setId("workspace-reports");
-        reports.setOnAction(event -> navigate(Section.REPORTS));
         javafx.scene.control.Menu csv = new javafx.scene.control.Menu("Export CSV");
         for (var entity : in.ironline.service.DataTransferService.EntityKind.values()) {
             MenuItem item = new MenuItem(entity.label() + " CSV…");
@@ -550,10 +574,7 @@ final class Shell {
         MenuItem allCsv = new MenuItem("All CSV files to folder…");
         allCsv.setOnAction(event -> ImportExportDialog.exportAllCsvFolder(app, this));
         csv.getItems().addAll(new SeparatorMenuItem(), allCsv);
-        MenuItem operations = new MenuItem("Gym operations…");
-        operations.setId("workspace-operations");
-        operations.setOnAction(event -> openOperations());
-        workspaceMenu.getItems().setAll(switchMode, backupsItem, reports, operations, importItem, csv);
+        workspaceMenu.getItems().setAll(switchMode, backupsItem, importItem, csv);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",

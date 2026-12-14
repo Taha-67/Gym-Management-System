@@ -61,6 +61,7 @@ public final class GymApp extends Application {
     private volatile WorkspaceSettings settings = WorkspaceSettings.defaults(true);
     private boolean demo;
     private boolean liveLocked;
+    private javafx.scene.layout.BorderPane restrictedOperations;
     private boolean busy;
 
     public static void main(String[] args) {
@@ -285,17 +286,45 @@ public final class GymApp extends Application {
     void lockLive() {
         if (demo) return;
         liveLocked = true;
+        shell.closeOperations();
         renderLockedWorkspace("");
     }
 
-    void unlockLive(in.ironline.persistence.OperationsStore.Session session) {
+    void restrictToOperations() {
+        if (demo) return;
+        liveLocked = true;
+        var page = shell.operationsPage();
+        if (restrictedOperations != null) {
+            if (restrictedOperations.getCenter() != page) restrictedOperations.setCenter(page);
+            return;
+        }
+        shell.detachOperationsPage();
+        restrictedOperations = new javafx.scene.layout.BorderPane(page);
+        restrictedOperations.getStyleClass().add("app-shell");
+        HBox top = Ui.row(12, Glyph.mark(28), Ui.label("GymStack", "brand-word"),
+                Ui.label("Live · Operations", "muted"), Ui.space(),
+                Ui.button("Open Demo workspace", null, "secondary", this::switchWorkspace));
+        top.getStyleClass().add("top-bar");
+        restrictedOperations.setTop(top);
+        scene.setRoot(restrictedOperations);
+    }
+
+    private void detachRestrictedOperations() {
+        if (restrictedOperations == null) return;
+        restrictedOperations.setCenter(null);
+        restrictedOperations = null;
+    }
+
+    void unlockLive(in.ironline.persistence.OperationsStore.Session session, Consumer<String> onFailure) {
         run(() -> { operations.requireOwnerAccess(session); return null; }, ignored -> {
             liveLocked = false;
             renderWorkspace();
-        }, message -> renderLockedWorkspace(message));
+            shell.ownerUnlocked();
+        }, onFailure);
     }
 
     private void renderWorkspace() {
+        detachRestrictedOperations();
         if (liveLocked) renderLockedWorkspace("");
         else {
             scene.setRoot(shell.root());
@@ -304,6 +333,7 @@ public final class GymApp extends Application {
     }
 
     private void renderLockedWorkspace(String message) {
+        detachRestrictedOperations();
         VBox page = new VBox(14, Glyph.mark(42), Ui.label("Live workspace locked", "page-title"),
                 Ui.wrapped("Sign in to use the operations permitted for your staff account.", "muted"),
                 Ui.row(10, Ui.button("Staff sign-in", null, "primary", shell::openOperations),
@@ -328,6 +358,7 @@ public final class GymApp extends Application {
         if (busy) return;
         busy = true;
         if (shell != null) shell.setBusy(true);
+        if (restrictedOperations != null) restrictedOperations.setDisable(true);
         Task<T> task = new Task<>() {
             @Override protected T call() throws Exception { return action.call(); }
         };
@@ -346,6 +377,7 @@ public final class GymApp extends Application {
     private void finishJob() {
         busy = false;
         if (shell != null) shell.setBusy(false);
+        if (restrictedOperations != null) restrictedOperations.setDisable(false);
     }
 
     Stage stage() { return stage; }

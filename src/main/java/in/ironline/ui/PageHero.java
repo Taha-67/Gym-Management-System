@@ -1,6 +1,7 @@
 package in.ironline.ui;
 
 import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -50,27 +51,9 @@ final class PageHero extends StackPane {
             region.setMaxWidth(USE_PREF_SIZE);
         }
 
-        HBox controls = Ui.row(0, actions);
-        controls.setMinHeight(27);
-        controls.setPrefHeight(27);
-        controls.setMaxHeight(27);
-        VBox.setMargin(controls, new Insets(2, 0, 0, 0));
-        HBox below = Ui.row(0);
-        below.getStyleClass().add("hero-actions-below");
-        below.visibleProperty().bind(inBanner.not());
-        below.managedProperty().bind(below.visibleProperty());
-        below.getChildren().add(controls);
-        inBanner.addListener((property, before, inside) -> {
-            if (inside) {
-                below.getChildren().remove(controls);
-                words.getChildren().add(controls);
-            } else {
-                words.getChildren().remove(controls);
-                below.getChildren().add(controls);
-            }
-        });
+        if (actions != null) installControls(actions, words, inBanner);
         layout.getStyleClass().add("hero-layout");
-        layout.getChildren().addAll(this, below);
+        layout.getChildren().add(0, this);
 
         HBox header = Ui.row(0, words);
         header.getStyleClass().add("page-header");
@@ -90,6 +73,29 @@ final class PageHero extends StackPane {
                 this::bannerHeight,
                 viewport.heightProperty()));
         setMinHeight(USE_PREF_SIZE);
+    }
+
+    private void installControls(Node actions, VBox words, BooleanBinding inBanner) {
+        HBox controls = Ui.row(0, actions);
+        controls.setMinHeight(27);
+        controls.setPrefHeight(27);
+        controls.setMaxHeight(27);
+        VBox.setMargin(controls, new Insets(2, 0, 0, 0));
+        HBox below = Ui.row(0);
+        below.getStyleClass().add("hero-actions-below");
+        below.visibleProperty().bind(inBanner.not());
+        below.managedProperty().bind(below.visibleProperty());
+        below.getChildren().add(controls);
+        inBanner.addListener((property, before, inside) -> {
+            if (inside) {
+                below.getChildren().remove(controls);
+                words.getChildren().add(controls);
+            } else {
+                words.getChildren().remove(controls);
+                below.getChildren().add(controls);
+            }
+        });
+        layout.getChildren().add(below);
     }
 
     private double bannerHeight() {
