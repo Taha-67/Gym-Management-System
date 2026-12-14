@@ -31,6 +31,8 @@ $previousJavaHome = $env:JAVA_HOME
 
 [xml]$pom = Get-Content -Raw -LiteralPath (Join-Path $root 'pom.xml')
 $version = $pom.project.version
+# jpackage requires a numeric application version on Windows.
+$appVersion = $version -replace '-SNAPSHOT$', ''
 $javafx = $pom.project.properties.'javafx.version'
 $jna = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'jna' }).version
 $sqlite = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'sqlite-jdbc' }).version
@@ -60,7 +62,7 @@ try {
 
     Invoke-Checked "$JdkHome\bin\jlink.exe" @('--add-modules', 'java.desktop,java.logging,java.sql,java.xml,jdk.unsupported,jdk.localedata',
         '--include-locales', 'en,hi,de,fr,es,ja,ar', '--strip-debug', '--no-header-files', '--no-man-pages', '--compress=zip-6', '--output', $runtime)
-    Invoke-Checked "$JdkHome\bin\jpackage.exe" @('--type', 'app-image', '--name', 'GymStack', '--app-version', $version,
+    Invoke-Checked "$JdkHome\bin\jpackage.exe" @('--type', 'app-image', '--name', 'GymStack', '--app-version', $appVersion,
         '--dest', $payload, '--input', $appInput, '--main-jar', $jar, '--main-class', 'in.ironline.ui.PortableLauncher',
         '--runtime-image', $runtime, '--icon', (Join-Path $PSScriptRoot 'gymstack.ico'),
         '--description', 'GymStack Gym Management System')

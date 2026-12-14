@@ -256,7 +256,7 @@ else
         --name GymStack \
         --vendor "Taha-67" \
         --mac-app-category public.app-category.business \
-        --app-version "$VERSION" \
+        --app-version "${VERSION%-SNAPSHOT}" \
         --dest "$PAYLOAD" \
         --input "$APP_INPUT" \
         --main-jar "$JAR" \
