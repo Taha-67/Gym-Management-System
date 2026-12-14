@@ -268,7 +268,7 @@ JavaFX views call local domain services for trainer capacity, membership and fee
 </picture>
 </a>
 
-[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [v1.5.0 release notes](docs/releases/v1.5.0.md) · [Cross-platform readiness](docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md) · [Third-party notices and visual provenance](licenses/README.md)
+[Installation guide](INSTALL.md) · [Design notes](DESIGN.md) · [Security &amp; privacy](docs/SECURITY_AND_PRIVACY.md) · [v1.5.0 release notes](docs/releases/v1.5.0.md) · [Cross-platform readiness](docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md) · [Third-party notices and visual provenance](licenses/README.md)
 
 <details>
 <summary>Build and verify locally</summary>
