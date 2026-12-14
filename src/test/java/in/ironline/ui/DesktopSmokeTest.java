@@ -74,6 +74,7 @@ class DesktopSmokeTest {
             assertTrue(fx(stage::isMaximized), "A workspace without window preferences starts maximized");
             demoDashboardAndSearch(evidence);
             verifySharedPageHero();
+            verifyOperations(evidence);
             switchWorkspace("Switch to live workspace", "Live workspace opened.");
             assertEquals(WorkspaceSettings.defaults(false), fx(app::settings));
             registerAndEdit(evidence);
@@ -98,6 +99,7 @@ class DesktopSmokeTest {
             fireDialog();
             awaitNotice("Demo records reset.");
             assertEquals(18, fx(() -> app.service().data().members().size()));
+            verifyLiveOperationsLock();
             assertNull(fxError.get());
         } finally {
             fx(() -> {
@@ -1237,6 +1239,85 @@ class DesktopSmokeTest {
     private <T> T root(String selector, Class<T> type) {
         return type.cast(stage.getScene().getRoot().lookup(selector));
     }
+
+
+    private void verifyOperations(Path evidence) throws Exception {
+        fx(() -> {
+            root("#workspace-menu", MenuButton.class).getItems().stream()
+                    .filter(item -> "workspace-operations".equals(item.getId())).findFirst().orElseThrow().fire();
+            return null;
+        });
+        await(() -> operationsButton("Continue as Owner") != null && !operationsButton("Continue as Owner").isDisabled());
+        fx(() -> { operationsButton("Continue as Owner").fire(); return null; });
+        await(() -> operationsButton("Check out") != null && !operationsButton("Check in").isDisabled());
+        captureScene(dialog().getScene(), evidence.resolve("operations-attendance.png"));
+        fx(() -> { operationsButton("Attendance history").fire(); return null; });
+        await(() -> operationsButton("Export CSV") != null && !operationsButton("Export CSV").isDisabled());
+        fx(() -> { operationsButton("Trainer schedules").fire(); return null; });
+        await(() -> operationsButton("Add schedule") != null && !operationsButton("Add schedule").isDisabled());
+        captureScene(dialog().getScene(), evidence.resolve("operations-schedule.png"));
+        fx(() -> { operationsButton("Sign out").fire(); return null; });
+        await(() -> operationsButton("Continue as Trainer") != null);
+        fx(() -> { operationsButton("Continue as Trainer").fire(); return null; });
+        await(() -> operationsButton("Apply") != null && !operationsButton("Apply").isDisabled());
+        assertNull(fx(() -> operationsButton("Check in")));
+        assertNull(fx(() -> operationsButton("Add schedule")));
+        assertNull(fx(() -> operationsButton("Staff")));
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+    }
+
+
+    private void verifyLiveOperationsLock() throws Exception {
+        switchWorkspace("Switch to live workspace", "Live workspace opened.");
+        fx(() -> {
+            var operations = app.operations();
+            var owner = operations.createOwner("test.owner", "Synthetic owner", "test owner password".toCharArray());
+            operations.addStaff(owner, "test.desk", "Synthetic desk", in.ironline.persistence.OperationsStore.Role.FRONT_DESK,
+                    null, "test desk password".toCharArray());
+            operations.signOut(owner);
+            app.lockLive();
+            return null;
+        });
+        assertNull(fx(() -> stage.getScene().lookup("#export-records")));
+        fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
+        await(() -> operationsButton("Sign in") != null);
+        signIntoOperations("test.desk", "test desk password");
+        await(() -> operationsButton("Attendance") != null);
+        assertNull(fx(() -> operationsButton("Unlock workspace")));
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+        assertNull(fx(() -> stage.getScene().lookup("#export-records")));
+        fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
+        await(() -> operationsButton("Sign in") != null);
+        signIntoOperations("test.owner", "test owner password");
+        await(() -> operationsButton("Unlock workspace") != null);
+        fx(() -> { operationsButton("Unlock workspace").fire(); return null; });
+        await(() -> stage.getScene().lookup("#export-records") != null);
+        fx(() -> { ((Button) dialog().lookupButton(ButtonType.CLOSE)).fire(); return null; });
+    }
+
+    private Button lockedButton(String label) {
+        return stage.getScene().getRoot().lookupAll(".button").stream().filter(Button.class::isInstance)
+                .map(Button.class::cast).filter(button -> label.equals(button.getText())).findFirst().orElseThrow();
+    }
+
+    private void signIntoOperations(String username, String password) throws Exception {
+        fx(() -> {
+            TextField login = dialog().lookupAll(".text-field").stream().filter(TextField.class::isInstance)
+                    .map(TextField.class::cast).filter(field -> "Username".equals(field.getPromptText()))
+                    .findFirst().orElseThrow();
+            login.setText(username);
+            ((javafx.scene.control.PasswordField) dialog().lookup(".password-field")).setText(password);
+            operationsButton("Sign in").fire();
+            return null;
+        });
+    }
+
+
+    private Button operationsButton(String label) {
+        return dialog().lookupAll(".button").stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .filter(button -> label.equals(button.getText())).findFirst().orElse(null);
+    }
+
 
     private DialogPane dialog() {
         return Window.getWindows().stream().filter(Window::isShowing).filter(window -> window != stage)

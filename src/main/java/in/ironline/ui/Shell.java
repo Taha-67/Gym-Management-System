@@ -335,6 +335,8 @@ final class Shell {
                 animate ? Motion.RAIL_MS * Math.min(1, distance) : 0);
     }
 
+    void openOperations() { new OperationsPanel(app, this, forms).open(); }
+
     void refresh() {
         render(false);
     }
@@ -548,7 +550,10 @@ final class Shell {
         MenuItem allCsv = new MenuItem("All CSV files to folder…");
         allCsv.setOnAction(event -> ImportExportDialog.exportAllCsvFolder(app, this));
         csv.getItems().addAll(new SeparatorMenuItem(), allCsv);
-        workspaceMenu.getItems().setAll(switchMode, backupsItem, reports, importItem, csv);
+        MenuItem operations = new MenuItem("Gym operations…");
+        operations.setId("workspace-operations");
+        operations.setOnAction(event -> openOperations());
+        workspaceMenu.getItems().setAll(switchMode, backupsItem, reports, operations, importItem, csv);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",

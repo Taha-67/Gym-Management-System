@@ -1003,7 +1003,7 @@ final class Forms {
         error.requestFocus();
     }
 
-    private Dialog<ButtonType> dialog(String title, String subtitle) {
+    Dialog<ButtonType> dialog(String title, String subtitle) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(app.stage());
         dialog.setTitle(title + " — GymStack");

@@ -56,9 +56,11 @@ public final class GymApp extends Application {
     private volatile AutoCloseable lock;
     private Shell shell;
     private FileGymStore store;
+    private in.ironline.persistence.OperationsStore operations;
     private GymService service;
     private volatile WorkspaceSettings settings = WorkspaceSettings.defaults(true);
     private boolean demo;
+    private boolean liveLocked;
     private boolean busy;
 
     public static void main(String[] args) {
@@ -116,8 +118,7 @@ public final class GymApp extends Application {
         }, workspace -> {
             use(workspace);
             shell = new Shell(this);
-            scene.setRoot(shell.root());
-            shell.refresh();
+            renderWorkspace();
             if (workspace.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
             else if (workspace.backupWarning() != null) shell.notice(workspace.backupWarning(), true);
         }, message -> startupError(message, startingDemoRef[0]));
@@ -137,7 +138,7 @@ public final class GymApp extends Application {
         scene.setRoot(page);
     }
 
-    private Workspace open(boolean demo) throws IOException {
+    private Workspace open(boolean demo) throws IOException, in.ironline.model.GymException {
         FileGymStore nextStore = new FileGymStore(directory, demo);
         WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
         boolean settingsFallbackWarning = false;
@@ -173,12 +174,16 @@ public final class GymApp extends Application {
             String backupMsg = "Automatic backup warning: " + backupFailure.getMessage();
             backupWarning = backupWarning == null ? backupMsg : backupWarning + " · " + backupMsg;
         }
-        return new Workspace(demo, nextStore, service, activeRef, settingsFallbackWarning, backupWarning);
+        var operations = new in.ironline.persistence.OperationsStore(nextStore, clock, demo);
+        boolean protectedLive = !demo && !operations.needsOwner();
+        return new Workspace(demo, nextStore, service, activeRef, settingsFallbackWarning, backupWarning, protectedLive);
     }
 
     private void use(Workspace workspace) {
         demo = workspace.demo();
+        liveLocked = workspace.protectedLive();
         store = workspace.store();
+        operations = new in.ironline.persistence.OperationsStore(store, clock, demo);
         service = workspace.service();
         activeSettingsRef = workspace.settingsRef();
         settings = activeSettingsRef.get();
@@ -266,9 +271,46 @@ public final class GymApp extends Application {
         }, next -> {
             use(next);
             shell.workspaceChanged();
+            renderWorkspace();
             if (next.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
             else if (next.backupWarning() != null) shell.notice(next.backupWarning(), true);
-        }, message -> shell.notice(message, true));
+        }, message -> {
+            if (liveLocked) renderLockedWorkspace(message);
+            else shell.notice(message, true);
+        });
+    }
+
+    boolean liveLocked() { return liveLocked; }
+
+    void lockLive() {
+        if (demo) return;
+        liveLocked = true;
+        renderLockedWorkspace("");
+    }
+
+    void unlockLive(in.ironline.persistence.OperationsStore.Session session) {
+        run(() -> { operations.requireOwnerAccess(session); return null; }, ignored -> {
+            liveLocked = false;
+            renderWorkspace();
+        }, message -> renderLockedWorkspace(message));
+    }
+
+    private void renderWorkspace() {
+        if (liveLocked) renderLockedWorkspace("");
+        else {
+            scene.setRoot(shell.root());
+            shell.refresh();
+        }
+    }
+
+    private void renderLockedWorkspace(String message) {
+        VBox page = new VBox(14, Glyph.mark(42), Ui.label("Live workspace locked", "page-title"),
+                Ui.wrapped("Sign in to use the operations permitted for your staff account.", "muted"),
+                Ui.row(10, Ui.button("Staff sign-in", null, "primary", shell::openOperations),
+                        Ui.button("Open Demo workspace", null, "secondary", this::switchWorkspace)));
+        page.getStyleClass().add("startup-error");
+        if (!message.isBlank()) page.getChildren().add(Ui.wrapped(message, "form-error"));
+        scene.setRoot(page);
     }
 
     private void writeWorkspaceMarker(boolean targetDemo) throws IOException {
@@ -309,6 +351,7 @@ public final class GymApp extends Application {
     Stage stage() { return stage; }
     Path dataDirectory() { return directory; }
     GymService service() { return service; }
+    in.ironline.persistence.OperationsStore operations() { return operations; }
     boolean demo() { return demo; }
 
     @Override
@@ -319,5 +362,5 @@ public final class GymApp extends Application {
 
     private record Workspace(boolean demo, FileGymStore store, GymService service,
                              java.util.concurrent.atomic.AtomicReference<WorkspaceSettings> settingsRef,
-                             boolean settingsUnreadable, String backupWarning) {}
+                             boolean settingsUnreadable, String backupWarning, boolean protectedLive) {}
 }
