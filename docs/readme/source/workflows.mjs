@@ -102,22 +102,22 @@ function calendar() {
 
 function settings() {
   return tray('WORKSPACE PREFERENCES') +
-    box(15, 46, 161, 69, 'Region', 'Locale & currency', sage, 0) +
-    box(190, 46, 162, 69, 'Branding', 'Logo · Tax ID', sage, 1.2) +
-    box(365, 46, 160, 69, 'Hours', 'Daily schedule', sage, 2.4) +
+    box(15, 43, 161, 72, 'Region', 'Locale · Currency', sage, 0) +
+    box(190, 43, 162, 72, 'Branding', 'Logo · Tax ID', sage, 1.2) +
+    box(365, 43, 160, 72, 'Hours', 'Daily schedule', sage, 2.4) +
     flow('M95 115V137H271V164', .2, sage, 4.8) +
     flow('M445 115V137H271', .9, sageMid, 4.8) +
-    reveal(badge(173, 148, 192, 'Save preferences', sageBright, 1.4), .35);
+    reveal(badge(189, 148, 164, 'Save preferences', sageBright, 1.4), .35);
 }
 
 function reportsDiagram() {
   return tray('BUSINESS REPORTING') +
-    box(15, 48, 173, 72, 'Date range', 'Presets & custom', sage, 0) +
-    flow('M188 84H232V66H268', .2, sage, 4.4) +
-    flow('M188 84H232V132H268', .8, sageBright, 4.4) +
-    reveal(box(268, 40, 256, 52, 'Revenue & Plans', 'Multi-currency totals', sage, 1.1), .2) +
-    reveal(box(268, 108, 256, 52, 'PDF / CSV / Print', 'Formula-safe export', sageBright, 2.1), .36) +
-    note('REVENUE · PLANS · RENEWALS · PAYMENT LEDGER');
+    box(15, 62, 173, 71, 'Date range', 'Presets & custom', sage, 0) +
+    flow('M188 98H232V66H268', .2, sage, 4.4) +
+    flow('M188 98H232V138H268', .8, sageBright, 4.4) +
+    reveal(box(268, 34, 256, 65, 'Revenue & Plans', 'Multi-currency totals', sage, 1.1), .2) +
+    reveal(box(268, 105, 256, 65, 'PDF / CSV / Print', 'Formula-safe export', sageBright, 2.1), .36) +
+    note('REVENUE · PLANS · RENEWALS · PAYMENT LEDGER', 184);
 }
 
 function search() {
