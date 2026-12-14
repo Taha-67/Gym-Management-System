@@ -72,12 +72,13 @@ public final class OperationsStore {
     }
 
     private static final int WORK_FACTOR = 600_000;
+    public static final long INITIAL_LOCKOUT_MILLIS = 30_000L;
+    public static final long ELEVATED_LOCKOUT_MILLIS = 300_000L;
+    public static final long MAX_LOCKOUT_MILLIS = 900_000L;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final FileGymStore store;
     private final Clock clock;
     private final String kind;
-    private int failedAttempts;
-    private long nextAttempt;
 
     public OperationsStore(FileGymStore store, Clock clock, boolean demo) {
         this.store = Objects.requireNonNull(store);
@@ -206,7 +207,16 @@ public final class OperationsStore {
 
     public synchronized Session signIn(String username, char[] password) throws IOException, GymException {
         long now = clock.millis();
-        if (now < nextAttempt) throw new GymException("Wait before trying to sign in again.");
+        long[] state = read(connection -> new long[]{
+                readMetaLong(connection, "auth_failed_attempts"),
+                readMetaLong(connection, "auth_locked_until")
+        });
+        int failures = (int) Math.max(0, Math.min(Integer.MAX_VALUE, state[0]));
+        long lockedUntil = state[1];
+        if (lockedUntil > now + MAX_LOCKOUT_MILLIS) {
+            lockedUntil = now + MAX_LOCKOUT_MILLIS;
+        }
+        if (now < lockedUntil) throw new GymException("Wait before trying to sign in again.");
         if (password == null || password.length > 256) throw new GymException("Incorrect username or password.");
         String key = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
         record Authenticated(Staff staff, byte[] salt) {}
@@ -224,12 +234,50 @@ public final class OperationsStore {
             }
         });
         if (verified == null) {
-            if (++failedAttempts >= 5) nextAttempt = now + 30_000;
+            int nextFailures = failures < Integer.MAX_VALUE ? failures + 1 : Integer.MAX_VALUE;
+            long cooldown = cooldownMillis(nextFailures);
+            long nextLockedUntil = cooldown > 0 ? now + cooldown : 0L;
+            write(connection -> {
+                writeMetaLong(connection, "auth_failed_attempts", nextFailures);
+                writeMetaLong(connection, "auth_locked_until", nextLockedUntil);
+                return null;
+            });
             throw new GymException("Incorrect username or password.");
         }
-        failedAttempts = 0;
-        nextAttempt = 0;
+        if (failures > 0 || lockedUntil > 0) {
+            write(connection -> {
+                writeMetaLong(connection, "auth_failed_attempts", 0L);
+                writeMetaLong(connection, "auth_locked_until", 0L);
+                return null;
+            });
+        }
         return new Session(this, verified.staff(), verified.salt(), now);
+    }
+
+    static long cooldownMillis(int failedAttempts) {
+        if (failedAttempts < 5) return 0L;
+        if (failedAttempts < 10) return INITIAL_LOCKOUT_MILLIS;
+        if (failedAttempts < 15) return ELEVATED_LOCKOUT_MILLIS;
+        return MAX_LOCKOUT_MILLIS;
+    }
+
+    private static long readMetaLong(Connection connection, String key) throws SQLException {
+        try (var query = command(connection, "SELECT value FROM metadata WHERE key = ?", key);
+             var row = query.executeQuery()) {
+            if (!row.next()) return 0L;
+            try {
+                return Long.parseLong(row.getString(1));
+            } catch (NumberFormatException ignored) {
+                return 0L;
+            }
+        }
+    }
+
+    private static void writeMetaLong(Connection connection, String key, long value) throws SQLException {
+        execute(connection, """
+                INSERT INTO metadata(key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """, key, Long.toString(value));
     }
 
     public void signOut(Session session) {
@@ -307,6 +355,8 @@ public final class OperationsStore {
                 execute(connection,
                         "UPDATE operations_staff SET salt = ?, password_hash = ?, iterations = ? WHERE id = ?",
                         nextSalt, hash(newPassword, nextSalt, WORK_FACTOR), WORK_FACTOR, target.id());
+                writeMetaLong(connection, "auth_failed_attempts", 0L);
+                writeMetaLong(connection, "auth_locked_until", 0L);
                 audit(connection, actor, "Staff password reset", target.name());
             }
             return null;

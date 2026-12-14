@@ -161,4 +161,48 @@ class OperationsStoreTest {
             Arrays.fill(reset, '\0');
         }
     }
+
+    @Test
+    void signInThrottlingPersistsAcrossRestartsWithBoundedCooldownAndResetsCleanly() throws Exception {
+        var live = new FileGymStore(temp.resolve("throttle"), false);
+        live.save(new GymData());
+        var now = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        Clock mutableClock = new Clock() {
+            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+        char[] validPass = "owner-strong-passphrase".toCharArray();
+        char[] wrongPass = "wrong-passphrase-123".toCharArray();
+        try {
+            var ops1 = new OperationsStore(live, mutableClock, false);
+            ops1.createOwner("owner", "Owner", validPass);
+
+            for (int i = 0; i < 5; i++) {
+                assertThrows(GymException.class, () -> ops1.signIn("owner", wrongPass));
+            }
+            // Recreate store (simulates restarting application): cooldown MUST still block immediate attempt.
+            var restarted = new OperationsStore(live, mutableClock, false);
+            GymException blocked = assertThrows(GymException.class, () -> restarted.signIn("owner", validPass));
+            assertTrue(blocked.getMessage().contains("Wait"));
+
+            // Wait out initial 30s cooldown -> succeeds and clears persisted failure state.
+            now.set(NOW.plusSeconds(31));
+            var authenticated = restarted.signIn("owner", validPass);
+            assertNotNull(authenticated);
+
+            // Push failure counter to max threshold (>=15) advancing past intermediate cooldowns -> capped at 15 min max.
+            var ops2 = new OperationsStore(live, mutableClock, false);
+            for (int i = 0; i < 15; i++) {
+                now.set(now.get().plusSeconds(310));
+                assertThrows(GymException.class, () -> ops2.signIn("owner", wrongPass));
+            }
+            assertThrows(GymException.class, () -> ops2.signIn("owner", validPass));
+            now.set(now.get().plusSeconds(OperationsStore.MAX_LOCKOUT_MILLIS / 1000 + 1));
+            assertNotNull(ops2.signIn("owner", validPass));
+        } finally {
+            Arrays.fill(validPass, '\0');
+            Arrays.fill(wrongPass, '\0');
+        }
+    }
 }
