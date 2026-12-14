@@ -103,4 +103,54 @@ class OperationsStoreTest {
             Arrays.fill(secret, '\0');
         }
     }
+
+    @Test
+    void expiresIdleAndMaxSessionsAndRotatesStaffPasswords() throws Exception {
+        var live = new FileGymStore(temp, false);
+        live.save(new GymData());
+        var now = new java.util.concurrent.atomic.AtomicReference<>(NOW);
+        Clock mutableClock = new Clock() {
+            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
+            @Override public Instant instant() { return now.get(); }
+        };
+        var operations = new OperationsStore(live, mutableClock, false);
+        char[] initial = "initial passphrase".toCharArray();
+        char[] rotated = "rotated passphrase".toCharArray();
+        char[] reset = "reset desk passphrase".toCharArray();
+        try {
+            var owner = operations.createOwner("owner", "Sample owner", initial);
+            operations.addStaff(owner, "desk", "Sample desk", OperationsStore.Role.FRONT_DESK, null, initial);
+            var desk = operations.signIn("desk", initial);
+
+            assertThrows(GymException.class, () -> operations.changePassword(desk, "wrong current pass".toCharArray(), rotated));
+            operations.changePassword(desk, initial, rotated);
+            assertThrows(GymException.class, () -> operations.signIn("desk", initial));
+            var deskReauth = operations.signIn("desk", rotated);
+            assertTrue(operations.isSessionValid(deskReauth));
+
+            assertThrows(GymException.class, () -> operations.resetStaffPassword(deskReauth, desk.staff().id(), reset));
+            operations.resetStaffPassword(owner, desk.staff().id(), reset);
+            assertThrows(GymException.class, () -> operations.signIn("desk", rotated));
+            var deskReset = operations.signIn("desk", reset);
+            assertTrue(operations.isSessionValid(deskReset));
+
+            // Keep owner active at 20-minute intervals, then expire idle desk session after 31 minutes.
+            now.set(NOW.plusSeconds(20 * 60));
+            operations.requireOwnerAccess(owner);
+            now.set(NOW.plusSeconds(31 * 60));
+            assertFalse(operations.isSessionValid(deskReset));
+            assertThrows(GymException.class, () -> operations.requireRenewalAccess(deskReset));
+            assertTrue(operations.isSessionValid(owner));
+
+            // Exceed max 12-hour session lifetime even with activity.
+            now.set(NOW.plusSeconds(12 * 3600 + 60));
+            assertFalse(operations.isSessionValid(owner));
+            assertThrows(GymException.class, () -> operations.requireOwnerAccess(owner));
+        } finally {
+            Arrays.fill(initial, '\0');
+            Arrays.fill(rotated, '\0');
+            Arrays.fill(reset, '\0');
+        }
+    }
 }
