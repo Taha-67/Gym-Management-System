@@ -44,7 +44,7 @@ jobs:
             os: linux
             artifact: GymStack-Linux-arm64
           - name: macOS Apple Silicon (arm64)
-            runs-on: macos-latest
+            runs-on: macos-15
             os: macos
             artifact: GymStack-macOS-arm64
           - name: macOS Intel (x64)
