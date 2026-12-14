@@ -13,7 +13,7 @@ const screen = $('#screen');
 const dialog = $('#dialog');
 const body = $('#dialog-body');
 const links = ['Dashboard', 'Members', 'Trainers', 'Memberships', 'Payments', 'Plans', 'Reports', 'Operations'];
-const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS', 'CHART', 'ACTIVITY'];
+const navGlyphs = ['DASHBOARD', 'MEMBERS', 'TRAINERS', 'PLANS', 'PAYMENTS', 'LAYERS', 'CHART', 'SETTINGS'];
 let state = loadWorkspace();
 let route = { view: 'Dashboard', filter: '' };
 let back = [], forward = [], period = '6';
@@ -363,8 +363,8 @@ function reportsView() {
     detailHtml = panel('Collections by payment method (in selected range)', table(['Payment method', number('Payments'), number('Count share'), number('Collected in range')],
       rep.methodBreakdown.map(r => [esc(r.method), String(r.count), esc(r.share), moneyTotals(r.totals, s)])));
   } else if (reportState.tab === 'plans') {
-    detailHtml = panel('Plan performance (range vs current)', table(['Plan', number('Listed fee'), number('Started in range'), number('Active now'), number('Unpaid now'), number('Collected in range')],
-      rep.planBreakdown.map(r => [esc(r.plan.name), money(r.plan.fee, r.plan.currency, s), String(r.starts), String(r.activeSubs), String(r.unpaid), moneyTotals(r.collected, s)])));
+    detailHtml = panel('Plan performance (range vs current)', table(['Plan', 'Term', number('Listed fee'), number('Started in range'), number('Active now'), number('Unpaid now'), number('Collected in range')],
+      rep.planBreakdown.map(r => [esc(r.plan.name), termName(r.plan.months), money(r.plan.fee, r.plan.currency, s), String(r.starts), String(r.activeSubs), String(r.unpaid), moneyTotals(r.collected, s)])));
   } else if (reportState.tab === 'renewals') {
     detailHtml = panel('Current renewal & unpaid pipeline (as of today)', table(['Member', 'Plan', 'End date', badge('Current status'), number('Fee'), badge('Payment')],
       rep.renewals.map(sub => [esc(name(sub.member)), esc(plan(sub.plan)), dateText(sub.end, s), status(sub, refDate), money(sub.fee, sub.currency, s), paid(sub.id) ? 'Paid' : 'Unpaid'])));
@@ -796,11 +796,26 @@ $('#export-workspace').addEventListener('click', () => {
 });
 $('#exports').innerHTML = [['members','Members'],['trainers','Trainers'],['subscriptions','Subscriptions'],['payments','Payments'],['plans','Plans']]
   .map(([id,label]) => btn(label + ' CSV', 'export-csv', id)).join('');
-$('#rail-toggle').addEventListener('click', event => {
-  const collapsed = document.body.classList.toggle('rail-collapsed');
-  event.currentTarget.setAttribute('aria-expanded', String(!collapsed));
-  event.currentTarget.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+const railToggle = $('#rail-toggle');
+const setRailCollapsed = collapsed => {
+  document.body.classList.toggle('rail-collapsed', collapsed);
+  railToggle.setAttribute('aria-expanded', String(!collapsed));
+  railToggle.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+};
+const compactRail = matchMedia('(max-width:1099px)');
+const expandedRail = matchMedia('(min-width:1200px)');
+const updateSearchPrompt = () => {
+  $('#search').placeholder = compactRail.matches ? 'Find a record…' : 'Find a member, trainer, plan or payment…';
+};
+setRailCollapsed(compactRail.matches);
+updateSearchPrompt();
+compactRail.addEventListener('change', event => {
+  if (event.matches) setRailCollapsed(true);
+  updateSearchPrompt();
 });
+expandedRail.addEventListener('change', event => { if (event.matches) setRailCollapsed(false); });
+railToggle.addEventListener('click', () => setRailCollapsed(railToggle.getAttribute('aria-expanded') === 'true'));
+$('#settings').innerHTML = icon('SETTINGS') + '<span class="rail-label">Settings</span>';
 $('#settings').addEventListener('click', settings);
 $('#close').addEventListener('click', () => dialog.close());
 $('#back').addEventListener('click', () => travel(back, forward));

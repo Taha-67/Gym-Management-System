@@ -282,6 +282,13 @@ test('showcase and demo fit phones, tablets, and desktops with reduced motion', 
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     await expect(dialog.getByLabel('Member', { exact: true })).toBeVisible();
+    if (width === 768) {
+      await dialog.getByRole('button', { name: 'Close dialog' }).click();
+      await expect(button(page, 'Expand navigation')).toHaveAttribute('aria-expanded', 'false');
+      await openReports(page);
+      const cardTop = await page.locator('.report-kpis .panel').evaluateAll(cards => cards.map(card => card.offsetTop));
+      expect(new Set(cardTop).size).toBe(1);
+    }
   }
 });
 
