@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import java.util.function.Supplier;
@@ -215,15 +216,28 @@ public final class GymService {
             if (draft.payments.stream().anyMatch(payment -> payment.membershipId().equals(membershipId))) {
                 throw new GymException("A payment is already recorded for this membership.");
             }
-            String receiptNo = nextReceiptNumber(draft.payments, settings(), date);
+            WorkspaceSettings currentSettings = settings();
+            Map<String, Integer> highWater = store.receiptHighWaterMarks();
+            String receiptNo = nextReceiptNumber(draft.payments, highWater, currentSettings, date);
+            ReceiptSnapshot snapshot = ReceiptSnapshot.capture(currentSettings, member, membership);
             Payment payment = new Payment(UUID.randomUUID(), membershipId, member.name(),
-                    membership.planName(), membership.fee(), date, method, membership.currencyCode(), receiptNo);
+                    membership.planName(), membership.fee(), date, method, membership.currencyCode(), receiptNo, snapshot);
             draft.payments.add(payment);
             draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName(), payment.id());
         });
     }
 
+    @FunctionalInterface
+    public interface BatchMutation {
+        GymData apply(GymData current) throws GymException, IOException;
+    }
+
     public synchronized void applyBatch(java.util.function.Function<GymData, GymData> mutation)
+            throws GymException, IOException {
+        applyBatchChecked(mutation::apply);
+    }
+
+    public synchronized void applyBatchChecked(BatchMutation mutation)
             throws GymException, IOException {
         GymData next = mutation.apply(data);
         if (next == null) throw new GymException("Import produced no updated workspace data.");
@@ -232,17 +246,36 @@ public final class GymService {
     }
 
     public static String nextReceiptNumber(List<Payment> existing, WorkspaceSettings settings, LocalDate paidOn) {
+        return nextReceiptNumber(existing, java.util.Map.of(), settings, paidOn);
+    }
+
+    public static String nextReceiptNumber(List<Payment> existing, java.util.Map<String, Integer> highWaterMarks,
+                                           WorkspaceSettings settings, LocalDate paidOn) {
         WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(false) : settings;
-        String prefix = effective.receiptPrefix() + "-" + paidOn.getYear() + "-";
-        Pattern seqPattern = Pattern.compile("^" + Pattern.quote(prefix) + "(\\d+)$");
-        int max = 0;
+        String prefixYear = effective.receiptPrefix() + "-" + paidOn.getYear();
+        String prefix = prefixYear + "-";
+        Pattern seqPattern = Pattern.compile("^" + Pattern.quote(prefix) + "(\\d+)$", Pattern.CASE_INSENSITIVE);
+        int max = highWaterMarks == null ? 0
+                : Math.max(0, highWaterMarks.getOrDefault(prefixYear.toUpperCase(java.util.Locale.ROOT), 0));
+        java.util.Set<String> usedCodes = new java.util.HashSet<>();
         for (Payment payment : existing) {
-            Matcher m = seqPattern.matcher(payment.receiptNumber());
+            String code = payment.receiptNumber();
+            if (!code.isBlank()) usedCodes.add(code.toLowerCase(java.util.Locale.ROOT));
+            Matcher m = seqPattern.matcher(code);
             if (m.matches()) {
-                max = Math.max(max, Integer.parseInt(m.group(1)));
+                try {
+                    max = Math.max(max, Integer.parseInt(m.group(1)));
+                } catch (NumberFormatException ignored) {
+                }
             }
         }
-        return String.format(java.util.Locale.ROOT, "%s%04d", prefix, max + 1);
+        int nextSeq = max + 1;
+        String candidate = String.format(java.util.Locale.ROOT, "%s%04d", prefix, nextSeq);
+        while (usedCodes.contains(candidate.toLowerCase(java.util.Locale.ROOT))) {
+            nextSeq++;
+            candidate = String.format(java.util.Locale.ROOT, "%s%04d", prefix, nextSeq);
+        }
+        return candidate;
     }
 
     public synchronized void reset(GymData replacement) throws IOException {
@@ -327,7 +360,7 @@ public final class GymService {
 
     @FunctionalInterface
     private interface Change {
-        void apply(Draft draft) throws GymException;
+        void apply(Draft draft) throws GymException, IOException;
     }
 
     private final class Draft {

@@ -56,6 +56,16 @@ public final class FileGymStore implements GymStore {
     public Path backupDirectory() { return backupDir; }
     public Path preservedCorruptDirectory() { return corruptArchiveDir; }
     public String workspaceKind() { return demo ? "demo" : "live"; }
+    public boolean isDemo() { return demo; }
+
+    public static String workspaceFingerprint(GymData data, WorkspaceSettings settings, boolean demo) {
+        return (demo ? "demo:" : "live:") + SqliteDatabase.contentDigest(data, settings);
+    }
+
+    @Override
+    public synchronized Map<String, Integer> receiptHighWaterMarks() throws IOException {
+        return SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind());
+    }
 
     public boolean hasLegacyArchive() {
         return Files.isRegularFile(legacyFile)
@@ -230,10 +240,12 @@ public final class FileGymStore implements GymStore {
             }
 
             boolean currentValid = false;
+            Map<String, Integer> preservedSequences = Map.of();
             if (Files.exists(dbFile)) {
                 try {
                     SqliteDatabase.readAndVerify(dbFile, workspaceKind());
                     currentValid = true;
+                    preservedSequences = SqliteDatabase.readReceiptHighWaterMarks(dbFile, workspaceKind());
                 } catch (IOException corruptOrMismatch) {
                     currentValid = false;
                 }
@@ -250,6 +262,7 @@ public final class FileGymStore implements GymStore {
                     preserveCorruptDatabase(dbFile);
                 }
             }
+            SqliteDatabase.mergeReceiptHighWaterMarks(staged, preservedSequences);
 
             try {
                 Files.move(staged, dbFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

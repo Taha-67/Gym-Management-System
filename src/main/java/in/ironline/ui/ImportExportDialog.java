@@ -97,9 +97,14 @@ final class ImportExportDialog {
                 previewTable.replaceRows(List.of());
                 return;
             }
+            Map<String, Integer> highWater = Map.of();
+            try {
+                highWater = app.store().receiptHighWaterMarks();
+            } catch (Exception ignored) {
+            }
             ImportPreview preview = DataTransferService.preview(
                     kindBox.getValue(), table, currentMapping,
-                    shell.data(), app.settings(), shell.today());
+                    shell.data(), app.settings(), shell.today(), app.store().isDemo(), highWater);
             latestPreview[0] = preview;
             previewTable.replaceRows(preview.rows());
             if (!preview.headerErrors().isEmpty()) {

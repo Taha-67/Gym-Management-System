@@ -89,8 +89,15 @@ public final class DataTransferService {
             int duplicateCount,
             int errorCount,
             GymData stagedData,
-            List<String> headerErrors
+            List<String> headerErrors,
+            boolean sourceDemo,
+            String sourceFingerprint
     ) {
+        public ImportPreview(EntityKind kind, List<PreviewRow> rows, int readyCount, int duplicateCount,
+                             int errorCount, GymData stagedData, List<String> headerErrors) {
+            this(kind, rows, readyCount, duplicateCount, errorCount, stagedData, headerErrors, false, "");
+        }
+
         public boolean canCommit(boolean skipInvalidRows) {
             if (!headerErrors.isEmpty() || readyCount == 0) return false;
             return skipInvalidRows || errorCount == 0;
@@ -161,7 +168,15 @@ public final class DataTransferService {
 
     public static ImportPreview preview(EntityKind kind, CsvCodec.CsvTable table, Map<Field, Integer> mapping,
                                         GymData current, WorkspaceSettings settings, LocalDate today) {
-        WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(false) : settings;
+        return preview(kind, table, mapping, current, settings, today, false, Map.of());
+    }
+
+    public static ImportPreview preview(EntityKind kind, CsvCodec.CsvTable table, Map<Field, Integer> mapping,
+                                        GymData current, WorkspaceSettings settings, LocalDate today,
+                                        boolean sourceDemo, Map<String, Integer> receiptHighWaterMarks) {
+        WorkspaceSettings effective = settings == null ? WorkspaceSettings.defaults(sourceDemo) : settings;
+        String sourceFingerprint = FileGymStore.workspaceFingerprint(current, effective, sourceDemo);
+        Map<String, Integer> highWater = receiptHighWaterMarks == null ? Map.of() : receiptHighWaterMarks;
         List<String> headerErrors = new ArrayList<>();
         for (FieldSpec spec : fieldsFor(kind)) {
             Integer idx = mapping.get(spec.field());
@@ -170,7 +185,7 @@ public final class DataTransferService {
             }
         }
         if (!headerErrors.isEmpty()) {
-            return new ImportPreview(kind, List.of(), 0, 0, 0, current, List.copyOf(headerErrors));
+            return new ImportPreview(kind, List.of(), 0, 0, 0, current, List.copyOf(headerErrors), sourceDemo, sourceFingerprint);
         }
 
         List<Member> members = new ArrayList<>(current.members());
@@ -193,7 +208,7 @@ public final class DataTransferService {
                 case TRAINERS -> evaluateTrainer(row, mapping, trainers);
                 case PLANS -> evaluatePlan(row, mapping, plans, effective);
                 case MEMBERSHIPS -> evaluateMembership(row, mapping, members, plans, memberships, effective, today);
-                case PAYMENTS -> evaluatePayment(row, mapping, members, memberships, payments, effective, today);
+                case PAYMENTS -> evaluatePayment(row, mapping, members, memberships, payments, effective, today, highWater);
             };
             previewRows.add(new PreviewRow(displayRow, eval.status, eval.summary, eval.message));
             switch (eval.status) {
@@ -218,7 +233,8 @@ public final class DataTransferService {
 
         GymData staged = ready == 0 ? current
                 : new GymData(members, trainers, plans, memberships, payments, activity);
-        return new ImportPreview(kind, List.copyOf(previewRows), ready, duplicates, errors, staged, List.of());
+        return new ImportPreview(kind, List.copyOf(previewRows), ready, duplicates, errors, staged,
+                List.of(), sourceDemo, sourceFingerprint);
     }
 
     public static ImportOutcome commitImport(FileGymStore store, GymService service,
@@ -232,10 +248,27 @@ public final class DataTransferService {
         if (preview.readyCount() == 0) {
             throw new GymException("No new valid rows were found to import.");
         }
+        verifyPreviewMatchesWorkspace(store, service.data(), service.settings(), preview);
         BackupEntry safety = store.createBackup(BackupEntry.Kind.SAFETY);
-        service.applyBatch(current -> preview.stagedData());
+        service.applyBatchChecked(current -> {
+            verifyPreviewMatchesWorkspace(store, current, service.settings(), preview);
+            return preview.stagedData();
+        });
         return new ImportOutcome(preview.readyCount(), preview.duplicateCount(),
                 skipErrorRows ? preview.errorCount() : 0, safety);
+    }
+
+    private static void verifyPreviewMatchesWorkspace(FileGymStore store, GymData currentData,
+                                                    WorkspaceSettings currentSettings, ImportPreview preview) throws GymException {
+        if (store.isDemo() != preview.sourceDemo()) {
+            throw new GymException("Workspace switched since this CSV preview was prepared. Refresh the preview before importing.");
+        }
+        if (preview.sourceFingerprint() != null && !preview.sourceFingerprint().isBlank()) {
+            String currentFingerprint = FileGymStore.workspaceFingerprint(currentData, currentSettings, store.isDemo());
+            if (!Objects.equals(currentFingerprint, preview.sourceFingerprint())) {
+                throw new GymException("Workspace data or settings changed since this CSV preview was prepared. Refresh the preview before importing.");
+            }
+        }
     }
 
     public static String exportCsv(EntityKind kind, GymData data, WorkspaceSettings settings, LocalDate today) {
@@ -426,7 +459,8 @@ public final class DataTransferService {
 
     private static RowEval evaluatePayment(List<String> row, Map<Field, Integer> mapping,
                                            List<Member> members, List<Membership> memberships,
-                                           List<Payment> payments, WorkspaceSettings settings, LocalDate today) {
+                                           List<Payment> payments, WorkspaceSettings settings, LocalDate today,
+                                           Map<String, Integer> highWaterMarks) {
         try {
             String memberKey = cell(row, mapping.get(Field.MEMBER)).strip();
             Member member = resolveMember(memberKey, members);
@@ -472,10 +506,11 @@ public final class DataTransferService {
                 }
             }
             String receiptCode = customReceipt.isEmpty()
-                    ? GymService.nextReceiptNumber(payments, settings, paidOn)
+                    ? GymService.nextReceiptNumber(payments, highWaterMarks, settings, paidOn)
                     : customReceipt;
+            ReceiptSnapshot snapshot = ReceiptSnapshot.capture(settings, member, target);
             Payment created = new Payment(UUID.randomUUID(), target.id(), member.name(),
-                    target.planName(), target.fee(), paidOn, method, target.currencyCode(), receiptCode);
+                    target.planName(), target.fee(), paidOn, method, target.currencyCode(), receiptCode, snapshot);
             return RowEval.ready(member.name() + " · " + receiptCode,
                     Formats.money(created.amount(), created.currencyCode(), settings) + " (" + method + ")",
                     () -> payments.add(created));

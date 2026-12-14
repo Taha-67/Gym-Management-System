@@ -9,7 +9,8 @@ import java.util.UUID;
 
 public record Payment(UUID id, UUID membershipId, String memberName, String planName,
                       BigDecimal amount, LocalDate paidOn, Method method,
-                      String currencyCode, String receiptCode) implements Serializable {
+                      String currencyCode, String receiptCode,
+                      ReceiptSnapshot receiptSnapshot) implements Serializable {
     public enum Method {
         CASH("Cash"), UPI("UPI"), CARD("Card"), TRANSFER("Bank transfer");
 
@@ -27,7 +28,19 @@ public record Payment(UUID id, UUID membershipId, String memberName, String plan
     /** Backwards-compatible v1.x constructor preserving INR currency and UUID-derived receipt fallback. */
     public Payment(UUID id, UUID membershipId, String memberName, String planName,
                    BigDecimal amount, LocalDate paidOn, Method method) {
-        this(id, membershipId, memberName, planName, amount, paidOn, method, WorkspaceSettings.DEFAULT_CURRENCY, "");
+        this(id, membershipId, memberName, planName, amount, paidOn, method, WorkspaceSettings.DEFAULT_CURRENCY, "", null);
+    }
+
+    /** Backwards-compatible v1.4.0-early constructor without immutable receipt snapshot (legacy behavior). */
+    public Payment(UUID id, UUID membershipId, String memberName, String planName,
+                   BigDecimal amount, LocalDate paidOn, Method method,
+                   String currencyCode, String receiptCode) {
+        this(id, membershipId, memberName, planName, amount, paidOn, method, currencyCode, receiptCode, null);
+    }
+
+    public Payment withReceiptSnapshot(ReceiptSnapshot snapshot) {
+        return new Payment(id, membershipId, memberName, planName, amount, paidOn, method,
+                currencyCode, receiptCode, snapshot);
     }
 
     public String receiptNumber() {

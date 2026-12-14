@@ -22,13 +22,18 @@ import java.util.stream.Collectors;
 
 /** SQLite persistence engine, strict identity/schema validator, and atomic snapshot helper. */
 final class SqliteDatabase {
-    static final int SCHEMA_VERSION = 3;
+    static final int SCHEMA_VERSION = 4;
     private static final String FORMAT_ID = "gymstack-sqlite";
+    private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
+            java.util.regex.Pattern.compile("^(.+-\\d{4})-(\\d+)$");
     private static final Set<String> CORE_TABLES = Set.of(
             "metadata", "trainers", "members", "plans", "memberships", "payments", "activity"
     );
     private static final Set<String> V2_TABLES = Set.of(
             "metadata", "trainers", "members", "plans", "memberships", "payments", "activity", "workspace_settings"
+    );
+    private static final Set<String> V4_TABLES = Set.of(
+            "metadata", "trainers", "members", "plans", "memberships", "payments", "activity", "workspace_settings", "receipt_sequences"
     );
 
     private SqliteDatabase() {}
@@ -63,7 +68,8 @@ final class SqliteDatabase {
                 throw new IOException(file.getFileName() + " uses schema v" + version
                         + ", which requires a newer version of GymStack. The existing file has been preserved.");
             }
-            verifyRequiredTables(conn, file, version >= 2 ? V2_TABLES : CORE_TABLES);
+            Set<String> requiredTables = version >= 4 ? V4_TABLES : (version >= 2 ? V2_TABLES : CORE_TABLES);
+            verifyRequiredTables(conn, file, requiredTables);
             Map<String, String> meta = readMetadata(conn);
             validateMetadata(meta, file, version, expectedWorkspaceKind);
             boolean demo = "demo".equals(meta.get("workspace_kind"));
@@ -108,6 +114,7 @@ final class SqliteDatabase {
             conn.setAutoCommit(false);
             try {
                 writeDataRows(conn, data);
+                syncReceiptSequences(conn, data);
                 writeSettingsRow(conn, settingsToPersist);
                 upsertMetadata(conn, demo, extraMeta, data, settingsToPersist);
                 conn.commit();
@@ -170,6 +177,10 @@ final class SqliteDatabase {
                 if (fromVersion < 3) {
                     addV3Columns(conn);
                 }
+                if (fromVersion < 4) {
+                    addV4Schema(conn, st);
+                }
+                syncReceiptSequences(conn, snap.data());
                 writeSettingsRow(conn, baseSettings);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 upsertMetadata(conn, demo, Map.of("upgraded_at", Instant.now().toString()), snap.data(), baseSettings);
@@ -198,6 +209,29 @@ final class SqliteDatabase {
         ensureColumn(conn, "workspace_settings", "receipt_prefix TEXT NOT NULL DEFAULT 'GS'");
         ensureColumn(conn, "workspace_settings", "receipt_footer TEXT NOT NULL DEFAULT ''");
         ensureColumn(conn, "workspace_settings", "logo_png BLOB NULL");
+    }
+
+    private static void addV4Schema(Connection conn, Statement st) throws SQLException {
+        ensureColumn(conn, "payments", "receipt_gym_name TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_branch TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_location TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_gym_phone TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_gym_email TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_tax_id TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_footer TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_logo_png BLOB NULL");
+        ensureColumn(conn, "payments", "receipt_member_code TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_member_phone TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "receipt_member_email TEXT NOT NULL DEFAULT ''");
+        ensureColumn(conn, "payments", "has_receipt_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (has_receipt_snapshot IN (0, 1))");
+        st.execute("""
+                CREATE TABLE IF NOT EXISTS receipt_sequences (
+                    prefix_year TEXT PRIMARY KEY NOT NULL,
+                    last_seq INTEGER NOT NULL CHECK (last_seq >= 0)
+                )""");
+        st.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_receipt_code
+                ON payments(LOWER(receipt_code)) WHERE receipt_code <> ''""");
     }
 
     private static void ensureColumn(Connection conn, String table, String definition) throws SQLException {
@@ -284,7 +318,8 @@ final class SqliteDatabase {
                     || x.amount().compareTo(y.amount()) != 0 || !Objects.equals(x.paidOn(), y.paidOn())
                     || x.method() != y.method()
                     || !Objects.equals(x.currencyCode(), y.currencyCode())
-                    || !Objects.equals(x.receiptCode(), y.receiptCode())) return false;
+                    || !Objects.equals(x.receiptCode(), y.receiptCode())
+                    || !Objects.equals(x.receiptSnapshot(), y.receiptSnapshot())) return false;
         }
         for (int i = 0; i < a.activity().size(); i++) {
             Activity x = a.activity().get(i), y = b.activity().get(i);
@@ -322,7 +357,16 @@ final class SqliteDatabase {
                 sb.append("Y|").append(y.id()).append('|').append(y.membershipId()).append('|').append(y.memberName()).append('|')
                         .append(y.planName()).append('|').append(y.amount().toPlainString()).append('|')
                         .append(y.paidOn()).append('|').append(y.method().name())
-                        .append('|').append(y.currencyCode()).append('|').append(y.receiptCode()).append('\n');
+                        .append('|').append(y.currencyCode()).append('|').append(y.receiptCode());
+                if (y.receiptSnapshot() != null) {
+                    ReceiptSnapshot rs = y.receiptSnapshot();
+                    sb.append("|S|").append(rs.gymName()).append('|').append(rs.branch()).append('|').append(rs.location())
+                            .append('|').append(rs.gymPhone()).append('|').append(rs.gymEmail()).append('|').append(rs.taxId())
+                            .append('|').append(rs.receiptFooter()).append('|').append(rs.memberCode())
+                            .append('|').append(rs.memberPhone()).append('|').append(rs.memberEmail()).append('|')
+                            .append(rs.hasLogo() ? Base64.getEncoder().encodeToString(rs.logoBytes()) : "");
+                }
+                sb.append('\n');
             }
             for (Activity a : data.activity()) {
                 sb.append("A|").append(a.date()).append('|').append(a.kind().name()).append('|').append(a.title())
@@ -356,6 +400,7 @@ final class SqliteDatabase {
                 createSchema(st);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 writeDataRows(conn, data);
+                syncReceiptSequences(conn, data);
                 writeSettingsRow(conn, settings);
                 upsertMetadata(conn, demo, meta, data, settings);
                 conn.commit();
@@ -428,7 +473,27 @@ final class SqliteDatabase {
                     paid_on TEXT NOT NULL,
                     method TEXT NOT NULL,
                     currency_code TEXT NOT NULL DEFAULT 'INR',
-                    receipt_code TEXT NOT NULL DEFAULT ''
+                    receipt_code TEXT NOT NULL DEFAULT '',
+                    receipt_gym_name TEXT NOT NULL DEFAULT '',
+                    receipt_branch TEXT NOT NULL DEFAULT '',
+                    receipt_location TEXT NOT NULL DEFAULT '',
+                    receipt_gym_phone TEXT NOT NULL DEFAULT '',
+                    receipt_gym_email TEXT NOT NULL DEFAULT '',
+                    receipt_tax_id TEXT NOT NULL DEFAULT '',
+                    receipt_footer TEXT NOT NULL DEFAULT '',
+                    receipt_logo_png BLOB NULL,
+                    receipt_member_code TEXT NOT NULL DEFAULT '',
+                    receipt_member_phone TEXT NOT NULL DEFAULT '',
+                    receipt_member_email TEXT NOT NULL DEFAULT '',
+                    has_receipt_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (has_receipt_snapshot IN (0, 1))
+                )""");
+        st.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_receipt_code
+                ON payments(LOWER(receipt_code)) WHERE receipt_code <> ''""");
+        st.execute("""
+                CREATE TABLE receipt_sequences (
+                    prefix_year TEXT PRIMARY KEY NOT NULL,
+                    last_seq INTEGER NOT NULL CHECK (last_seq >= 0)
                 )""");
         st.execute("""
                 CREATE TABLE activity (
@@ -541,7 +606,10 @@ final class SqliteDatabase {
             ps.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code, "
+                        + "receipt_gym_name, receipt_branch, receipt_location, receipt_gym_phone, receipt_gym_email, receipt_tax_id, receipt_footer, receipt_logo_png, "
+                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot) "
+                        + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Payment y : data.payments()) {
                 ps.setInt(1, i++);
@@ -554,6 +622,35 @@ final class SqliteDatabase {
                 ps.setString(8, y.method().name());
                 ps.setString(9, y.currencyCode());
                 ps.setString(10, y.receiptCode());
+                ReceiptSnapshot rs = y.receiptSnapshot();
+                if (rs != null) {
+                    ps.setString(11, rs.gymName());
+                    ps.setString(12, rs.branch());
+                    ps.setString(13, rs.location());
+                    ps.setString(14, rs.gymPhone());
+                    ps.setString(15, rs.gymEmail());
+                    ps.setString(16, rs.taxId());
+                    ps.setString(17, rs.receiptFooter());
+                    if (rs.hasLogo()) ps.setBytes(18, rs.logoBytes());
+                    else ps.setNull(18, Types.BLOB);
+                    ps.setString(19, rs.memberCode());
+                    ps.setString(20, rs.memberPhone());
+                    ps.setString(21, rs.memberEmail());
+                    ps.setInt(22, 1);
+                } else {
+                    ps.setString(11, "");
+                    ps.setString(12, "");
+                    ps.setString(13, "");
+                    ps.setString(14, "");
+                    ps.setString(15, "");
+                    ps.setString(16, "");
+                    ps.setString(17, "");
+                    ps.setNull(18, Types.BLOB);
+                    ps.setString(19, "");
+                    ps.setString(20, "");
+                    ps.setString(21, "");
+                    ps.setInt(22, 0);
+                }
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -819,12 +916,24 @@ final class SqliteDatabase {
             }
         }
         List<Payment> payments = new ArrayList<>();
-        String paymentSql = version >= 3
-                ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code FROM payments ORDER BY sort_order, rowid"
-                : "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid";
+        String paymentSql = version >= 4
+                ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code, "
+                        + "receipt_gym_name, receipt_branch, receipt_location, receipt_gym_phone, receipt_gym_email, receipt_tax_id, receipt_footer, receipt_logo_png, "
+                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot FROM payments ORDER BY sort_order, rowid"
+                : (version >= 3
+                        ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code FROM payments ORDER BY sort_order, rowid"
+                        : "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid");
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(paymentSql)) {
             while (rs.next()) {
+                ReceiptSnapshot receiptSnapshot = null;
+                if (version >= 4 && rs.getInt(21) != 0) {
+                    receiptSnapshot = new ReceiptSnapshot(
+                            rs.getString(10), rs.getString(11), rs.getString(12),
+                            rs.getString(13), rs.getString(14), rs.getString(15),
+                            rs.getString(16), rs.getBytes(17),
+                            rs.getString(18), rs.getString(19), rs.getString(20));
+                }
                 payments.add(new Payment(
                         UUID.fromString(rs.getString(1)),
                         UUID.fromString(rs.getString(2)),
@@ -834,7 +943,8 @@ final class SqliteDatabase {
                         LocalDate.parse(rs.getString(6)),
                         Payment.Method.valueOf(rs.getString(7)),
                         version >= 3 ? rs.getString(8) : WorkspaceSettings.DEFAULT_CURRENCY,
-                        version >= 3 ? rs.getString(9) : ""));
+                        version >= 3 ? rs.getString(9) : "",
+                        receiptSnapshot));
             }
         }
         List<Activity> activity = new ArrayList<>();
@@ -873,6 +983,7 @@ final class SqliteDatabase {
             }
         }
         Set<UUID> paidMemberships = new HashSet<>();
+        Set<String> receiptCodes = new HashSet<>();
         for (Payment p : data.payments()) {
             if (p.id() == null || p.membershipId() == null || !membershipIds.contains(p.membershipId())) {
                 throw new IOException("Payment references a missing subscription.");
@@ -880,6 +991,81 @@ final class SqliteDatabase {
             if (!paidMemberships.add(p.membershipId())) {
                 throw new IOException("Duplicate payment for subscription " + p.membershipId() + ".");
             }
+            if (!p.receiptCode().isBlank() && !receiptCodes.add(p.receiptCode().toLowerCase(Locale.ROOT))) {
+                throw new IOException("Duplicate receipt number: " + p.receiptCode());
+            }
+        }
+    }
+
+    static Map<String, Integer> extractReceiptSequencesFromData(GymData data) {
+        Map<String, Integer> marks = new LinkedHashMap<>();
+        for (Payment p : data.payments()) {
+            String code = p.receiptNumber();
+            var m = RECEIPT_SEQ_PATTERN.matcher(code);
+            if (m.matches()) {
+                try {
+                    int seq = Integer.parseInt(m.group(2));
+                    if (seq >= 0) {
+                        marks.merge(m.group(1).toUpperCase(Locale.ROOT), seq, Math::max);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return marks;
+    }
+
+    private static void syncReceiptSequences(Connection conn, GymData data) throws SQLException {
+        mergeReceiptSequencesIntoConnection(conn, extractReceiptSequencesFromData(data));
+    }
+
+    private static void mergeReceiptSequencesIntoConnection(Connection conn, Map<String, Integer> marks) throws SQLException {
+        if (marks == null || marks.isEmpty()) return;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO receipt_sequences(prefix_year, last_seq) VALUES(?, ?) "
+                        + "ON CONFLICT(prefix_year) DO UPDATE SET last_seq = MAX(receipt_sequences.last_seq, excluded.last_seq)")) {
+            for (var entry : marks.entrySet()) {
+                if (entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null || entry.getValue() < 0) continue;
+                ps.setString(1, entry.getKey().toUpperCase(Locale.ROOT));
+                ps.setInt(2, entry.getValue());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    static Map<String, Integer> readReceiptHighWaterMarks(Path file, String expectedWorkspaceKind) throws IOException {
+        if (!Files.exists(file)) return Map.of();
+        WorkspaceSnapshot snap = readAndVerify(file, expectedWorkspaceKind);
+        if (snap == null) return Map.of();
+        Map<String, Integer> marks = new LinkedHashMap<>(extractReceiptSequencesFromData(snap.data()));
+        if (snap.schemaVersion() >= 4) {
+            try (Connection conn = open(file, true);
+                 Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT prefix_year, last_seq FROM receipt_sequences")) {
+                while (rs.next()) {
+                    marks.merge(rs.getString(1).toUpperCase(Locale.ROOT), rs.getInt(2), Math::max);
+                }
+            } catch (SQLException failure) {
+                throw new IOException("Could not read receipt sequence state. " + failure.getMessage(), failure);
+            }
+        }
+        return Collections.unmodifiableMap(marks);
+    }
+
+    static void mergeReceiptHighWaterMarks(Path file, Map<String, Integer> extraMarks) throws IOException {
+        if (extraMarks == null || extraMarks.isEmpty() || !Files.exists(file)) return;
+        try (Connection conn = open(file, false)) {
+            conn.setAutoCommit(false);
+            try {
+                mergeReceiptSequencesIntoConnection(conn, extraMarks);
+                conn.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollbackQuietly(conn);
+                throw failure;
+            }
+        } catch (SQLException failure) {
+            throw new IOException("Could not preserve receipt sequence high-water marks. " + failure.getMessage(), failure);
         }
     }
 

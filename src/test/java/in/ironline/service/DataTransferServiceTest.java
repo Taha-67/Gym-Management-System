@@ -157,4 +157,73 @@ class DataTransferServiceTest {
         assertEquals(1, failingService.data().members().size());
         assertEquals("Initial", failingService.data().members().getFirst().name());
     }
+
+    @Test
+    void stalePreviewCannotOverwriteInterveningDataSettingsOrWorkspaceChange() throws Exception {
+        Path dbDir = dir.resolve("stale-preview");
+        FileGymStore liveStore = new FileGymStore(dbDir, false);
+        WorkspaceSettings[] settingsRef = {WorkspaceSettings.defaults(false)};
+        GymService service = new GymService(liveStore, CLOCK, new GymData(), () -> settingsRef[0]);
+        service.saveMember("Original", "9000000001", "");
+
+        var preview = DataTransferService.preview(EntityKind.MEMBERS,
+                CsvCodec.parse("Name,Phone\nCSV User,9000000002\n"),
+                Map.of(Field.NAME, 0, Field.PHONE, 1),
+                service.data(), settingsRef[0], TODAY, false, liveStore.receiptHighWaterMarks());
+
+        // Case 1: Intervening member edit invalidates preview
+        service.saveMember("Intervening", "9000000003", "");
+        assertThrows(GymException.class, () -> DataTransferService.commitImport(liveStore, service, preview, false));
+        assertEquals(2, service.data().members().size());
+
+        // Case 2: Fresh preview invalidated by settings change before commit
+        var preview2 = DataTransferService.preview(EntityKind.MEMBERS,
+                CsvCodec.parse("Name,Phone\nCSV User,9000000002\n"),
+                Map.of(Field.NAME, 0, Field.PHONE, 1),
+                service.data(), settingsRef[0], TODAY, false, liveStore.receiptHighWaterMarks());
+        settingsRef[0] = settingsRef[0].withRegional("en-US", "USD", "America/New_York", WorkspaceSettings.DateStyle.MEDIUM_MDY);
+        assertThrows(GymException.class, () -> DataTransferService.commitImport(liveStore, service, preview2, false));
+
+        // Case 3: Demo vs Live workspace mismatch rejected
+        FileGymStore demoStore = new FileGymStore(dbDir, true);
+        GymService demoService = new GymService(demoStore, CLOCK, new GymData(), () -> settingsRef[0]);
+        assertThrows(GymException.class, () -> DataTransferService.commitImport(demoStore, demoService, preview2, false));
+    }
+
+    @Test
+    void receiptHighWaterMarkPreventsNumberReuseAfterBackupRestore() throws Exception {
+        Path dbDir = dir.resolve("receipt-hwm");
+        FileGymStore store = new FileGymStore(dbDir, false);
+        WorkspaceSettings settings = WorkspaceSettings.defaults(false);
+        GymService service = new GymService(store, CLOCK, new GymData(), () -> settings);
+
+        service.saveMember("Member A", "9000000011", "a@example.invalid");
+        service.saveMember("Member B", "9000000012", "b@example.invalid");
+        service.saveMember("Member C", "9000000013", "c@example.invalid");
+        service.savePlan(null, "Base", Plan.Term.MONTHLY, new BigDecimal("1000.00"), true);
+        UUID memberA = service.data().members().get(0).id();
+        UUID memberB = service.data().members().get(1).id();
+        UUID memberC = service.data().members().get(2).id();
+        UUID planId = service.data().plans().getFirst().id();
+
+        // Issue receipt #1 and create a manual backup at #1
+        service.startMembership(memberA, planId, TODAY);
+        service.recordPayment(service.data().memberships().getLast().id(), TODAY, Payment.Method.CASH);
+        assertEquals("GS-2026-0001", service.data().payments().getLast().receiptNumber());
+        BackupEntry backupAtOne = store.createBackup(BackupEntry.Kind.MANUAL);
+
+        // Issue receipt #2
+        service.startMembership(memberB, planId, TODAY);
+        service.recordPayment(service.data().memberships().getLast().id(), TODAY, Payment.Method.UPI);
+        assertEquals("GS-2026-0002", service.data().payments().getLast().receiptNumber());
+
+        // Restore backup taken at #1, reload service, and issue a new payment -> must jump to #3, NOT reuse #2
+        store.restoreBackup(backupAtOne.file());
+        service.reload();
+        service.startMembership(memberC, planId, TODAY);
+        service.recordPayment(service.data().memberships().getLast().id(), TODAY, Payment.Method.CARD);
+        assertEquals("GS-2026-0003", service.data().payments().getLast().receiptNumber());
+        assertNotNull(service.data().payments().getLast().receiptSnapshot());
+        assertEquals("9000000013", service.data().payments().getLast().receiptSnapshot().memberPhone());
+    }
 }
