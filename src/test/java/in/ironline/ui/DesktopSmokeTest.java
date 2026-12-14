@@ -1309,7 +1309,7 @@ class DesktopSmokeTest {
         assertNull(fx(() -> operationsButton("Unlock workspace")));
         assertNull(fx(() -> stage.getScene().lookup("#nav-reports")));
         fx(() -> { operationsButton("Sign out").fire(); return null; });
-        assertNull(fx(() -> stage.getScene().lookup("#export-records")));
+        await(() -> stage.getScene().lookup("#export-records") == null && hasLockedButton("Staff sign-in"));
         fx(() -> { lockedButton("Staff sign-in").fire(); return null; });
         await(() -> operationsButton("Sign in") != null);
         signIntoOperations("test.owner", "test owner password");
@@ -1318,6 +1318,12 @@ class DesktopSmokeTest {
         await(() -> stage.getScene().lookup("#export-records") != null);
         assertNotNull(fx(() -> stage.getScene().lookup("#nav-reports")));
         press("#nav-dashboard");
+    }
+
+    private boolean hasLockedButton(String label) {
+        return stage.getScene() != null && stage.getScene().getRoot().lookupAll(".button").stream()
+                .filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(button -> label.equals(button.getText()));
     }
 
     private Button lockedButton(String label) {
