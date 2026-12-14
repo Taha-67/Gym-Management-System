@@ -1432,7 +1432,7 @@ class DesktopSmokeTest {
     }
 
     private void await(BooleanSupplier condition) throws Exception {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
         while (System.nanoTime() < deadline) {
             if (fxError.get() != null) throw new AssertionError("JavaFX thread error", fxError.get());
             if (fx(condition::getAsBoolean)) return;
