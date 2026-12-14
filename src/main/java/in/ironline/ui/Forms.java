@@ -125,6 +125,40 @@ final class Forms {
         dateStyleBox.setId("settings-date-format");
         dateStyleBox.setValue(settings.dateFormat());
 
+        TextField gymPhone = text("settings-gym-phone", settings.gymPhone(), "Desk or support phone");
+        TextField gymEmail = text("settings-gym-email", settings.gymEmail(), "billing@example.com");
+        TextField taxId = text("settings-tax-id", settings.taxId(), "Optional GST / VAT / Tax ID");
+        TextField receiptPrefix = text("settings-receipt-prefix", settings.receiptPrefix(), "e.g. GS or INV");
+        TextField receiptFooter = text("settings-receipt-footer", settings.receiptFooter(), "Shown at the bottom of receipts");
+        WorkspaceSettings.GymLogo[] logoRef = {settings.logo()};
+        Label logoStatus = Ui.label(logoRef[0].isEmpty() ? "Using GymStack mark (no custom logo)"
+                : "Custom logo (" + formatBytes(logoRef[0].bytes().length) + ")", "muted");
+        logoStatus.setId("settings-logo-status");
+        Button uploadLogo = Ui.button("Upload logo…", Glyph.PLUS, "secondary", () -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Choose gym logo (PNG or JPEG, max 512 KB)");
+            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Images (*.png, *.jpg, *.jpeg)", "*.png", "*.jpg", "*.jpeg"));
+            File chosen = chooser.showOpenDialog(app.stage());
+            if (chosen == null) return;
+            try {
+                byte[] bytes = Files.readAllBytes(chosen.toPath());
+                if (javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes)) == null) {
+                    shell.notice("Choose a valid PNG or JPEG image.", true);
+                    return;
+                }
+                logoRef[0] = WorkspaceSettings.GymLogo.of(bytes);
+                logoStatus.setText(chosen.getName() + " (" + formatBytes(bytes.length) + ")");
+            } catch (IOException | IllegalArgumentException failure) {
+                shell.notice(failure.getMessage() == null ? "Could not read logo image." : failure.getMessage(), true);
+            }
+        });
+        uploadLogo.setId("settings-logo-upload");
+        Button clearLogo = Ui.button("Clear", Glyph.CLOSE, "quiet-danger", () -> {
+            logoRef[0] = WorkspaceSettings.GymLogo.EMPTY;
+            logoStatus.setText("Using GymStack mark (no custom logo)");
+        });
+        clearLogo.setId("settings-logo-clear");
+
         VBox profile = settingsSection("Gym profile", Ui.row(12, field("Gym name", name), field("Branch", branch)),
                 field("Location", location));
         VBox hours = settingsSection("Business hours", weekdays,
@@ -132,6 +166,11 @@ final class Forms {
         VBox regional = settingsSection("Region, currency and timezone",
                 Ui.row(12, field("Locale", localeBox), field("Workspace currency", currencyBox)),
                 Ui.row(12, field("Time zone", zoneBox), field("Date format", dateStyleBox)));
+        VBox receiptBranding = settingsSection("Receipts and branding",
+                Ui.row(12, field("Gym phone", gymPhone), field("Gym email", gymEmail)),
+                Ui.row(12, field("Tax / GST ID", taxId), field("Receipt prefix", receiptPrefix)),
+                field("Receipt footer", receiptFooter),
+                Ui.row(8, logoStatus, Ui.space(), uploadLogo, clearLogo));
         VBox operations = settingsSection("Billing and notifications", field("Default payment method", method), renewals);
         String storageSummary = app.store().databaseFile().getFileName() + " · SQLite v" + FileGymStore.SCHEMA_VERSION
                 + (app.store().hasLegacyArchive() ? " (legacy .ser preserved)" : "");
@@ -157,6 +196,10 @@ final class Forms {
             } catch (DateTimeParseException invalid) {
                 throw new GymException("Enter both times in 24-hour format, such as 06:00 and 22:00, or leave both blank.");
             }
+            String emailVal = gymEmail.getText().strip();
+            if (!emailVal.isEmpty() && !emailVal.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+                throw new GymException("Enter a valid gym email address or leave it blank.");
+            }
             var days = EnumSet.noneOf(DayOfWeek.class);
             openDays.forEach((day, check) -> { if (check.isSelected()) days.add(day); });
             Payment.Method defaultMethod = Arrays.stream(Payment.Method.values())
@@ -167,13 +210,13 @@ final class Forms {
                         opening, closing, days, defaultMethod, renewals.isSelected(),
                         localeBox.getValue().tag(), currencyBox.getValue().code(),
                         zoneBox.getValue(), dateStyleBox.getValue(),
-                        settings.gymPhone(), settings.gymEmail(), settings.taxId(),
-                        settings.receiptPrefix(), settings.receiptFooter(), settings.logo());
+                        gymPhone.getText().strip(), emailVal, taxId.getText().strip(),
+                        receiptPrefix.getText().strip(), receiptFooter.getText().strip(), logoRef[0]);
             } catch (IllegalArgumentException invalid) {
                 throw new GymException(invalid.getMessage());
             }
             return () -> app.saveSettings(updated);
-        }, "Workspace settings saved.", profile, hours, regional, operations, reliability);
+        }, "Workspace settings saved.", profile, hours, regional, receiptBranding, operations, reliability);
     }
 
     private static VBox settingsSection(String title, Node... fields) {
@@ -489,7 +532,9 @@ final class Forms {
         if (paid == null && memberExists) {
             quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(term)));
         } else if (paid != null) {
-            quick.getChildren().add(detailAction(dlg, "Save receipt", Glyph.EXPORT, "", () -> shell.receipt(paid)));
+            quick.getChildren().addAll(
+                    detailAction(dlg, "Save PDF receipt", Glyph.PAYMENTS, "", () -> shell.receiptPdf(paid)),
+                    detailAction(dlg, "Save text receipt", Glyph.EXPORT, "", () -> shell.receipt(paid)));
         }
         if (!quick.getChildren().isEmpty()) facts.getChildren().add(quick);
         dlg.show();
@@ -562,10 +607,19 @@ final class Forms {
                 fact("Plan", payment.planName()),
                 fact("Paid on", date(payment.paidOn())),
                 fact("Method", payment.method().toString()),
+                fact("Currency", payment.currencyCode()),
                 fact("Amount", money(payment.amount(), payment.currencyCode())));
         Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), "Recorded payment", facts);
-        FlowPane quick = detailActions(Ui.button("Save receipt", Glyph.EXPORT, "primary",
-                () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow())));
+        Button pdfBtn = Ui.button("Save PDF receipt", Glyph.PAYMENTS, "primary",
+                () -> shell.receiptPdf(payment, dlg.getDialogPane().getScene().getWindow()));
+        pdfBtn.setId("receipt-save-pdf");
+        Button printBtn = Ui.button("Print receipt", Glyph.EXPORT, "secondary",
+                () -> shell.printReceipt(payment, dlg.getDialogPane().getScene().getWindow()));
+        printBtn.setId("receipt-print");
+        Button txtBtn = Ui.button("Save text", null, "",
+                () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow()));
+        txtBtn.setId("receipt-save-text");
+        FlowPane quick = detailActions(pdfBtn, printBtn, txtBtn);
         facts.getChildren().add(quick);
         dlg.show();
     }

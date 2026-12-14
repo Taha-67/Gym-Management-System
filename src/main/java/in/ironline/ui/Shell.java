@@ -715,13 +715,56 @@ final class Shell {
                 () -> Reports.records(snapshot, asOf, demo));
     }
 
+    void receiptPdf(Payment payment) { receiptPdf(payment, app.stage()); }
+
+    void receiptPdf(Payment payment, Window owner) {
+        Membership membership = membershipFor(payment);
+        Member member = membership == null ? null : data().members().stream()
+                .filter(m -> m.id().equals(membership.memberId())).findFirst().orElse(null);
+        boolean demo = app.demo();
+        var settings = app.settings();
+        saveBinary(owner, "Save PDF fee receipt", payment.receiptNumber() + ".pdf",
+                new FileChooser.ExtensionFilter("PDF documents (*.pdf)", "*.pdf"),
+                () -> in.ironline.service.PdfDocuments.receiptPdf(payment, membership, member, settings, demo));
+    }
+
+    void printReceipt(Payment payment, Window owner) {
+        Membership membership = membershipFor(payment);
+        Member member = membership == null ? null : data().members().stream()
+                .filter(m -> m.id().equals(membership.memberId())).findFirst().orElse(null);
+        ReceiptPrinter.printReceipt(owner, payment, membership, member, app.settings(), app.demo(), this);
+    }
+
     void receipt(Payment payment) { receipt(payment, app.stage()); }
 
     void receipt(Payment payment, Window owner) {
-        Membership membership = data().memberships().stream()
-                .filter(term -> term.id().equals(payment.membershipId())).findFirst().orElseThrow();
+        Membership membership = membershipFor(payment);
         boolean demo = app.demo();
-        saveText(owner, "Save fee receipt", payment.receiptNumber() + ".txt", () -> Reports.receipt(payment, membership, demo));
+        var settings = app.settings();
+        saveText(owner, "Save text receipt", payment.receiptNumber() + ".txt",
+                () -> Reports.receipt(payment, membership, demo, settings));
+    }
+
+    private Membership membershipFor(Payment payment) {
+        return data().memberships().stream()
+                .filter(term -> term.id().equals(payment.membershipId())).findFirst().orElseThrow();
+    }
+
+    @FunctionalInterface interface ByteSupplier { byte[] get() throws java.io.IOException; }
+
+    void saveBinary(Window owner, String title, String name, FileChooser.ExtensionFilter filter, ByteSupplier bytesSupplier) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(title);
+        Path defaultDir = Path.of(System.getProperty("user.home", "."));
+        if (Files.isDirectory(defaultDir)) chooser.setInitialDirectory(defaultDir.toFile());
+        chooser.setInitialFileName(name);
+        chooser.getExtensionFilters().add(filter);
+        File destination = chooser.showSaveDialog(owner);
+        if (destination == null) return;
+        app.run(() -> {
+            Reports.writeBytes(destination.toPath(), bytesSupplier.get());
+            return destination.getName();
+        }, saved -> notice("Saved " + saved, false), error -> notice("Export failed. " + error, true));
     }
 
     private void saveText(Window owner, String title, String name, java.util.function.Supplier<String> body) {

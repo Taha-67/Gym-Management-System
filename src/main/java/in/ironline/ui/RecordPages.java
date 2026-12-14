@@ -268,7 +268,9 @@ final class RecordPages {
                         Formats.date(payment.paidOn()), payment.method().toString(), money(payment.amount(), payment.currencyCode()))
                         && (state.unfiltered() || payment.method().toString().equals(state.selection)),
                 rows.action("Details", null, "", shell.forms()::paymentDetails),
-                rows.action("Save receipt", Glyph.EXPORT, "", shell::receipt));
+                rows.action("Save PDF", Glyph.PAYMENTS, "", shell::receiptPdf),
+                rows.action("Print", Glyph.EXPORT, "", payment -> shell.printReceipt(payment, rows.getScene().getWindow())),
+                rows.action("Text", null, "", shell::receipt));
         HBox period = null;
         if (paymentRange != null) {
             var clearPeriod = Ui.button("Clear period", Glyph.CLOSE, "clear-filter-button", () -> shell.showPayments(null));
