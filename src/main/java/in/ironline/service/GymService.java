@@ -168,10 +168,14 @@ public final class GymService {
     }
 
     public void startMembership(UUID memberId, UUID planId, LocalDate start) throws GymException, IOException {
-        change(draft -> addTerm(draft, member(draft, memberId), plan(draft, planId), start, false));
+        change(draft -> addTerm(draft, member(draft, memberId), plan(draft, planId), start, false, ""));
     }
 
     public void renewMembership(UUID membershipId, UUID planId) throws GymException, IOException {
+        renewMembership(membershipId, planId, "");
+    }
+
+    public void renewMembership(UUID membershipId, UUID planId, String actor) throws GymException, IOException {
         change(draft -> {
             Membership previous = membership(draft, membershipId);
             Member member = member(draft, previous.memberId());
@@ -180,7 +184,7 @@ public final class GymService {
             if (!latest.id().equals(previous.id())) {
                 throw new GymException("Select this member’s latest membership to renew.");
             }
-            addTerm(draft, member, plan(draft, planId), renewalStart(latest, today()), true);
+            addTerm(draft, member, plan(draft, planId), renewalStart(latest, today()), true, actor);
         });
     }
 
@@ -188,7 +192,7 @@ public final class GymService {
         return previous.end().isBefore(today) ? today : previous.end().plusDays(1);
     }
 
-    private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal) throws GymException {
+    private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal, String actor) throws GymException {
         if (!plan.offered()) throw new GymException("Choose a plan that is currently offered.");
         if (start == null || start.isBefore(member.joinedOn()) || start.isAfter(today().plusYears(10))) {
             throw new GymException("Choose a start date between the member’s joining date and ten years from today.");
@@ -201,7 +205,7 @@ public final class GymService {
                 plan.id(), plan.name(), plan.term(), plan.fee(), start, end, plan.currencyCode());
         draft.memberships.add(added);
         draft.log(MEMBERSHIP, renewal ? "Membership renewed" : "Membership created",
-                member.name() + " · " + plan.name(), added.id());
+                member.name() + " · " + plan.name() + (actor.isBlank() ? "" : " · " + actor), added.id());
     }
 
     public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method)
@@ -279,7 +283,7 @@ public final class GymService {
     }
 
     public synchronized void reset(GymData replacement) throws IOException {
-        store.save(replacement);
+        store.reset(replacement);
         data = replacement;
     }
 

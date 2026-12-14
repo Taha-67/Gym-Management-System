@@ -1,0 +1,489 @@
+package in.ironline.persistence;
+
+import in.ironline.model.GymException;
+
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+
+public final class OperationsStore {
+    public enum Role {
+        OWNER("Owner"), FRONT_DESK("Front desk"), TRAINER("Trainer");
+
+        private final String label;
+        Role(String label) { this.label = label; }
+        @Override public String toString() { return label; }
+    }
+
+    public enum Availability { AVAILABLE, UNAVAILABLE }
+    public record Staff(String id, String username, String name, Role role, String trainerId, boolean enabled) {}
+    public record Visit(String id, String member, Instant checkedIn, Instant checkedOut) {}
+    public record Slot(String id, String trainer, Instant starts, Instant ends, Availability availability) {}
+    public record Audit(Instant at, String actor, String action, String subject) {}
+
+    public static final class Session {
+        private final OperationsStore workspace;
+        private final Staff staff;
+        private boolean valid = true;
+
+        private Session(OperationsStore workspace, Staff staff) {
+            this.workspace = workspace;
+            this.staff = staff;
+        }
+
+        public Staff staff() { return staff; }
+    }
+
+    private static final int WORK_FACTOR = 600_000;
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final FileGymStore store;
+    private final Clock clock;
+    private final String kind;
+    private int failedAttempts;
+    private long nextAttempt;
+
+    public OperationsStore(FileGymStore store, Clock clock, boolean demo) {
+        this.store = Objects.requireNonNull(store);
+        this.clock = Objects.requireNonNull(clock);
+        this.kind = demo ? "demo" : "live";
+    }
+
+
+    public void initializeDemo(LocalDate day, ZoneId zone) throws IOException, GymException {
+        if (!kind.equals("demo")) throw new GymException("Sample accounts are available only in Demo.");
+        write(connection -> {
+            if (exists(connection, "SELECT 1 FROM operations_staff LIMIT 1")) return null;
+            char[] secret = "gymstack-demo-operations".toCharArray();
+            try {
+                Staff owner = addStaff(connection, "demo.owner", "Demo owner", Role.OWNER, null, secret);
+                Staff desk = addStaff(connection, "demo.desk", "Demo front desk", Role.FRONT_DESK, null, secret);
+                UUID trainer = null;
+                try (var query = command(connection, "SELECT id FROM trainers ORDER BY sort_order LIMIT 1");
+                     var row = query.executeQuery()) {
+                    if (row.next()) trainer = UUID.fromString(row.getString(1));
+                }
+                if (trainer != null) {
+                    addStaff(connection, "demo.trainer", "Demo trainer", Role.TRAINER, trainer, secret);
+                    String name = entityName(connection, "trainers", trainer);
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            trainer, name, demoTime(day, 9, zone), demoTime(day, 11, zone), Availability.AVAILABLE.name());
+                    execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                            trainer, name, demoTime(day, 14, zone), demoTime(day, 16, zone), Availability.UNAVAILABLE.name());
+                }
+                try (var members = command(connection, "SELECT id, name FROM members ORDER BY sort_order LIMIT 2");
+                     var rows = members.executeQuery()) {
+                    if (rows.next()) {
+                        execute(connection, "INSERT INTO operations_visits VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                UUID.randomUUID(), rows.getString(1), rows.getString(2),
+                                demoTime(day.minusDays(1), 9, zone), demoTime(day.minusDays(1), 10, zone), desk.id(), desk.id());
+                    }
+                    if (rows.next()) {
+                        execute(connection, """
+                                INSERT INTO operations_visits(id, member_id, member_name, checked_in, entered_by)
+                                VALUES (?, ?, ?, ?, ?)
+                                """, UUID.randomUUID(), rows.getString(1), rows.getString(2),
+                                demoTime(day, 8, zone), desk.id());
+                    }
+                }
+                audit(connection, owner, "Demo operations initialized", "Sample workspace");
+            } finally {
+                Arrays.fill(secret, '\0');
+            }
+            return null;
+        });
+    }
+
+    public Session demoSession(Role role) throws IOException, GymException {
+        if (!kind.equals("demo")) throw new GymException("Sample accounts are available only in Demo.");
+        return read(connection -> {
+            String username = switch (role) {
+                case OWNER -> "demo.owner";
+                case FRONT_DESK -> "demo.desk";
+                case TRAINER -> "demo.trainer";
+            };
+            try (var query = command(connection, "SELECT * FROM operations_staff WHERE username = ? AND enabled = 1", username);
+                 var row = query.executeQuery()) {
+                if (!row.next()) throw new GymException("This sample role is unavailable.");
+                return new Session(this, staff(row));
+            }
+        });
+    }
+
+    private static long demoTime(LocalDate date, int hour, ZoneId zone) {
+        return date.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli();
+    }
+
+    public boolean needsOwner() throws IOException, GymException {
+        return read(connection -> !exists(connection, "SELECT 1 FROM operations_staff LIMIT 1"));
+    }
+
+    public Session createOwner(String username, String name, char[] password) throws IOException, GymException {
+        return write(connection -> {
+            if (exists(connection, "SELECT 1 FROM operations_staff LIMIT 1")) {
+                throw new GymException("An owner account already exists.");
+            }
+            Staff owner = addStaff(connection, username, name, Role.OWNER, null, password);
+            audit(connection, owner, "Owner account created", owner.name());
+            return new Session(this, owner);
+        });
+    }
+
+    public synchronized Session signIn(String username, char[] password) throws IOException, GymException {
+        long now = clock.millis();
+        if (now < nextAttempt) throw new GymException("Wait before trying to sign in again.");
+        if (password == null || password.length > 256) throw new GymException("Incorrect username or password.");
+        String key = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
+        Staff verified = read(connection -> {
+            try (var query = command(connection, "SELECT * FROM operations_staff WHERE username = ?", key);
+                 var row = query.executeQuery()) {
+                boolean present = row.next();
+                byte[] salt = present ? row.getBytes("salt") : new byte[16];
+                byte[] expected = present ? row.getBytes("password_hash") : new byte[32];
+                int iterations = present ? row.getInt("iterations") : WORK_FACTOR;
+                boolean matches = MessageDigest.isEqual(expected, hash(password, salt, iterations));
+                return present && matches && row.getBoolean("enabled") ? staff(row) : null;
+            }
+        });
+        if (verified == null) {
+            if (++failedAttempts >= 5) nextAttempt = now + 30_000;
+            throw new GymException("Incorrect username or password.");
+        }
+        failedAttempts = 0;
+        nextAttempt = 0;
+        return new Session(this, verified);
+    }
+
+    public void signOut(Session session) {
+        if (session != null && session.workspace == this) session.valid = false;
+    }
+
+    public List<Staff> staff(Session session) throws IOException, GymException {
+        return read(connection -> {
+            authorize(connection, session, Role.OWNER);
+            try (var query = command(connection, "SELECT * FROM operations_staff ORDER BY display_name, username");
+                 var rows = query.executeQuery()) {
+                List<Staff> result = new ArrayList<>();
+                while (rows.next()) result.add(staff(rows));
+                return List.copyOf(result);
+            }
+        });
+    }
+
+    public void addStaff(Session session, String username, String name, Role role, UUID trainer, char[] password)
+            throws IOException, GymException {
+        if (role == null || role == Role.OWNER) throw new GymException("Choose a staff role.");
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER);
+            if (role == Role.TRAINER) entityName(connection, "trainers", trainer);
+            if (role != Role.TRAINER && trainer != null) throw new GymException("Only trainer accounts link to a trainer.");
+            var added = addStaff(connection, username, name, role, trainer, password);
+            audit(connection, actor, "Staff account created", added.name());
+            return null;
+        });
+    }
+
+    public void setStaffEnabled(Session session, String id, boolean enabled) throws IOException, GymException {
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER);
+            try (var select = command(connection, "SELECT * FROM operations_staff WHERE id = ?", id);
+                 var row = select.executeQuery()) {
+                if (!row.next() || Role.OWNER.name().equals(row.getString("role"))) {
+                    throw new GymException("Choose a staff account.");
+                }
+                Staff account = staff(row);
+                if (account.enabled() != enabled) {
+                    execute(connection, "UPDATE operations_staff SET enabled = ? WHERE id = ?", enabled ? 1 : 0, id);
+                    audit(connection, actor, enabled ? "Staff account enabled" : "Staff account disabled", account.name());
+                }
+            }
+            return null;
+        });
+    }
+
+    public void checkIn(Session session, UUID member) throws IOException, GymException {
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            String name = entityName(connection, "members", member);
+            int inserted = execute(connection, """
+                    INSERT OR IGNORE INTO operations_visits(id, member_id, member_name, checked_in, entered_by)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, UUID.randomUUID(), member, name, clock.millis(), actor.id());
+            if (inserted == 0) throw new GymException("This member is already checked in.");
+            audit(connection, actor, "Member checked in", name);
+            return null;
+        });
+    }
+
+    public void checkOut(Session session, String visit) throws IOException, GymException {
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            try (var query = command(connection,
+                    "SELECT member_name FROM operations_visits WHERE id = ? AND checked_out IS NULL", visit);
+                 var row = query.executeQuery()) {
+                if (!row.next()) throw new GymException("This visit is already closed or unavailable.");
+                String member = row.getString(1);
+                execute(connection, """
+                        UPDATE operations_visits SET checked_out = max(checked_in, ?), closed_by = ?
+                        WHERE id = ? AND checked_out IS NULL
+                        """, clock.millis(), actor.id(), visit);
+                audit(connection, actor, "Member checked out", member);
+            }
+            return null;
+        });
+    }
+
+    public List<Visit> visits(Session session, Instant start, Instant end, boolean openOnly) throws IOException, GymException {
+        if (!openOnly) requireRange(start, end);
+        return read(connection -> {
+            authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            String sql = "SELECT id, member_name, checked_in, checked_out FROM operations_visits WHERE ";
+            try (var query = openOnly
+                    ? command(connection, sql + "checked_out IS NULL ORDER BY checked_in DESC")
+                    : command(connection, sql + "checked_in >= ? AND checked_in < ? ORDER BY checked_in DESC, id",
+                        start.toEpochMilli(), end.toEpochMilli());
+                 var rows = query.executeQuery()) {
+                List<Visit> result = new ArrayList<>();
+                while (rows.next()) {
+                    long out = rows.getLong(4);
+                    Instant checkedOut = rows.wasNull() ? null : Instant.ofEpochMilli(out);
+                    result.add(new Visit(rows.getString(1), rows.getString(2), Instant.ofEpochMilli(rows.getLong(3)),
+                            checkedOut));
+                }
+                return List.copyOf(result);
+            }
+        });
+    }
+
+    public List<Slot> schedule(Session session, Instant start, Instant end) throws IOException, GymException {
+        requireRange(start, end);
+        return read(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK, Role.TRAINER);
+            String sql = """
+                    SELECT id, trainer_name, starts_at, ends_at, availability FROM operations_schedule
+                    WHERE starts_at < ? AND ends_at > ?
+                    """;
+            try (var query = actor.role() == Role.TRAINER
+                    ? command(connection, sql + " AND trainer_id = ? ORDER BY starts_at", end.toEpochMilli(),
+                        start.toEpochMilli(), actor.trainerId())
+                    : command(connection, sql + " ORDER BY starts_at, trainer_name", end.toEpochMilli(), start.toEpochMilli());
+                 var rows = query.executeQuery()) {
+                List<Slot> result = new ArrayList<>();
+                while (rows.next()) {
+                    result.add(new Slot(rows.getString(1), rows.getString(2), Instant.ofEpochMilli(rows.getLong(3)),
+                            Instant.ofEpochMilli(rows.getLong(4)), Availability.valueOf(rows.getString(5))));
+                }
+                return List.copyOf(result);
+            }
+        });
+    }
+
+    public void schedule(Session session, UUID trainer, Instant start, Instant end, Availability availability)
+            throws IOException, GymException {
+        requireRange(start, end);
+        Objects.requireNonNull(availability);
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            String name = entityName(connection, "trainers", trainer);
+            if (exists(connection, """
+                    SELECT 1 FROM operations_schedule WHERE trainer_id = ? AND starts_at < ? AND ends_at > ?
+                    """, trainer, end.toEpochMilli(), start.toEpochMilli())) {
+                throw new GymException("The trainer already has a schedule entry in that period.");
+            }
+            execute(connection, "INSERT INTO operations_schedule VALUES (?, ?, ?, ?, ?, ?)", UUID.randomUUID(),
+                    trainer, name, start.toEpochMilli(), end.toEpochMilli(), availability.name());
+            audit(connection, actor, "Trainer schedule added", name);
+            return null;
+        });
+    }
+
+    public void removeSlot(Session session, String id) throws IOException, GymException {
+        write(connection -> {
+            Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
+            try (var query = command(connection, "SELECT trainer_name FROM operations_schedule WHERE id = ?", id);
+                 var row = query.executeQuery()) {
+                if (!row.next()) throw new GymException("The schedule entry is unavailable.");
+                String trainer = row.getString(1);
+                execute(connection, "DELETE FROM operations_schedule WHERE id = ?", id);
+                audit(connection, actor, "Trainer schedule removed", trainer);
+            }
+            return null;
+        });
+    }
+
+    public List<Audit> activity(Session session, Instant start, Instant end) throws IOException, GymException {
+        requireRange(start, end);
+        return read(connection -> {
+            authorize(connection, session, Role.OWNER);
+            try (var query = command(connection, """
+                    SELECT occurred_at, actor, action, subject FROM operations_audit
+                    WHERE occurred_at >= ? AND occurred_at < ? ORDER BY seq DESC
+                    """, start.toEpochMilli(), end.toEpochMilli()); var rows = query.executeQuery()) {
+                List<Audit> result = new ArrayList<>();
+                while (rows.next()) {
+                    result.add(new Audit(Instant.ofEpochMilli(rows.getLong(1)), rows.getString(2),
+                            rows.getString(3), rows.getString(4)));
+                }
+                return List.copyOf(result);
+            }
+        });
+    }
+
+    public void requireOwnerAccess(Session session) throws IOException, GymException {
+        read(connection -> authorize(connection, session, Role.OWNER));
+    }
+
+    public void requireRenewalAccess(Session session) throws IOException, GymException {
+        renewalActor(session);
+    }
+
+    public String renewalActor(Session session) throws IOException, GymException {
+        Staff actor = read(connection -> authorize(connection, session, Role.OWNER, Role.FRONT_DESK));
+        return actor.name() + " (" + actor.username() + ")";
+    }
+
+    private Staff addStaff(Connection connection, String username, String name, Role role, UUID trainer, char[] password)
+            throws SQLException, GymException {
+        String key = username == null ? "" : username.strip().toLowerCase(Locale.ROOT);
+        String display = name == null ? "" : name.strip();
+        if (!key.matches("[a-z0-9][a-z0-9._-]{2,47}") || display.isBlank() || display.length() > 60) {
+            throw new GymException("Use a display name and a 3–48 character username with letters, numbers, dots, underscores or hyphens.");
+        }
+        if (password == null || password.length < 12 || password.length > 256) {
+            throw new GymException("Choose a password with 12–256 characters.");
+        }
+        if (exists(connection, "SELECT 1 FROM operations_staff WHERE username = ?", key)) {
+            throw new GymException("That username is already in use.");
+        }
+        String id = UUID.randomUUID().toString();
+        byte[] salt = new byte[16];
+        RANDOM.nextBytes(salt);
+        execute(connection, """
+                INSERT INTO operations_staff(id, username, display_name, role, trainer_id, salt, password_hash, iterations)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, id, key, display, role.name(), trainer, salt, hash(password, salt, WORK_FACTOR), WORK_FACTOR);
+        return new Staff(id, key, display, role, trainer == null ? null : trainer.toString(), true);
+    }
+
+    private Staff authorize(Connection connection, Session session, Role... allowed) throws SQLException, GymException {
+        if (session != null && session.workspace == this && session.valid) {
+            try (var query = command(connection, "SELECT * FROM operations_staff WHERE id = ? AND enabled = 1",
+                    session.staff.id()); var row = query.executeQuery()) {
+                if (row.next()) {
+                    Staff account = staff(row);
+                    if (List.of(allowed).contains(account.role())) return account;
+                }
+            }
+        }
+        throw new GymException("You do not have permission for this operation.");
+    }
+
+    private static Staff staff(ResultSet row) throws SQLException {
+        return new Staff(row.getString("id"), row.getString("username"), row.getString("display_name"),
+                Role.valueOf(row.getString("role")), row.getString("trainer_id"), row.getBoolean("enabled"));
+    }
+
+    private void audit(Connection connection, Staff actor, String event, String subject) throws SQLException {
+        execute(connection, "INSERT INTO operations_audit(occurred_at, actor, action, subject) VALUES (?, ?, ?, ?)",
+                clock.millis(), actor.name() + " (" + actor.username() + ")", event, subject);
+        execute(connection, """
+                INSERT INTO metadata(key, value) VALUES ('operations_revision', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """, UUID.randomUUID());
+    }
+
+    private static String entityName(Connection connection, String table, UUID id) throws SQLException, GymException {
+        String sql = switch (table) {
+            case "members" -> "SELECT name FROM members WHERE id = ?";
+            case "trainers" -> "SELECT name FROM trainers WHERE id = ?";
+            default -> throw new IllegalArgumentException(table);
+        };
+        try (var query = command(connection, sql, id); var row = query.executeQuery()) {
+            if (row.next()) return row.getString(1);
+        }
+        throw new GymException("Select a record from this workspace.");
+    }
+
+    private static void requireRange(Instant start, Instant end) throws GymException {
+        if (start == null || end == null || !end.isAfter(start)) {
+            throw new GymException("The end must be later than the start.");
+        }
+    }
+
+    private static byte[] hash(char[] password, byte[] salt, int iterations) {
+        var specification = new PBEKeySpec(password, salt, iterations, 256);
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(specification).getEncoded();
+        } catch (GeneralSecurityException failure) {
+            throw new IllegalStateException("Password verification is unavailable.", failure);
+        } finally {
+            specification.clearPassword();
+        }
+    }
+
+    @FunctionalInterface
+    private interface Query<T> { T run(Connection connection) throws SQLException, GymException; }
+
+    private <T> T read(Query<T> query) throws IOException, GymException { return within(true, query); }
+    private <T> T write(Query<T> query) throws IOException, GymException { return within(false, query); }
+
+    private <T> T within(boolean readOnly, Query<T> query) throws IOException, GymException {
+        synchronized (store) {
+            var file = store.databaseFile();
+            if (!Files.isRegularFile(file)) throw new IOException("The workspace database is unavailable.");
+            try (Connection connection = SqliteDatabase.open(file, readOnly)) {
+                if (!exists(connection, "SELECT 1 FROM metadata WHERE key = 'workspace_kind' AND value = ?", kind)) {
+                    throw new IOException("The selected workspace database does not match.");
+                }
+                if (readOnly) return query.run(connection);
+                connection.setAutoCommit(false);
+                try {
+                    T result = query.run(connection);
+                    connection.commit();
+                    return result;
+                } catch (SQLException | GymException | RuntimeException failure) {
+                    SqliteDatabase.rollbackQuietly(connection);
+                    throw failure;
+                }
+            } catch (SQLException failure) {
+                throw new IOException("Could not read or update operations data.", failure);
+            }
+        }
+    }
+
+    private static boolean exists(Connection connection, String sql, Object... values) throws SQLException {
+        try (var query = command(connection, sql, values); var rows = query.executeQuery()) {
+            return rows.next();
+        }
+    }
+
+    private static int execute(Connection connection, String sql, Object... values) throws SQLException {
+        try (var query = command(connection, sql, values)) { return query.executeUpdate(); }
+    }
+
+    private static PreparedStatement command(Connection connection, String sql, Object... values) throws SQLException {
+        var query = connection.prepareStatement(sql);
+        for (int i = 0; i < values.length; i++) {
+            Object value = values[i];
+            query.setObject(i + 1, value instanceof UUID ? value.toString() : value);
+        }
+        return query;
+    }
+}

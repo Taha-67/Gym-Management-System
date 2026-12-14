@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 /** SQLite persistence engine, strict identity/schema validator, and atomic snapshot helper. */
 final class SqliteDatabase {
-    static final int SCHEMA_VERSION = 4;
+    static final int SCHEMA_VERSION = 5;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
             java.util.regex.Pattern.compile("^(.+-\\d{4})-(\\d+)$");
@@ -35,6 +35,10 @@ final class SqliteDatabase {
     private static final Set<String> V4_TABLES = Set.of(
             "metadata", "trainers", "members", "plans", "memberships", "payments", "activity", "workspace_settings", "receipt_sequences"
     );
+
+    private static final Set<String> V5_TABLES = java.util.stream.Stream.concat(V4_TABLES.stream(),
+            java.util.stream.Stream.of("operations_staff", "operations_visits", "operations_schedule", "operations_audit"))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
 
     private SqliteDatabase() {}
 
@@ -68,7 +72,7 @@ final class SqliteDatabase {
                 throw new IOException(file.getFileName() + " uses schema v" + version
                         + ", which requires a newer version of GymStack. The existing file has been preserved.");
             }
-            Set<String> requiredTables = version >= 4 ? V4_TABLES : (version >= 2 ? V2_TABLES : CORE_TABLES);
+            Set<String> requiredTables = version >= 5 ? V5_TABLES : version >= 4 ? V4_TABLES : (version >= 2 ? V2_TABLES : CORE_TABLES);
             verifyRequiredTables(conn, file, requiredTables);
             Map<String, String> meta = readMetadata(conn);
             validateMetadata(meta, file, version, expectedWorkspaceKind);
@@ -88,6 +92,11 @@ final class SqliteDatabase {
 
     static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
                      Map<String, String> extraMeta) throws IOException {
+        save(file, data, settings, demo, extraMeta, false);
+    }
+
+    static void save(Path file, GymData data, WorkspaceSettings settings, boolean demo,
+                     Map<String, String> extraMeta, boolean resetOperations) throws IOException {
         String expectedKind = demo ? "demo" : "live";
         WorkspaceSettings effectiveSettings = settings == null ? WorkspaceSettings.defaults(demo) : settings;
         validateDomainIntegrity(data);
@@ -113,6 +122,15 @@ final class SqliteDatabase {
         try (Connection conn = open(file, false)) {
             conn.setAutoCommit(false);
             try {
+                if (resetOperations) {
+                    try (Statement operations = conn.createStatement()) {
+                        operations.executeUpdate("DELETE FROM operations_visits");
+                        operations.executeUpdate("DELETE FROM operations_schedule");
+                        operations.executeUpdate("DELETE FROM operations_audit");
+                        operations.executeUpdate("DELETE FROM operations_staff");
+                        operations.executeUpdate("DELETE FROM metadata WHERE key = 'operations_revision'");
+                    }
+                }
                 writeDataRows(conn, data);
                 syncReceiptSequences(conn, data);
                 writeSettingsRow(conn, settingsToPersist);
@@ -179,6 +197,9 @@ final class SqliteDatabase {
                 }
                 if (fromVersion < 4) {
                     addV4Schema(conn, st);
+                }
+                if (fromVersion < 5) {
+                    OperationsSchema.create(st);
                 }
                 syncReceiptSequences(conn, snap.data());
                 writeSettingsRow(conn, baseSettings);
@@ -398,6 +419,7 @@ final class SqliteDatabase {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
                 createSchema(st);
+                OperationsSchema.create(st);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 writeDataRows(conn, data);
                 syncReceiptSequences(conn, data);
@@ -1069,7 +1091,7 @@ final class SqliteDatabase {
         }
     }
 
-    private static void rollbackQuietly(Connection conn) {
+    static void rollbackQuietly(Connection conn) {
         try {
             conn.rollback();
         } catch (SQLException ignored) {

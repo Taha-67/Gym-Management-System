@@ -113,6 +113,11 @@ public final class FileGymStore implements GymStore {
         SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
     }
 
+    @Override
+    public synchronized void reset(GymData data) throws IOException {
+        SqliteDatabase.save(dbFile, data, null, demo, Map.of(), demo);
+    }
+
     /** Commits records and settings atomically in SQLite, then syncs the .properties mirror non-fatally. */
     public synchronized String saveWithSettings(GymData data, WorkspaceSettings settings) throws IOException {
         SqliteDatabase.save(dbFile, data, settings, demo, Map.of());
@@ -135,7 +140,8 @@ public final class FileGymStore implements GymStore {
             if (entry.kind() == BackupEntry.Kind.AUTO && entry.checksum() == BackupEntry.ChecksumStatus.VERIFIED) {
                 try {
                     var latestAuto = SqliteDatabase.readAndVerify(entry.file(), workspaceKind());
-                    if (Objects.equals(currentDigest, latestAuto.metadata().get("content_digest"))) {
+                    if (Objects.equals(currentDigest, latestAuto.metadata().get("content_digest"))
+                            && Objects.equals(snapshot.metadata().get("operations_revision"), latestAuto.metadata().get("operations_revision"))) {
                         return entry;
                     }
                 } catch (IOException ignored) {

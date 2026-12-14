@@ -369,6 +369,10 @@ class FileGymStoreTest {
         savedProps.save(v1Store.settingsFile());
         try (Connection conn = SqliteDatabase.open(v1Store.databaseFile(), false);
              Statement st = conn.createStatement()) {
+            st.execute("DROP TABLE operations_schedule");
+            st.execute("DROP TABLE operations_visits");
+            st.execute("DROP TABLE operations_audit");
+            st.execute("DROP TABLE operations_staff");
             st.execute("DROP TABLE workspace_settings");
             st.execute("UPDATE metadata SET value = '1' WHERE key = 'schema_version'");
             st.execute("PRAGMA user_version = 1");
