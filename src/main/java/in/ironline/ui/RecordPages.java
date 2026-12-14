@@ -64,7 +64,6 @@ final class RecordPages {
     Node members(GymOverview overview) {
         RecordsTable<Member> rows = new RecordsTable<>(shell.data().members(), "members",
                 "No members yet", "Register a member to start managing subscriptions and trainer allocation.");
-        double memberLaneWidth = memberLaneWidth(shell.data().members());
         TableColumn<Member, String> name = Ui.column("MEMBER", 190, Member::name, text -> text, "primary-cell");
         name.setCellFactory(column -> new TableCell<>() {
             private final Label initials = Ui.label("", "member-avatar");
@@ -72,7 +71,6 @@ final class RecordPages {
             private final HBox identity = Ui.row(9, initials, fullName);
             {
                 identity.setMinWidth(0);
-                identity.setPrefWidth(memberLaneWidth);
                 identity.setMaxWidth(Region.USE_PREF_SIZE);
                 initials.setPrefWidth(30);
                 initials.setMaxWidth(30);
@@ -136,10 +134,12 @@ final class RecordPages {
         loadCol.setPrefWidth(160);
         loadCol.setMinWidth(160);
         loadCol.setReorderable(false);
+        loadCol.getStyleClass().add("numeric-cell");
         loadCol.setComparator(java.util.Comparator.comparingDouble(trainer ->
                 (double) overview.roster(trainer.id()).size() / Math.max(1, trainer.capacity())));
         loadCol.setCellValueFactory(row -> new ReadOnlyObjectWrapper<>(row.getValue()));
         loadCol.setCellFactory(col -> new TableCell<>() {
+            { getStyleClass().add("numeric-cell"); }
             @Override protected void updateItem(Trainer trainer, boolean empty) {
                 super.updateItem(trainer, empty);
                 if (empty || trainer == null) {
@@ -282,16 +282,6 @@ final class RecordPages {
                 PageHero.action("Record payment", Glyph.PLUS, () -> shell.forms().payment(null)), period, rows);
     }
 
-    private static double memberLaneWidth(List<Member> members) {
-        Font font = Font.font("Inter SemiBold", 13);
-        double maxName = 0;
-        for (Member member : members) {
-            Text sample = new Text(member.name());
-            sample.setFont(font);
-            maxName = Math.max(maxName, sample.getLayoutBounds().getWidth());
-        }
-        return Math.clamp(Math.ceil(maxName) + 42, 132, 184);
-    }
 
     private static Label loadNumber(int value, double width, Pos alignment) {
         Label number = Ui.label(Integer.toString(value), "muted");

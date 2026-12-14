@@ -317,10 +317,13 @@ class DesktopSmokeTest {
                     assertEquals(calendar.getMaxY() <= expected.getMaxY(), actionBounds.getMaxY() <= actual.getMaxY(), page);
                     var records = root("#records-table", TableView.class);
                     for (Node cell : records.lookupAll(".table-cell")) {
-                        assertEquals(javafx.geometry.Pos.CENTER, ((javafx.scene.control.TableCell<?, ?>) cell).getAlignment(), page);
+                        var expectedAlignment = cell.getStyleClass().contains("numeric-cell") ? javafx.geometry.Pos.CENTER_RIGHT
+                                : cell.getStyleClass().contains("status-cell") ? javafx.geometry.Pos.CENTER
+                                : javafx.geometry.Pos.CENTER_LEFT;
+                        assertEquals(expectedAlignment, ((javafx.scene.control.TableCell<?, ?>) cell).getAlignment(), page);
                     }
                     var table = bounds(records);
-                    assertTrue(table.getHeight() >= 149 && table.getMaxY() < stage.getScene().getHeight(), page);
+                    assertTrue(table.getHeight() >= 143 && table.getMaxY() < stage.getScene().getHeight(), page);
                     return null;
                 });
             }

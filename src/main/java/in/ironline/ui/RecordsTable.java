@@ -17,7 +17,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 final class RecordsTable<T> extends VBox {
-    private final TableView<T> table = new CenteredRecordTable<>();
+    private final TableView<T> table = new TableView<>();
     private final javafx.collections.ObservableList<T> backing;
     private final FilteredList<T> filtered;
     private final Label count = Ui.label("", "muted");
@@ -35,9 +35,10 @@ final class RecordsTable<T> extends VBox {
         SortedList<T> sorted = new SortedList<>(filtered);
         sorted.comparatorProperty().bind(table.comparatorProperty());
         table.setItems(sorted);
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        table.setFixedCellSize(44);
-        table.setMinHeight(150);
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        table.widthProperty().addListener((ignored, before, after) -> resizeColumns());
+        table.setFixedCellSize(40);
+        table.setMinHeight(144);
         table.setAccessibleText(noun + " records");
         table.setId("records-table");
         table.getStyleClass().add("record-table");
@@ -60,6 +61,15 @@ final class RecordsTable<T> extends VBox {
     @SafeVarargs
     final void columns(TableColumn<T, ?>... columns) {
         table.getColumns().setAll(columns);
+        resizeColumns();
+    }
+
+    private void resizeColumns() {
+        double required = table.getColumns().stream().filter(TableColumn::isVisible)
+                .mapToDouble(TableColumn::getMinWidth).sum() + 20;
+        var policy = table.getWidth() >= required
+                ? TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS : TableView.UNCONSTRAINED_RESIZE_POLICY;
+        if (table.getColumnResizePolicy() != policy) table.setColumnResizePolicy(policy);
     }
 
     void defaultSort(TableColumn<T, ?> column, TableColumn.SortType direction) {
@@ -136,7 +146,7 @@ final class RecordsTable<T> extends VBox {
         }
         count.setText(countLabel);
         if (filtered.size() <= 7) {
-            double height = 44 + Math.max(3, filtered.size()) * table.getFixedCellSize();
+            double height = Math.max(144, 44 + filtered.size() * table.getFixedCellSize());
             table.setPrefHeight(height);
             table.setMaxHeight(Region.USE_PREF_SIZE);
             setMaxHeight(Region.USE_PREF_SIZE);

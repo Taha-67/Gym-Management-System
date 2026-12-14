@@ -150,8 +150,10 @@ final class Ui {
     static <T, V> TableColumn<T, V> chipColumn(String title, double width, Function<T, V> value,
                                                 Function<V, String> color) {
         TableColumn<T, V> column = column(title, width, value, Object::toString, "");
+        column.getStyleClass().add("status-cell");
         column.setCellFactory(parent -> new TableCell<>() {
             private final Label chip = label("", "chip");
+            { getStyleClass().add("status-cell"); }
             @Override protected void updateItem(V item, boolean empty) {
                 super.updateItem(item, empty);
                 setText(null);

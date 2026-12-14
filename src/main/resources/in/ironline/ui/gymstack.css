@@ -604,7 +604,7 @@
 .table-row-cell:filled:selected, .list-cell:filled:selected {
     -fx-background-color: rgba(204, 221, 160, 0.11);
     -fx-border-color: transparent transparent -line -accent;
-    -fx-border-width: 0 0 1 2;
+    -fx-border-width: 0 0 1 0;
 }
 .combo-box > .list-cell {
     -fx-border-color: transparent;
@@ -621,10 +621,8 @@
 .table-cell.primary-cell { -fx-font-weight: bold; -fx-text-fill: -ink; }
 .table-cell.numeric-cell { -fx-alignment: center-right; -fx-text-fill: -ink; }
 .table-row-cell:selected .table-cell { -fx-text-fill: -ink; }
-.record-table .table-cell, .record-table .table-cell.numeric-cell,
-.record-table .column-header .label, .record-table .column-header.numeric-cell .label {
-    -fx-alignment: center;
-}
+.table-cell.status-cell, .table-view .column-header.status-cell .label { -fx-alignment: center; }
+.record-table .column-header .label { -fx-wrap-text: true; }
 
 .chip {
     -fx-background-radius: 5;
