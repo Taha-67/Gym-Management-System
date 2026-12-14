@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:' + (process.env.GYMSTACK_DEMO_PORT || 8766) + '/Gym-Management-System/';
+const baseURL = 'http://127.0.0.1:' + (process.env.GYMSTACK_DEMO_PORT || 8766) + '/GymStack/';
 
 export default defineConfig({
   testDir: '.',

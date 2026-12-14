@@ -9,7 +9,7 @@ GymStack 1.5.0 runs offline with a bundled Java 21, OpenJFX 21, Apache PDFBox, a
 - **Physical verification:** Tested directly on a physical Windows 11 x64 workstation and verified in GitHub Actions (`windows-latest`).
 - **Untested minimum OS:** Windows 10 x64 meets upstream OpenJFX 21 / Eclipse Temurin 21 requirements, though Windows 10 itself has not been physically tested.
 
-1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [latest release](https://github.com/Taha-67/Gym-Management-System/releases/latest).
+1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [latest release](https://github.com/Taha-67/GymStack/releases/latest).
 2. Verify the download in PowerShell before extracting:
    ```powershell
    Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip

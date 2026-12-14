@@ -76,7 +76,7 @@ test('showcase loads at the Pages project path and links to the demo', async ({ 
   await expect(page.locator('#all-packages .pkg-item')).toHaveCount(5);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('link', { name: 'Open the interactive demo' }).click();
-  await expect(page).toHaveURL(/\/Gym-Management-System\/demo\/$/);
+  await expect(page).toHaveURL(/\/GymStack\/demo\/$/);
   await expect(page.getByRole('heading', { name: 'Gym overview' })).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(problems).toEqual([]);

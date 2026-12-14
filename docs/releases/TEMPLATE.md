@@ -19,17 +19,17 @@ Future releases (`docs/releases/v<VERSION>.md`) are published directly by [`.git
 
 ```markdown
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/still/brand/hero-mobile.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/still/brand/hero.svg">
-  <source media="(max-width: 700px)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/brand/hero-mobile.svg">
-  <img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/brand/hero.svg" width="100%" alt="GymStack v<VERSION> — The gym, in view.">
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/still/brand/hero-mobile.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/still/brand/hero.svg">
+  <source media="(max-width: 700px)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/brand/hero-mobile.svg">
+  <img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/brand/hero.svg" width="100%" alt="GymStack v<VERSION> — The gym, in view.">
 </picture>
 
 <p align="center">
-  <a href="https://taha-67.github.io/Gym-Management-System/#download"><img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/links/download.svg" width="146" height="32" alt="Download v<VERSION>"></a>
-  <a href="https://taha-67.github.io/Gym-Management-System/"><img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/links/website.svg" width="146" height="32" alt="Product website"></a>
-  <a href="https://taha-67.github.io/Gym-Management-System/demo/"><img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/links/demo.svg" width="146" height="32" alt="Browser demo"></a>
-  <a href="https://github.com/Taha-67/Gym-Management-System/blob/v<VERSION>/INSTALL.md"><img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/links/install.svg" width="146" height="32" alt="Install guide"></a>
+  <a href="https://taha-67.github.io/GymStack/#download"><img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/links/download.svg" width="146" height="32" alt="Download v<VERSION>"></a>
+  <a href="https://taha-67.github.io/GymStack/"><img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/links/website.svg" width="146" height="32" alt="Product website"></a>
+  <a href="https://taha-67.github.io/GymStack/demo/"><img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/links/demo.svg" width="146" height="32" alt="Browser demo"></a>
+  <a href="https://github.com/Taha-67/GymStack/blob/v<VERSION>/INSTALL.md"><img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/links/install.svg" width="146" height="32" alt="Install guide"></a>
 </p>
 
 **GymStack <VERSION>** ...
@@ -38,11 +38,11 @@ Future releases (`docs/releases/v<VERSION>.md`) are published directly by [`.git
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **Windows x64** | [**Portable ZIP**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-Local-Setup.zip) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-Local-Setup.zip.sha256) | Physical/CI verification & SmartScreen note. |
-| **macOS Silicon** | [**Apple Silicon DMG**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-macos-arm64.dmg) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-macos-arm64.dmg.sha256) | Verification & Gatekeeper note. |
-| **macOS Intel** | [**Intel DMG**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-macos-x64.dmg) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-macos-x64.dmg.sha256) | Verification & Gatekeeper note. |
-| **Linux x64** | [**Debian / Ubuntu `.deb`**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.deb) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.deb.sha256)<br>[**Portable `.tar.gz`**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.tar.gz) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.tar.gz.sha256) | Verification & distro compatibility note. |
-| **Linux ARM64** | [**ARM64 `.deb`**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.deb) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.deb.sha256)<br>[**ARM64 `.tar.gz`**](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.tar.gz) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/Gym-Management-System/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.tar.gz.sha256) | Verification & glibc bound note. |
+| **Windows x64** | [**Portable ZIP**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-Local-Setup.zip) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-Local-Setup.zip.sha256) | Physical/CI verification & SmartScreen note. |
+| **macOS Silicon** | [**Apple Silicon DMG**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-macos-arm64.dmg) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-macos-arm64.dmg.sha256) | Verification & Gatekeeper note. |
+| **macOS Intel** | [**Intel DMG**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-macos-x64.dmg) (XX.X MiB)<br>[`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-macos-x64.dmg.sha256) | Verification & Gatekeeper note. |
+| **Linux x64** | [**Debian / Ubuntu `.deb`**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.deb) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.deb.sha256)<br>[**Portable `.tar.gz`**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.tar.gz) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-x64.tar.gz.sha256) | Verification & distro compatibility note. |
+| **Linux ARM64** | [**ARM64 `.deb`**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.deb) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.deb.sha256)<br>[**ARM64 `.tar.gz`**](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.tar.gz) (XX.X MiB) · [`.sha256`](https://github.com/Taha-67/GymStack/releases/download/v<VERSION>/GymStack-<VERSION>-linux-arm64.tar.gz.sha256) | Verification & glibc bound note. |
 
 ## Highlights
 
@@ -64,9 +64,9 @@ Future releases (`docs/releases/v<VERSION>.md`) are published directly by [`.git
 </details>
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/still/brand/footer-mobile.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/still/brand/footer.svg">
-  <source media="(max-width: 700px)" srcset="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/brand/footer-mobile.svg">
-  <img src="https://github.com/Taha-67/Gym-Management-System/raw/v<VERSION>/docs/readme/brand/footer.svg" width="100%" alt="GymStack — The gym, in view.">
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 700px)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/still/brand/footer-mobile.svg">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/still/brand/footer.svg">
+  <source media="(max-width: 700px)" srcset="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/brand/footer-mobile.svg">
+  <img src="https://github.com/Taha-67/GymStack/raw/v<VERSION>/docs/readme/brand/footer.svg" width="100%" alt="GymStack — The gym, in view.">
 </picture>
 ```

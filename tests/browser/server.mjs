@@ -4,7 +4,7 @@ import { stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 
 const site = new URL('../../site/', import.meta.url);
-const projectPath = '/Gym-Management-System/';
+const projectPath = '/GymStack/';
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ttf': 'font/ttf',

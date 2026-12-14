@@ -67,7 +67,7 @@ if (motionToggle) {
   });
 }
 
-const RELEASE_BASE = 'https://github.com/Taha-67/Gym-Management-System/releases/latest/download/';
+const RELEASE_BASE = 'https://github.com/Taha-67/GymStack/releases/latest/download/';
 const PLATFORMS = {
   'windows-x64': {
     name: 'Windows x64',

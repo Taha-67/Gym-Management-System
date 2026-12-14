@@ -7,6 +7,7 @@
     <artifactId>gym-management-system</artifactId>
     <version>1.6.0-SNAPSHOT</version>
     <name>GymStack Gym Management System</name>
+    <url>https://github.com/Taha-67/GymStack</url>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
