@@ -64,6 +64,7 @@ public final class GymApp extends Application {
     private volatile in.ironline.persistence.OperationsStore.Session activeSession;
     private javafx.scene.layout.BorderPane restrictedOperations;
     private boolean busy;
+    private volatile FileGymStore pendingUnlockedLiveStore;
 
     public static void main(String[] args) {
         launch(args);
@@ -112,7 +113,7 @@ public final class GymApp extends Application {
     private void load() {
         Path marker = directory.resolve("workspace.txt");
         boolean[] startingDemoRef = {true};
-        run(() -> {
+        runRaw(() -> {
             if (lock == null) lock = FileGymStore.lockDirectory(directory);
             boolean startingDemo = !Files.exists(marker) || !"live".equals(Files.readString(marker).strip());
             startingDemoRef[0] = startingDemo;
@@ -121,9 +122,19 @@ public final class GymApp extends Application {
             use(workspace);
             shell = new Shell(this);
             renderWorkspace();
+            showPendingRecoveryKeyIfPresent();
             if (workspace.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
             else if (workspace.backupWarning() != null) shell.notice(workspace.backupWarning(), true);
-        }, message -> startupError(message, startingDemoRef[0]));
+        }, failure -> {
+            if (failure instanceof FileGymStore.WorkspaceKeyRequiredException keyReq) {
+                Forms.workspaceKeyDialog(this, startingDemoRef[0], keyReq, () -> {
+                    load();
+                }, this::switchToDemoFromError, msg -> startupError(msg, startingDemoRef[0]));
+            } else {
+                String msg = failure.getMessage() == null ? "The operation could not finish." : failure.getMessage();
+                startupError(msg, startingDemoRef[0]);
+            }
+        });
     }
 
     private void startupError(String message, boolean startingDemo) {
@@ -141,7 +152,13 @@ public final class GymApp extends Application {
     }
 
     private Workspace open(boolean demo) throws IOException, in.ironline.model.GymException {
-        FileGymStore nextStore = new FileGymStore(directory, demo);
+        FileGymStore nextStore;
+        if (!demo && pendingUnlockedLiveStore != null) {
+            nextStore = pendingUnlockedLiveStore;
+            pendingUnlockedLiveStore = null;
+        } else {
+            nextStore = new FileGymStore(directory, demo);
+        }
         WorkspaceSettings defaults = WorkspaceSettings.defaults(demo);
         boolean settingsFallbackWarning = false;
         var activeRef = new java.util.concurrent.atomic.AtomicReference<>(defaults);
@@ -162,9 +179,9 @@ public final class GymApp extends Application {
         WorkspaceSettings resolvedSettings = loaded != null && loaded.settings() != null ? loaded.settings() : defaults;
         activeRef.set(resolvedSettings);
         settingsFallbackWarning = settingsFallbackWarning || (loaded != null && loaded.settingsFallbackWarning());
-        if (!settingsFallbackWarning) {
+        if (demo && !settingsFallbackWarning) {
             try {
-                resolvedSettings.save(settingsPath(demo));
+                resolvedSettings.save(settingsPath(true));
             } catch (IOException ignored) {
                 // SQLite holds the authoritative settings copy.
             }
@@ -182,6 +199,9 @@ public final class GymApp extends Application {
     }
 
     private void use(Workspace workspace) {
+        if (this.store != null && this.store != workspace.store()) {
+            this.store.lockWorkspaceKey();
+        }
         demo = workspace.demo();
         liveLocked = workspace.protectedLive();
         activeSession = null;
@@ -227,8 +247,12 @@ public final class GymApp extends Application {
     }
 
     void restoreWorkspaceBackup(Path source) throws IOException, in.ironline.model.GymException {
+        restoreWorkspaceBackup(source, null);
+    }
+
+    void restoreWorkspaceBackup(Path source, char[] backupCredential) throws IOException, in.ironline.model.GymException {
         if (!demo) operations.requireScope(activeSession, true);
-        FileGymStore.WorkspaceState restored = store.restoreBackup(source);
+        FileGymStore.WorkspaceState restored = store.restoreBackup(source, backupCredential);
         service.reload();
         if (restored.settings() != null) {
             settings = restored.settings();
@@ -253,15 +277,34 @@ public final class GymApp extends Application {
         }
     }
 
+    void setPendingUnlockedLiveStore(FileGymStore unlockedStore) {
+        if (this.pendingUnlockedLiveStore != null && this.pendingUnlockedLiveStore != unlockedStore) {
+            this.pendingUnlockedLiveStore.lockWorkspaceKey();
+        }
+        this.pendingUnlockedLiveStore = unlockedStore;
+    }
+
     void restoreStartupBackup(boolean targetDemo, Path source, Runnable onSuccess, Consumer<String> onFailure) {
+        restoreStartupBackup(targetDemo, source, null, onSuccess, onFailure);
+    }
+
+    void restoreStartupBackup(boolean targetDemo, Path source, char[] backupCredential,
+                              Runnable onSuccess, Consumer<String> onFailure) {
         run(() -> {
             if (lock == null) lock = FileGymStore.lockDirectory(directory);
-            new FileGymStore(directory, targetDemo).restoreBackup(source);
+            FileGymStore recovery = new FileGymStore(directory, targetDemo);
+            try {
+                recovery.restoreBackup(source, backupCredential);
+            } finally {
+                if (backupCredential != null) java.util.Arrays.fill(backupCredential, '\0');
+                recovery.lockWorkspaceKey();
+            }
             return null;
         }, ignored -> {
             if (onSuccess != null) onSuccess.run();
             load();
         }, message -> {
+            if (backupCredential != null) java.util.Arrays.fill(backupCredential, '\0');
             if (onFailure != null) onFailure.accept(message);
         });
     }
@@ -276,7 +319,7 @@ public final class GymApp extends Application {
 
     void switchWorkspace() {
         boolean target = !demo;
-        run(() -> {
+        runRaw(() -> {
             Workspace next = open(target);
             writeWorkspaceMarker(target);
             return next;
@@ -284,12 +327,29 @@ public final class GymApp extends Application {
             use(next);
             shell.workspaceChanged();
             renderWorkspace();
+            showPendingRecoveryKeyIfPresent();
             if (next.settingsUnreadable()) shell.notice("Workspace settings could not be read. Defaults are in use.", true);
             else if (next.backupWarning() != null) shell.notice(next.backupWarning(), true);
-        }, message -> {
+        }, failure -> {
+            if (!target && failure instanceof FileGymStore.WorkspaceKeyRequiredException keyReq) {
+                Forms.workspaceKeyDialog(this, false, keyReq, this::switchWorkspace, null, msg -> shell.notice(msg, true));
+                return;
+            }
+            String message = failure.getMessage() == null ? "The operation could not finish." : failure.getMessage();
             if (liveLocked) renderLockedWorkspace(message);
             else shell.notice(message, true);
         });
+    }
+
+    private void showPendingRecoveryKeyIfPresent() {
+        if (store == null || demo) return;
+        char[] recoveryKey = store.consumePendingRecoveryKey();
+        if (recoveryKey != null) {
+            Forms.showGeneratedRecoveryKeyDialog(this, "Save your Live Recovery Key",
+                    "Your Live workspace is now encrypted with ChaCha20-Poly1305. "
+                            + "Store this Recovery Key somewhere safe offline — it is required to unlock your Live database or backups on another computer or user account.",
+                    recoveryKey);
+        }
     }
 
     boolean liveLocked() { return liveLocked; }
@@ -390,6 +450,11 @@ public final class GymApp extends Application {
     }
 
     <T> void run(Callable<T> action, Consumer<T> success, Consumer<String> failure) {
+        runRaw(action, success, problem ->
+                failure.accept(problem.getMessage() == null ? "The operation could not finish." : problem.getMessage()));
+    }
+
+    <T> void runRaw(Callable<T> action, Consumer<T> success, Consumer<Throwable> failure) {
         if (busy) return;
         busy = true;
         if (shell != null) shell.setBusy(true);
@@ -403,8 +468,7 @@ public final class GymApp extends Application {
         });
         task.setOnFailed(event -> {
             finishJob();
-            Throwable problem = task.getException();
-            failure.accept(problem.getMessage() == null ? "The operation could not finish." : problem.getMessage());
+            failure.accept(task.getException());
         });
         worker.execute(task);
     }
@@ -423,6 +487,8 @@ public final class GymApp extends Application {
 
     @Override
     public void stop() throws Exception {
+        if (pendingUnlockedLiveStore != null) pendingUnlockedLiveStore.lockWorkspaceKey();
+        if (store != null) store.lockWorkspaceKey();
         worker.shutdown();
         if (lock != null) lock.close();
     }

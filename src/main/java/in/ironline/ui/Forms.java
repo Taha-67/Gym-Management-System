@@ -3,6 +3,8 @@ package in.ironline.ui;
 import in.ironline.model.*;
 import in.ironline.persistence.BackupEntry;
 import in.ironline.persistence.FileGymStore;
+import in.ironline.persistence.KeyEnvelope;
+import in.ironline.persistence.WindowsDataProtection;
 import in.ironline.service.Formats;
 import in.ironline.service.GymOverview;
 import in.ironline.service.GymService;
@@ -172,13 +174,27 @@ final class Forms {
                 field("Receipt footer", receiptFooter),
                 Ui.row(8, logoStatus, Ui.space(), uploadLogo, clearLogo));
         VBox operations = settingsSection("Billing and notifications", field("Default payment method", method), renewals);
-        String storageSummary = app.store().databaseFile().getFileName() + " · SQLite v" + FileGymStore.SCHEMA_VERSION
+        String storageSummary = app.store().databaseFile().getFileName()
+                + (app.demo() ? " · SQLite v" : " · ChaCha20 encrypted SQLite v") + FileGymStore.SCHEMA_VERSION
                 + (app.store().hasLegacyArchive() ? " (legacy .ser preserved)" : "");
         Button openBackups = Ui.button("Backups & restore…", Glyph.DISK, "secondary", () -> {
             // Close settings after dialog reference is resolved below via lookup or runLater on active window.
         });
         openBackups.setId("settings-backups-button");
-        HBox backupSummaryRow = Ui.row(12, Ui.label(storageSummary, "muted"), Ui.space(), openBackups);
+        HBox backupActions = new HBox(8);
+        backupActions.getChildren().add(openBackups);
+        if (!app.demo()) {
+            Button openSecurity = Ui.button("Encryption & recovery…", Glyph.LOCK, "secondary", () -> {});
+            openSecurity.setId("settings-security-button");
+            openSecurity.setOnAction(event -> {
+                if (openSecurity.getScene() != null && openSecurity.getScene().getWindow() != null) {
+                    openSecurity.getScene().getWindow().hide();
+                }
+                Platform.runLater(this::securityAndRecovery);
+            });
+            backupActions.getChildren().add(openSecurity);
+        }
+        HBox backupSummaryRow = Ui.row(12, Ui.label(storageSummary, "muted"), Ui.space(), backupActions);
         VBox reliability = settingsSection("Data safety and backups", backupSummaryRow);
         String workspace = app.demo() ? "Demo" : "Live";
         openBackups.setOnAction(event -> {
@@ -685,8 +701,11 @@ final class Forms {
         pane.getButtonTypes().add(ButtonType.CLOSE);
 
         GymData current = shell.data();
+        String engineLabel = app.demo()
+                ? "SQLite (Schema v" + FileGymStore.SCHEMA_VERSION + ")"
+                : "SQLite ChaCha20-Poly1305 encrypted (Schema v" + FileGymStore.SCHEMA_VERSION + ")";
         VBox summary = new VBox(0,
-                fact("Storage engine", "SQLite (Schema v" + FileGymStore.SCHEMA_VERSION + ")"),
+                fact("Storage engine", engineLabel),
                 fact("Database file", store.databaseFile().toString()),
                 fact("Records", current.members().size() + " members · "
                         + current.memberships().size() + " subscriptions · "
@@ -767,9 +786,16 @@ final class Forms {
     }
 
     private void confirmRestoreBackup(Dialog<?> ownerDialog, Path source) {
+        confirmRestoreBackup(ownerDialog, source, null);
+    }
+
+    private void confirmRestoreBackup(Dialog<?> ownerDialog, Path source, char[] backupCredential) {
         FileGymStore.WorkspaceState previewState;
         try {
-            previewState = app.store().validateBackup(source);
+            previewState = app.store().validateBackup(source, backupCredential);
+        } catch (FileGymStore.WorkspaceKeyRequiredException keyNeeded) {
+            promptBackupCredential(keyNeeded.getMessage(), entered -> confirmRestoreBackup(ownerDialog, source, entered));
+            return;
         } catch (IOException invalid) {
             detail("Backup cannot be restored", source.getFileName().toString(),
                     Ui.wrapped(invalid.getMessage(), "form-error"));
@@ -782,9 +808,421 @@ final class Forms {
                         + source.getFileName() + "\n"
                         + preview.members().size() + " members · " + preview.memberships().size()
                         + " subscriptions · " + preview.payments().size() + " payments.",
-                "Restore backup", () -> app.restoreWorkspaceBackup(source),
+                "Restore backup", () -> {
+                    try {
+                        app.restoreWorkspaceBackup(source, backupCredential);
+                    } finally {
+                        if (backupCredential != null) Arrays.fill(backupCredential, '\0');
+                    }
+                },
                 wsLabel + " workspace restored.");
         if (ownerDialog != null && ownerDialog.isShowing()) ownerDialog.close();
+    }
+
+    private void promptBackupCredential(String promptMessage, java.util.function.Consumer<char[]> onSubmit) {
+        Dialog<ButtonType> dialog = dialog("Unlock encrypted backup",
+                "This backup uses a different encryption key or export passphrase.");
+        DialogPane pane = dialog.getDialogPane();
+        pane.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+        Button ok = (Button) pane.lookupButton(ButtonType.OK);
+        ok.setText("Verify & continue");
+        ok.getStyleClass().add("primary");
+        PasswordField credField = new PasswordField();
+        credField.setPromptText("Recovery Key or export passphrase");
+        VBox box = new VBox(10, Ui.wrapped(promptMessage, "muted"), field("Backup credential", credField));
+        box.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(box));
+        ok.addEventFilter(ActionEvent.ACTION, ev -> {
+            char[] entered = credField.getText() == null ? new char[0] : credField.getText().toCharArray();
+            if (entered.length == 0) {
+                ev.consume();
+                return;
+            }
+            credField.clear();
+            dialog.close();
+            Platform.runLater(() -> onSubmit.accept(entered));
+        });
+        dialog.show();
+    }
+
+    void securityAndRecovery() {
+        try {
+            app.requireOwnerOperation();
+        } catch (IOException | GymException denied) {
+            shell.notice(denied.getMessage(), true);
+            return;
+        }
+        FileGymStore store = app.store();
+        KeyEnvelope.ProtectionMode mode;
+        try {
+            mode = store.protectionMode();
+        } catch (IOException failure) {
+            shell.notice("Could not read encryption envelope. " + failure.getMessage(), true);
+            return;
+        }
+        String modeLabel = mode == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY
+                ? "Workspace Passphrase (PBKDF2-SHA256 600k) + Recovery Key"
+                : "Windows DPAPI (Current User) + Recovery Key";
+        Dialog<ButtonType> dialog = dialog("Encryption & recovery",
+                "ChaCha20-Poly1305 Live database encryption, passphrase protection and recovery credentials");
+        DialogPane pane = dialog.getDialogPane();
+        pane.setPrefWidth(680);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+
+        VBox facts = new VBox(0,
+                fact("Database cipher", "ChaCha20-Poly1305 (SQLite3MultipleCiphers)"),
+                fact("Key protection", modeLabel),
+                fact("Key envelope", store.keyEnvelopeFile().toString()),
+                fact("Live settings", "Stored strictly inside encrypted gym.db (no plaintext settings mirror)"));
+
+        Button verifyBtn = Ui.button("Verify recovery key…", Glyph.KEY, "secondary", () -> {
+            PasswordField rk = new PasswordField();
+            rk.setPromptText("Enter 39-character Recovery Key");
+            Dialog<ButtonType> d = dialog("Verify Recovery Key",
+                    "Confirm that your saved Recovery Key can unwrap the Live encryption key.");
+            DialogPane p = d.getDialogPane();
+            p.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+            Button checkBtn = (Button) p.lookupButton(ButtonType.OK);
+            checkBtn.setText("Verify");
+            checkBtn.getStyleClass().add("primary");
+            Label feedback = Ui.wrapped("", "muted");
+            VBox content = new VBox(10, field("Recovery Key", rk), feedback);
+            content.getStyleClass().add("dialog-content");
+            p.setContent(boundedBody(content));
+            checkBtn.addEventFilter(ActionEvent.ACTION, ev -> {
+                ev.consume();
+                char[] candidate = rk.getText() == null ? new char[0] : rk.getText().toCharArray();
+                try {
+                    boolean valid = store.verifyRecoveryKey(candidate);
+                    feedback.getStyleClass().setAll(valid ? "muted" : "form-error");
+                    feedback.setText(valid ? "Recovery Key verified cleanly." : "Recovery Key does not match live-key.enc.");
+                } catch (IOException ex) {
+                    feedback.getStyleClass().setAll("form-error");
+                    feedback.setText(ex.getMessage());
+                } finally {
+                    Arrays.fill(candidate, '\0');
+                }
+            });
+            d.show();
+        });
+
+        Button passBtn = Ui.button(mode == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY
+                        ? "Change workspace passphrase…" : "Require workspace passphrase…",
+                Glyph.LOCK, "primary", () -> {
+                    PasswordField pass1 = new PasswordField();
+                    pass1.setPromptText("At least " + FileGymStore.MIN_PASSPHRASE_LENGTH + " characters");
+                    PasswordField pass2 = new PasswordField();
+                    pass2.setPromptText("Re-enter passphrase");
+                    CheckBox rotate = new CheckBox("Rotate database encryption & Recovery Key (recommended)");
+                    rotate.setSelected(true);
+                    Label err = Ui.wrapped("", "form-error");
+                    Dialog<ButtonType> d = dialog("Workspace Passphrase protection",
+                            "Require a passphrase whenever Live workspace unlocks (removes automatic Windows DPAPI unlock).");
+                    DialogPane p = d.getDialogPane();
+                    p.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+                    Button apply = (Button) p.lookupButton(ButtonType.OK);
+                    apply.setText("Save passphrase");
+                    apply.getStyleClass().add("primary");
+                    VBox content = new VBox(10, err, field("New workspace passphrase", pass1),
+                            field("Confirm passphrase", pass2), rotate);
+                    content.getStyleClass().add("dialog-content");
+                    p.setContent(boundedBody(content));
+                    apply.addEventFilter(ActionEvent.ACTION, ev -> {
+                        ev.consume();
+                        String s1 = pass1.getText() == null ? "" : pass1.getText();
+                        String s2 = pass2.getText() == null ? "" : pass2.getText();
+                        if (s1.length() < FileGymStore.MIN_PASSPHRASE_LENGTH) {
+                            err.setText("Passphrase must be at least " + FileGymStore.MIN_PASSPHRASE_LENGTH + " characters.");
+                            return;
+                        }
+                        if (!s1.equals(s2)) {
+                            err.setText("Passphrases do not match.");
+                            return;
+                        }
+                        char[] passChars = s1.toCharArray();
+                        boolean doRotate = rotate.isSelected();
+                        p.setDisable(true);
+                        app.run(() -> {
+                            app.requireOwnerOperation();
+                            try {
+                                char[] rk = store.enablePassphraseProtection(passChars, doRotate);
+                                app.auditProtected("Workspace passphrase updated", doRotate ? "Rotated DEK" : "Envelope re-wrapped");
+                                return rk;
+                            } finally {
+                                Arrays.fill(passChars, '\0');
+                            }
+                        }, newRecovery -> {
+                            pass1.clear();
+                            pass2.clear();
+                            d.close();
+                            dialog.close();
+                            shell.notice("Workspace passphrase protection enabled.", false);
+                            showGeneratedRecoveryKeyDialog(app, "Save your new Recovery Key",
+                                    "Your encryption envelope and Recovery Key were updated. Save this new Recovery Key safely offline.",
+                                    newRecovery);
+                        }, msg -> {
+                            p.setDisable(false);
+                            err.setText(msg);
+                        });
+                    });
+                    d.show();
+                });
+
+        HBox actions = new HBox(8, verifyBtn, passBtn);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        if (mode == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY && WindowsDataProtection.isDpapiAvailable()) {
+            Button dpapiBtn = Ui.button("Switch to Windows DPAPI", Glyph.KEY, "secondary", () -> {
+                confirm("Use Windows DPAPI unlock?",
+                        "This removes the startup passphrase requirement for this Windows user account, rotates the encryption key and issues a new Recovery Key.",
+                        "Switch to Windows DPAPI", () -> {
+                            app.requireOwnerOperation();
+                            char[] rk = store.switchToDpapiProtection(true);
+                            app.auditProtected("Switched to Windows DPAPI key protection", "Live workspace");
+                            Platform.runLater(() -> showGeneratedRecoveryKeyDialog(app, "Save your new Recovery Key",
+                                    "Windows DPAPI unlock is active for your Windows account. Save this new Recovery Key offline.", rk));
+                        }, "Switched to Windows DPAPI.");
+                dialog.close();
+            });
+            actions.getChildren().add(dpapiBtn);
+        }
+
+        Button rotateBtn = Ui.button("Rotate encryption keys…", Glyph.RENEW, "secondary", () -> {
+            if (mode == KeyEnvelope.ProtectionMode.PASSPHRASE_WITH_RECOVERY) {
+                PasswordField currentPass = new PasswordField();
+                currentPass.setPromptText("Enter active workspace passphrase");
+                Label err = Ui.wrapped("", "form-error");
+                Dialog<ButtonType> d = dialog("Rotate encryption keys",
+                        "Generates a new ChaCha20 database key and new Recovery Key, and creates a verified backup.");
+                DialogPane p = d.getDialogPane();
+                p.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+                Button go = (Button) p.lookupButton(ButtonType.OK);
+                go.setText("Rotate keys");
+                go.getStyleClass().add("primary");
+                VBox content = new VBox(10, err, field("Current workspace passphrase", currentPass));
+                content.getStyleClass().add("dialog-content");
+                p.setContent(boundedBody(content));
+                go.addEventFilter(ActionEvent.ACTION, ev -> {
+                    ev.consume();
+                    char[] pass = currentPass.getText() == null ? new char[0] : currentPass.getText().toCharArray();
+                    p.setDisable(true);
+                    app.run(() -> {
+                        app.requireOwnerOperation();
+                        try {
+                            char[] rk = store.rotateEncryptionAndRecoveryKey(pass);
+                            app.auditProtected("Rotated database encryption key", "Live workspace");
+                            return rk;
+                        } finally {
+                            Arrays.fill(pass, '\0');
+                        }
+                    }, newRecovery -> {
+                        currentPass.clear();
+                        d.close();
+                        dialog.close();
+                        shell.notice("Encryption key rotated.", false);
+                        showGeneratedRecoveryKeyDialog(app, "Save your new Recovery Key",
+                                "A fresh 256-bit database key and Recovery Key are active.", newRecovery);
+                    }, msg -> {
+                        p.setDisable(false);
+                        err.setText(msg);
+                    });
+                });
+                d.show();
+            } else {
+                confirm("Rotate Live encryption & Recovery Key?",
+                        "This creates a safety backup, rekeys gym.db with a fresh 256-bit key and invalidates previous Recovery Keys.",
+                        "Rotate keys", () -> {
+                            app.requireOwnerOperation();
+                            char[] rk = store.rotateEncryptionAndRecoveryKey(null);
+                            app.auditProtected("Rotated database encryption key", "Live workspace");
+                            Platform.runLater(() -> showGeneratedRecoveryKeyDialog(app, "Save your new Recovery Key",
+                                    "A fresh 256-bit database key and Recovery Key are active.", rk));
+                        }, "Encryption key rotated.");
+                dialog.close();
+            }
+        });
+        actions.getChildren().add(rotateBtn);
+
+        VBox content = new VBox(12, facts, Ui.wrapped(
+                "Note: Pre-existing historical unencrypted backups (if any were migrated from v1.6.0 or earlier) are preserved under backups/live/pre-encryption/. "
+                        + "Workspace passphrase encryption is independent of Staff accounts.", "muted"), actions);
+        content.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(content));
+        dialog.show();
+    }
+
+    static void workspaceKeyDialog(GymApp app, boolean demoContext,
+                                   FileGymStore.WorkspaceKeyRequiredException requirement,
+                                   Runnable onUnlocked, Runnable onFallbackDemo,
+                                   java.util.function.Consumer<String> onFatalError) {
+        if (demoContext) {
+            onFatalError.accept(requirement.getMessage());
+            return;
+        }
+        FileGymStore.KeyUnlockRequirement req = requirement.requirement();
+        boolean initialSetup = req == FileGymStore.KeyUnlockRequirement.INITIAL_PASSPHRASE_SETUP;
+        boolean needRecovery = req == FileGymStore.KeyUnlockRequirement.RECOVERY_KEY_REQUIRED
+                || req == FileGymStore.KeyUnlockRequirement.KEY_ENVELOPE_MISSING
+                || req == FileGymStore.KeyUnlockRequirement.CORRUPT_KEY_ENVELOPE;
+
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(app.stage());
+        dialog.setTitle((initialSetup ? "Encrypt Live workspace" : "Unlock Live workspace") + " — GymStack");
+        DialogPane pane = dialog.getDialogPane();
+        pane.getStylesheets().add(GymApp.STYLESHEET);
+        pane.getStyleClass().add("gymstack-dialog");
+        pane.setPrefWidth(540);
+        pane.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+        Button ok = (Button) pane.lookupButton(ButtonType.OK);
+        ok.getStyleClass().add("primary");
+        ok.setText(initialSetup ? "Initialize encryption" : "Unlock");
+
+        String subtitle = switch (req) {
+            case INITIAL_PASSPHRASE_SETUP -> "Set a passphrase (>= " + FileGymStore.MIN_PASSPHRASE_LENGTH
+                    + " characters) to encrypt Live database files with ChaCha20-Poly1305.";
+            case PASSPHRASE_REQUIRED -> "Enter your Live workspace passphrase (or switch to your Recovery Key).";
+            case RECOVERY_KEY_REQUIRED -> "Enter your 39-character Recovery Key to unlock your encrypted Live database.";
+            default -> requirement.getMessage();
+        };
+        VBox header = new VBox(5, Ui.wrapped(initialSetup ? "Set Live workspace passphrase" : "Encrypted Live workspace", "dialog-title"),
+                Ui.wrapped(subtitle, "muted"));
+        header.getStyleClass().add("header-panel");
+        pane.setHeader(header);
+
+        Label err = Ui.wrapped(needRecovery && req != FileGymStore.KeyUnlockRequirement.RECOVERY_KEY_REQUIRED ? requirement.getMessage() : "", "form-error");
+        PasswordField primaryField = new PasswordField();
+        primaryField.setId("workspace-key-primary");
+        primaryField.setPromptText(needRecovery ? "XXXX-XXXX-XXXX-..." : "Workspace passphrase");
+        PasswordField confirmOrNewPass = new PasswordField();
+        confirmOrNewPass.setId("workspace-key-confirm");
+        confirmOrNewPass.setPromptText(initialSetup ? "Confirm passphrase"
+                : (WindowsDataProtection.isDpapiAvailable() ? "Optional new passphrase (leave blank for Windows DPAPI)" : "Required new passphrase (>= 10 chars)"));
+        CheckBox useRecoveryToggle = new CheckBox("Unlock with Recovery Key instead");
+        useRecoveryToggle.setVisible(req == FileGymStore.KeyUnlockRequirement.PASSPHRASE_REQUIRED);
+        useRecoveryToggle.setManaged(req == FileGymStore.KeyUnlockRequirement.PASSPHRASE_REQUIRED);
+
+        VBox fields = new VBox(10, err);
+        if (req == FileGymStore.KeyUnlockRequirement.INITIAL_PASSPHRASE_SETUP) {
+            fields.getChildren().addAll(
+                    Ui.label("Workspace passphrase", "field-label"), primaryField,
+                    Ui.label("Confirm passphrase", "field-label"), confirmOrNewPass);
+        } else if (req == FileGymStore.KeyUnlockRequirement.PASSPHRASE_REQUIRED) {
+            fields.getChildren().addAll(Ui.label("Workspace passphrase or Recovery Key", "field-label"), primaryField, useRecoveryToggle);
+        } else {
+            fields.getChildren().addAll(Ui.label("Recovery Key", "field-label"), primaryField);
+            if (!WindowsDataProtection.isDpapiAvailable() || req == FileGymStore.KeyUnlockRequirement.RECOVERY_KEY_REQUIRED) {
+                fields.getChildren().addAll(Ui.label("Set workspace passphrase (optional on Windows)", "field-label"), confirmOrNewPass);
+            }
+        }
+        if (onFallbackDemo != null) {
+            Button demoBtn = Ui.button("Open Demo workspace instead", null, "secondary", () -> {
+                dialog.close();
+                onFallbackDemo.run();
+            });
+            fields.getChildren().add(demoBtn);
+        }
+        fields.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(app, fields));
+
+        ok.addEventFilter(ActionEvent.ACTION, ev -> {
+            ev.consume();
+            String p1 = primaryField.getText() == null ? "" : primaryField.getText();
+            String p2 = confirmOrNewPass.getText() == null ? "" : confirmOrNewPass.getText();
+            if (initialSetup) {
+                if (p1.length() < FileGymStore.MIN_PASSPHRASE_LENGTH) {
+                    err.setText("Passphrase must be at least " + FileGymStore.MIN_PASSPHRASE_LENGTH + " characters.");
+                    return;
+                }
+                if (!p1.equals(p2)) {
+                    err.setText("Passphrases do not match.");
+                    return;
+                }
+                char[] pass = p1.toCharArray();
+                FileGymStore fs = new FileGymStore(app.dataDirectory(), false);
+                try {
+                    char[] rk = fs.setupLiveWithPassphrase(pass);
+                    primaryField.clear();
+                    confirmOrNewPass.clear();
+                    dialog.close();
+                    app.setPendingUnlockedLiveStore(fs);
+                    showGeneratedRecoveryKeyDialog(app, "Save your Live Recovery Key",
+                            "Save this Recovery Key somewhere safe offline. You will need it to recover your encrypted Live database or backups if you forget your passphrase or change computers.",
+                            rk);
+                    onUnlocked.run();
+                } catch (IOException failure) {
+                    fs.lockWorkspaceKey();
+                    err.setText(failure.getMessage());
+                } finally {
+                    Arrays.fill(pass, '\0');
+                }
+                return;
+            }
+            if (p1.isBlank()) {
+                err.setText("Enter your credential.");
+                return;
+            }
+            FileGymStore fs = new FileGymStore(app.dataDirectory(), false);
+            char[] cred = p1.toCharArray();
+            char[] replacementPass = p2.isBlank() ? null : p2.toCharArray();
+            try {
+                if (needRecovery || useRecoveryToggle.isSelected()) {
+                    fs.unlockWithRecoveryKey(cred, replacementPass);
+                } else {
+                    fs.unlockWithPassphrase(cred);
+                }
+                primaryField.clear();
+                confirmOrNewPass.clear();
+                dialog.close();
+                app.setPendingUnlockedLiveStore(fs);
+                onUnlocked.run();
+            } catch (IOException failure) {
+                fs.lockWorkspaceKey();
+                err.setText(failure.getMessage());
+            } finally {
+                Arrays.fill(cred, '\0');
+                if (replacementPass != null) Arrays.fill(replacementPass, '\0');
+            }
+        });
+        dialog.setOnCloseRequest(event -> {
+            primaryField.clear();
+            confirmOrNewPass.clear();
+        });
+        dialog.show();
+    }
+
+    static void showGeneratedRecoveryKeyDialog(GymApp app, String title, String warning, char[] recoveryKey) {
+        if (recoveryKey == null || recoveryKey.length == 0) return;
+        String keyString = new String(recoveryKey);
+        Arrays.fill(recoveryKey, '\0');
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.initOwner(app.stage());
+        dialog.setTitle(title + " — GymStack");
+        DialogPane pane = dialog.getDialogPane();
+        pane.getStylesheets().add(GymApp.STYLESHEET);
+        pane.getStyleClass().add("gymstack-dialog");
+        pane.setPrefWidth(540);
+        pane.getButtonTypes().add(ButtonType.CLOSE);
+        VBox header = new VBox(5, Ui.wrapped(title, "dialog-title"),
+                Ui.wrapped("Displayed once — save or print before closing", "muted"));
+        header.getStyleClass().add("header-panel");
+        pane.setHeader(header);
+
+        TextField display = new TextField(keyString);
+        display.setId("recovery-key-display");
+        display.setEditable(false);
+        display.setStyle("-fx-font-family: monospace; -fx-font-size: 14px;");
+        Label copiedNote = Ui.wrapped("", "muted");
+        Button copyBtn = Ui.button("Copy Recovery Key", Glyph.CHECK, "primary", () -> {
+            javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+            cc.putString(keyString);
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            copiedNote.setText("Copied to clipboard. Clear clipboard once pasted into a safe offline location.");
+        });
+        VBox content = new VBox(12, Ui.wrapped(warning, "muted"), display, Ui.row(10, copyBtn, copiedNote));
+        content.getStyleClass().add("dialog-content");
+        pane.setContent(boundedBody(app, content));
+        dialog.initModality(javafx.stage.Modality.APPLICATION_MODAL);
+        dialog.setOnHidden(event -> display.clear());
+        dialog.show();
     }
 
     static void startupRestoreDialog(GymApp app, boolean targetDemo) {
@@ -826,6 +1264,32 @@ final class Forms {
                 recoveryStore.validateBackup(chosen);
                 errorLbl.setText("");
                 app.restoreStartupBackup(targetDemo, chosen, dialog::close, errorLbl::setText);
+            } catch (FileGymStore.WorkspaceKeyRequiredException keyNeeded) {
+                PasswordField pf = new PasswordField();
+                pf.setPromptText("Recovery Key or export passphrase");
+                Dialog<ButtonType> d = new Dialog<>();
+                d.initOwner(app.stage());
+                d.setTitle("Unlock encrypted backup — GymStack");
+                DialogPane p = d.getDialogPane();
+                p.getStylesheets().add(GymApp.STYLESHEET);
+                p.getStyleClass().add("gymstack-dialog");
+                p.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
+                VBox box = new VBox(10, Ui.wrapped(keyNeeded.getMessage(), "muted"), pf);
+                box.getStyleClass().add("dialog-content");
+                p.setContent(boundedBody(app, box));
+                d.showAndWait().ifPresent(btn -> {
+                    if (btn == ButtonType.OK && !pf.getText().isBlank()) {
+                        char[] cred = pf.getText().toCharArray();
+                        pf.clear();
+                        try {
+                            recoveryStore.validateBackup(chosen, cred);
+                            app.restoreStartupBackup(targetDemo, chosen, cred, dialog::close, errorLbl::setText);
+                        } catch (IOException ex) {
+                            Arrays.fill(cred, '\0');
+                            errorLbl.setText(ex.getMessage());
+                        }
+                    }
+                });
             } catch (IOException invalid) {
                 errorLbl.setText(invalid.getMessage());
             }
