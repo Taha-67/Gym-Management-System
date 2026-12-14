@@ -589,32 +589,40 @@ function calendar(date = activeToday()) {
 
 function settings() {
   const s = state.settings;
-  form('Workspace settings',
-    input('gym', 'Gym name', s.gym, 'text', 'required maxlength="80"') +
-    input('branch', 'Branch', s.branch, 'text', 'required maxlength="80"') +
-    input('address', 'Location', s.address, 'text', 'maxlength="120"') +
-    input('days', 'Opening days, comma-separated', s.days, 'text', 'maxlength="40"') +
-    input('opens', 'Opens', s.opens, 'time', 'required') +
-    input('closes', 'Closes', s.closes, 'time', 'required') +
-    select('method', 'Default payment method', methods.map(m => [m, m]), s.method) +
-    select('locale', 'Locale', LOCALES, s.locale || 'en-IN') +
-    select('currency', 'Workspace currency', Object.entries(CURRENCIES).map(([k, v]) => [k, v.label]), s.currency || 'INR') +
-    select('dateStyle', 'Date format', DATE_STYLES, s.dateStyle || 'MEDIUM_DMY') +
-    select('timezone', 'Time zone', TIMEZONES.map(z => [z, z]), s.timezone || 'Asia/Kolkata') +
-    input('gymPhone', 'Gym phone', s.gymPhone, 'text', 'maxlength="30"') +
-    input('gymEmail', 'Gym email', s.gymEmail, 'text', 'maxlength="90"') +
-    input('taxId', 'Tax / GST ID', s.taxId, 'text', 'maxlength="40"') +
-    input('receiptPrefix', 'Receipt prefix', s.receiptPrefix || 'GS', 'text', 'maxlength="8"') +
-    input('receiptFooter', 'Receipt footer', s.receiptFooter, 'text', 'maxlength="140"') +
-    '<label><input name="notifications" type="checkbox" ' + (s.notifications ? 'checked' : '') + '> Include renewals in workspace summary</label>',
+  const activeDays = s.days.split(',').map(day => day.trim());
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const group = (title, fields) => '<fieldset class="settings-section"><legend>' + title + '</legend><div class="settings-fields">' + fields + '</div></fieldset>';
+  const wide = control => '<div class="settings-wide">' + control + '</div>';
+  form('Settings',
+    group('Gym profile',
+      input('gym','Gym name',s.gym,'text','required maxlength="80"') +
+      input('branch','Branch',s.branch,'text','required maxlength="80"') +
+      wide(input('address','Location',s.address,'text','maxlength="120" placeholder="Address or location"'))) +
+    group('Business hours',
+      wide('<div class="opening-days" role="group" aria-label="Opening days">' + days.map(day =>
+        '<label><input name="days" type="checkbox" value="' + day + '"' + (activeDays.includes(day) ? ' checked' : '') + '> ' + day + '</label>').join('') + '</div>') +
+      input('opens','Opens',s.opens,'time','required') +
+      input('closes','Closes',s.closes,'time','required')) +
+    group('Region, currency and timezone',
+      select('locale','Locale',LOCALES,s.locale || 'en-IN') +
+      select('currency','Workspace currency',Object.entries(CURRENCIES).map(([k,v]) => [k,v.label]),s.currency || 'INR') +
+      select('timezone','Time zone',TIMEZONES.map(z => [z,z]),s.timezone || 'Asia/Kolkata') +
+      select('dateStyle','Date format',DATE_STYLES,s.dateStyle || 'MEDIUM_DMY')) +
+    group('Receipts and branding',
+      input('gymPhone','Gym phone',s.gymPhone,'text','maxlength="30" placeholder="Desk or support phone"') +
+      input('gymEmail','Gym email',s.gymEmail,'text','maxlength="90" placeholder="billing@example.com"') +
+      input('taxId','Tax / GST ID',s.taxId,'text','maxlength="40"') +
+      input('receiptPrefix','Receipt prefix',s.receiptPrefix || 'GS','text','maxlength="8"') +
+      wide(input('receiptFooter','Receipt footer',s.receiptFooter,'text','maxlength="140"'))) +
+    group('Billing and notifications',
+      select('method','Default payment method',methods.map(m => [m,m]),s.method) +
+      wide('<label><input name="notifications" type="checkbox" ' + (s.notifications ? 'checked' : '') + '> Include renewals in workspace summary</label>')),
     'Save preferences', data => {
       if (data.get('opens') >= data.get('closes')) throw Error('Closing time must be after opening time.');
-      const days = data.get('days').split(',').map(d => d.trim()).filter(Boolean);
-      if (days.some(d => !['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(d))) throw Error('Use weekday names such as Mon, Tue and Sat.');
-      change('Workspace preferences saved', 'Settings', '', draft => {
-        draft.settings = { ...DEFAULT_SETTINGS, ...Object.fromEntries(data), days: days.join(', '), notifications: data.has('notifications') };
+      change('Workspace preferences saved','Settings','',draft => {
+        draft.settings = { ...DEFAULT_SETTINGS, ...Object.fromEntries(data), days:data.getAll('days').join(', '), notifications:data.has('notifications') };
       });
-    });
+    }, 'Demo workspace preferences are stored in this browser.');
 }
 
 function subscriptionDetails(s) {

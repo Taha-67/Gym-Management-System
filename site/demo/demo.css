@@ -389,3 +389,16 @@ dialog { width:min(512px,calc(100% - 20px)); background:var(--glass-reflection),
 .form-description+form [role=alert]:not([hidden]) { margin:0 24px 11px }
 .form-description+form footer { margin:0; background:#182222; border-top:1px solid #303a38; padding:11px 24px 17px; flex-direction:row-reverse; justify-content:start }
 .dialog-inner .chart { height:230px; margin-top:20px }
+
+.form-description+form footer { justify-content:flex-start }
+.form-description+form:has(.settings-section) .fields {
+ display:block; max-height:min(64svh,648px); overflow:auto; scrollbar-color:#48574f #121718
+}
+.settings-section { padding:0 0 12px; margin:0 0 12px; border:0; border-bottom:1px solid #303a38; min-inline-size:0 }
+.settings-section:last-child { border:0; margin:0 }
+.settings-section legend { font-size:16px; font-weight:600; padding:0; margin-bottom:9px }
+.settings-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px }
+.settings-wide { grid-column:1/-1 }
+.opening-days { display:flex; flex-wrap:wrap; gap:8px }
+.dialog-inner .opening-days input { width:18px; height:18px; min-height:0; padding:0 }
+@media(max-width:420px) { .settings-fields { grid-template-columns:1fr } }

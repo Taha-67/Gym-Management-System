@@ -205,7 +205,8 @@ test('keyboard search, settings, calendar, persistence, and reset work together'
 
   await button(page, 'Settings').click();
   await dialog.getByLabel('Branch', { exact: true }).fill('Synthetic branch');
-  await dialog.getByLabel('Opening days, comma-separated').fill('Mon');
+  const openingDays = dialog.getByRole('group', { name: 'Opening days' });
+  for (const day of ['Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) await openingDays.getByLabel(day, { exact: true }).uncheck();
   await dialog.getByLabel('Opens', { exact: true }).fill('08:00');
   await dialog.getByLabel('Closes', { exact: true }).fill('18:00');
   await dialog.getByLabel('Include renewals in workspace summary').uncheck();
