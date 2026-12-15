@@ -38,8 +38,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -303,7 +305,7 @@ final class Forms {
 
     void member(Member current) {
         TextField name = text("member-name", current == null ? "" : current.name(), "Full name");
-        TextField phone = text("member-phone", current == null ? "" : current.phone(), "10-digit number");
+        TextField phone = text("member-phone", current == null ? "" : current.phone(), "Local number or +country code");
         TextField email = text("member-email", current == null ? "" : current.email(), "name@example.com");
         form(current == null ? "Register member" : "Edit member",
                 "Name and phone are required. Email is optional.", current == null ? "Register" : "Save changes",
@@ -346,6 +348,16 @@ final class Forms {
                             + money(overview.balance(term), term.currencyCode())).toList()));
         }
 
+        Set<UUID> records = new HashSet<>();
+        records.add(member.id());
+        for (Membership term : terms) {
+            records.add(term.id());
+            overview.payments(term.id()).forEach(entry -> records.add(entry.id()));
+        }
+        var recent = shell.data().activity().stream().filter(event -> records.contains(event.recordId()))
+                .limit(8).map(event -> date(event.date()) + " · " + event.title()).toList();
+        if (!recent.isEmpty()) facts.getChildren().add(list("Recent member activity", recent));
+
         Dialog<ButtonType> dlg = createDetailDialog(member.name(), "Member profile · " + member.shortCode(), facts);
         FlowPane quick = detailActions();
         quick.getChildren().addAll(
@@ -373,7 +385,7 @@ final class Forms {
 
     void trainer(Trainer current) {
         TextField name = text("trainer-name", current == null ? "" : current.name(), "Full name");
-        TextField phone = text("trainer-phone", current == null ? "" : current.phone(), "10-digit number");
+        TextField phone = text("trainer-phone", current == null ? "" : current.phone(), "Local number or +country code");
         TextField specialty = text("trainer-specialty", current == null ? "" : current.specialty(), "e.g. Strength & conditioning");
         TextField capacity = text("trainer-capacity", current == null ? "5" : Integer.toString(current.capacity()), "1 to 100");
         form(current == null ? "Add trainer" : "Edit trainer",
@@ -572,7 +584,7 @@ final class Forms {
                             "Access ends today. Fees, outstanding balances and receipts are preserved.",
                             "Cancel subscription", () -> service().cancelMembership(term.id()), "Subscription cancelled.")));
         }
-        if (view.balance(term).signum() > 0 && memberExists) {
+        if (view.balance(term).signum() > 0) {
             quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(term)));
         }
         for (Payment payment : payments) {
@@ -634,7 +646,7 @@ final class Forms {
     void payment(Membership current) {
         GymOverview view = overview();
         List<Membership> unpaid = shell.data().memberships().stream()
-                .filter(term -> view.member(term.memberId()) != null && view.balance(term).signum() > 0)
+                .filter(term -> view.balance(term).signum() > 0)
                 .sorted(Comparator.comparing(view::memberName).thenComparing(Membership::start)).toList();
         if (current != null && view.balance(current).signum() == 0 && view.payment(current.id()) != null) {
             paymentDetails(view.payment(current.id()));
@@ -642,7 +654,7 @@ final class Forms {
         }
         if (unpaid.isEmpty() || (current != null && !unpaid.contains(current))) {
             detail("Record membership fee", "No eligible unpaid subscriptions.",
-                    Ui.wrapped("Choose an existing member with an outstanding balance.", "muted"));
+                    Ui.wrapped("Record a payment for a subscription with an outstanding balance.", "muted"));
             return;
         }
         ComboBox<Membership> membership = Ui.choice(unpaid, "Choose an unpaid subscription",

@@ -70,6 +70,24 @@ class DataTransferServiceTest {
     }
 
     @Test
+    void phoneNormalizationSupportsLocalAndInternationalExportsWithoutGuessingCountry() throws Exception {
+        var regional = WorkspaceSettings.defaults(false).withRegional("en-GB", "GBP", "Europe/London",
+                WorkspaceSettings.DateStyle.MEDIUM_DMY);
+        var service = new GymService(TestWorkspaces.live(dir), CLOCK, new GymData(), () -> regional);
+        service.saveMember("Local", "020 1234 5678", "");
+        service.saveMember("International", "+91 92123 45678", "");
+        assertEquals("02012345678", service.data().members().getFirst().phone());
+        assertEquals("+919212345678", service.data().members().getLast().phone());
+        assertThrows(GymException.class, () -> service.saveMember("Duplicate", "(020) 1234-5678", ""));
+        var table = CsvCodec.parse(CsvCodec.write(List.of("Name", "Phone"),
+                List.of(List.of("Duplicate", "+919212345678"), List.of("New", "+44 7700 900123")), true));
+        var mapping = DataTransferService.suggestMapping(EntityKind.MEMBERS, table.headers());
+        var preview = DataTransferService.preview(EntityKind.MEMBERS, table, mapping, service.data(), regional, TODAY);
+        assertEquals(1, preview.duplicateCount());
+        assertEquals(1, preview.readyCount());
+    }
+
+    @Test
     void previewDetectsDuplicatesAndErrorsAndImportCommitsAtomicallyWithSafetyBackup() throws Exception {
         FileGymStore store = TestWorkspaces.live(dir);
         GymService service = new GymService(store, CLOCK, new GymData());

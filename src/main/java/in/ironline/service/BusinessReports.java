@@ -127,21 +127,23 @@ public final class BusinessReports {
 
         // Unpaid & renewal pipeline
         List<Membership> unpaidTerms = data.memberships().stream()
-                .filter(s -> overview.member(s.memberId()) != null && overview.balance(s).signum() > 0)
+                .filter(s -> overview.balance(s).signum() > 0)
                 .toList();
         Map<String, BigDecimal> unpaidTotals = new TreeMap<>();
         for (Membership s : unpaidTerms) unpaidTotals.merge(s.currencyCode(), overview.balance(s), BigDecimal::add);
 
         List<RenewalRow> renewals = new ArrayList<>();
-        for (Member member : data.members()) {
-            Membership latest = overview.displayMembership(member.id());
-            if (latest == null) continue;
-            Membership.Status status = latest.status(today);
-            boolean paid = overview.balance(latest).signum() == 0;
-            if (status == Membership.Status.EXPIRING || status == Membership.Status.EXPIRED
-                    || status == Membership.Status.FROZEN || status == Membership.Status.CANCELLED || !paid) {
-                renewals.add(new RenewalRow(member.name(), member.phone(), latest.planName(),
-                        latest.end(), status, overview.paymentStatus(latest), latest.currencyCode(), latest.fee(), overview.balance(latest)));
+        for (Membership term : data.memberships()) {
+            Member member = overview.member(term.memberId());
+            Membership.Status status = overview.status(term);
+            BigDecimal balance = overview.balance(term);
+            boolean current = member != null && term.equals(overview.displayMembership(member.id()));
+            if (balance.signum() > 0 || (current && (status == Membership.Status.EXPIRING
+                    || status == Membership.Status.EXPIRED || status == Membership.Status.FROZEN
+                    || status == Membership.Status.CANCELLED))) {
+                renewals.add(new RenewalRow(overview.memberName(term), member == null ? "" : member.phone(),
+                        term.planName(), term.end(), status, overview.paymentStatus(term), term.currencyCode(),
+                        term.fee(), balance));
             }
         }
         renewals.sort(Comparator.comparing(RenewalRow::endDate).thenComparing(RenewalRow::memberName));
@@ -161,8 +163,7 @@ public final class BusinessReports {
                             && (s.status(today) == Membership.Status.ACTIVE || s.status(today) == Membership.Status.EXPIRING))
                     .count();
             long unpaid = data.memberships().stream()
-                    .filter(s -> s.planId().equals(plan.id()) && overview.member(s.memberId()) != null
-                            && overview.balance(s).signum() > 0)
+                    .filter(s -> s.planId().equals(plan.id()) && overview.balance(s).signum() > 0)
                     .count();
             Map<String, BigDecimal> planCollected = new TreeMap<>();
             for (Payment p : filteredPayments) {

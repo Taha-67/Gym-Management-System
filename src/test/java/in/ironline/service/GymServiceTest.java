@@ -231,6 +231,23 @@ class GymServiceTest {
     }
 
     @Test
+    void outstandingArchivedSubscriptionsRemainReportableAndPayable() throws Exception {
+        UUID member = member("Synthetic Member", "0000000001");
+        service.startMembership(member, plan(), TODAY);
+        Membership term = service.data().memberships().getFirst();
+        service.removeMember(member);
+        service = reopen();
+        var range = new BusinessReports.DateRange(TODAY, TODAY, "Today");
+        var report = BusinessReports.calculate(service.data(), service.settings(), range, TODAY);
+        assertEquals(1, report.unpaidSubscriptionsCount());
+        assertEquals(Membership.Status.ARCHIVED, report.renewalPipeline().getFirst().status());
+        service.recordPayment(term.id(), TODAY, Payment.Method.CASH);
+        var payment = reopen().data().payments().getFirst();
+        assertEquals("Synthetic Member", payment.memberName());
+        assertEquals(term.fee(), payment.amount());
+    }
+
+    @Test
     void authorizedDiscountsSnapshotTheAgreedFeeForEachTerm() throws Exception {
         UUID member = member("Synthetic Member", "0000000001");
         UUID plan = plan();

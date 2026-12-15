@@ -200,6 +200,7 @@ public final class Formats {
     public static String compactMoney(double number, String currencyCode, WorkspaceSettings settings) {
         WorkspaceSettings effective = settings == null ? active : settings;
         String code = Money.normalizeCurrency(currencyCode);
+        if (number < 0) return "−" + compactMoney(-number, code, effective);
         boolean indian = "INR".equals(code)
                 && ("IN".equalsIgnoreCase(effective.locale().getCountry()) || "hi".equalsIgnoreCase(effective.locale().getLanguage()));
         if (indian) {

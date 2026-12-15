@@ -80,7 +80,7 @@ public final class Reports {
         out.append("Receipt       ").append(payment.receiptNumber()).append('\n')
                 .append("Payment ID    ").append(payment.id()).append('\n')
                 .append(payment.adjustment() == null ? "Received on   " : "Recorded on   ").append(date(payment.paidOn(), effective)).append('\n')
-                .append("Received from ").append(payment.memberName()).append('\n');
+                .append(payment.adjustment() == null ? "Received from " : "Member        ").append(payment.memberName()).append('\n');
         if (snap != null && !snap.memberCode().isBlank()) {
             out.append("Member ID     ").append(snap.memberCode()).append('\n');
         }

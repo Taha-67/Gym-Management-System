@@ -290,15 +290,18 @@ final class Dashboard {
         if (outlookRows > 0) {
             addRenewalOutlook(items, shell, view, outlookRows);
         }
-        Button viewAll = Ui.button("View all (" + memberships.size() + ")", Glyph.ARROW, "text-button", shell::showExpiring);
+        Button viewAll = Ui.button("View all", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
         long unpaid = shell.data().memberships().stream().filter(term -> view.balance(term).signum() > 0).count();
-        Button outstanding = Ui.button("Balance due (" + unpaid + ")", null, "text-button",
+        Button outstanding = Ui.button("Due (" + unpaid + ")", null, "text-button",
                 () -> shell.showMemberships("Balance due"));
         outstanding.setId("view-unpaid");
         outstanding.setAccessibleText("View " + unpaid + " subscriptions with a balance due");
         outstanding.setTooltip(new Tooltip("Counts subscriptions with a balance due, including those outside the renewal queue."));
+        title.setMinWidth(0);
+        outstanding.setMinWidth(Region.USE_PREF_SIZE);
+        viewAll.setMinWidth(Region.USE_PREF_SIZE);
         HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
         queueHeading.getStyleClass().add("renewal-heading");
         VBox.setVgrow(items, Priority.ALWAYS);

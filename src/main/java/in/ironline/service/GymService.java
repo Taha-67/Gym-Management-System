@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -66,14 +67,15 @@ public final class GymService {
 
     public void saveMember(UUID id, String name, String phone, String email) throws GymException, IOException {
         String cleanName = required(name, "Name", 60);
-        String cleanPhone = phone(phone);
+        Locale locale = settings().locale();
+        String cleanPhone = PhoneNumbers.normalize(phone, locale);
         String cleanEmail = email == null ? "" : email.trim();
         if (!cleanEmail.isEmpty() && (cleanEmail.length() > 90
                 || !cleanEmail.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))) {
             throw new GymException("Enter a valid email address or leave it blank.");
         }
         change(draft -> {
-            if (draft.members.stream().anyMatch(member -> member.phone().equals(cleanPhone) && !member.id().equals(id))) {
+            if (draft.members.stream().anyMatch(member -> cleanPhone.equals(PhoneNumbers.key(member.phone(), locale)) && !member.id().equals(id))) {
                 throw new GymException("This phone number already belongs to a member.");
             }
             Member saved;
@@ -101,11 +103,12 @@ public final class GymService {
     public void saveTrainer(UUID id, String name, String phone, String specialty, int capacity)
             throws GymException, IOException {
         String cleanName = required(name, "Name", 60);
-        String cleanPhone = phone(phone);
+        Locale locale = settings().locale();
+        String cleanPhone = PhoneNumbers.normalize(phone, locale);
         String cleanSpecialty = required(specialty, "Specialty", 45);
         if (capacity < 1 || capacity > 100) throw new GymException("Trainer capacity must be between 1 and 100.");
         change(AccessScope.OWNER, draft -> {
-            if (draft.trainers.stream().anyMatch(trainer -> trainer.phone().equals(cleanPhone) && !trainer.id().equals(id))) {
+            if (draft.trainers.stream().anyMatch(trainer -> cleanPhone.equals(PhoneNumbers.key(trainer.phone(), locale)) && !trainer.id().equals(id))) {
                 throw new GymException("This phone number already belongs to a trainer.");
             }
             Trainer saved;
@@ -281,10 +284,13 @@ public final class GymService {
             throws GymException, IOException {
         change(draft -> {
             Membership membership = membership(draft, membershipId);
-            Member member = member(draft, membership.memberId());
-            if (date == null || date.isAfter(today()) || date.isBefore(member.joinedOn())) {
-                throw new GymException("Enter a payment date between the member’s joining date and today.");
+            Member member = draft.members.stream().filter(candidate -> candidate.id().equals(membership.memberId()))
+                    .findFirst().orElse(null);
+            LocalDate earliest = member == null ? membership.start() : member.joinedOn();
+            if (date == null || date.isAfter(today()) || date.isBefore(earliest)) {
+                throw new GymException("Enter a payment date between " + earliest + " and today.");
             }
+            String name = member == null ? membership.memberName() : member.name();
             if (method == null) throw new GymException("Select a payment method.");
             BigDecimal collected = draft.payments.stream()
                     .filter(payment -> payment.membershipId().equals(membershipId))
@@ -305,10 +311,10 @@ public final class GymService {
             Map<String, Integer> highWater = store.receiptHighWaterMarks();
             String receiptNo = nextReceiptNumber(draft.payments, highWater, currentSettings, date);
             ReceiptSnapshot snapshot = ReceiptSnapshot.capture(currentSettings, member, membership);
-            Payment payment = new Payment(UUID.randomUUID(), membershipId, member.name(),
+            Payment payment = new Payment(UUID.randomUUID(), membershipId, name,
                     membership.planName(), amount, date, method, membership.currencyCode(), receiptNo, snapshot);
             draft.payments.add(payment);
-            draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName(), payment.id());
+            draft.log(PAYMENT, "Payment recorded", name + " · " + membership.planName(), payment.id());
         });
     }
 
@@ -450,20 +456,6 @@ public final class GymService {
             throw new GymException(label + " must be between 1 and " + limit + " characters.");
         }
         return cleaned;
-    }
-
-    private static String phone(String value) throws GymException {
-        String cleaned = value == null ? "" : value.replaceAll("[()\\s-]", "");
-        if (cleaned.startsWith("+91") && cleaned.length() == 13 && cleaned.substring(3).matches("[0-9]{10}")) {
-            return cleaned.substring(3);
-        }
-        if (cleaned.matches("\\+[1-9][0-9]{6,14}")) {
-            return cleaned;
-        }
-        if (cleaned.matches("[0-9]{10}")) {
-            return cleaned;
-        }
-        throw new GymException("Enter a 10-digit phone number or an international number with +country code.");
     }
 
     private static BigDecimal money(BigDecimal value, String currencyCode) throws GymException {

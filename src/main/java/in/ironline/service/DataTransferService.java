@@ -205,7 +205,7 @@ public final class DataTransferService {
             int displayRow = r + 2; // 1-based including CSV header
             RowEval eval = switch (kind) {
                 case MEMBERS -> evaluateMember(row, mapping, members, trainers, effective, today);
-                case TRAINERS -> evaluateTrainer(row, mapping, trainers);
+                case TRAINERS -> evaluateTrainer(row, mapping, trainers, effective);
                 case PLANS -> evaluatePlan(row, mapping, plans, effective);
                 case MEMBERSHIPS -> evaluateMembership(row, mapping, members, plans, memberships, effective, today);
                 case PAYMENTS -> evaluatePayment(row, mapping, members, memberships, payments, effective, today, highWater);
@@ -340,12 +340,12 @@ public final class DataTransferService {
                                           List<Trainer> trainers, WorkspaceSettings settings, LocalDate today) {
         try {
             String name = cleanText(cell(row, mapping.get(Field.NAME)), "Name", 60);
-            String phone = normalizePhone(cell(row, mapping.get(Field.PHONE)));
+            String phone = PhoneNumbers.normalize(cell(row, mapping.get(Field.PHONE)), settings.locale());
             String email = cell(row, mapping.get(Field.EMAIL)).strip();
             if (!email.isEmpty() && (email.length() > 90 || !email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+"))) {
                 return RowEval.error(name, "Invalid email address: " + email);
             }
-            if (members.stream().anyMatch(m -> m.phone().equals(phone))) {
+            if (members.stream().anyMatch(m -> phone.equals(PhoneNumbers.key(m.phone(), settings.locale())))) {
                 return RowEval.duplicate(name + " · " + phone, "Phone already exists in workspace or batch.");
             }
             String joinedRaw = cell(row, mapping.get(Field.JOINED_ON));
@@ -375,17 +375,18 @@ public final class DataTransferService {
         }
     }
 
-    private static RowEval evaluateTrainer(List<String> row, Map<Field, Integer> mapping, List<Trainer> trainers) {
+    private static RowEval evaluateTrainer(List<String> row, Map<Field, Integer> mapping, List<Trainer> trainers,
+                                           WorkspaceSettings settings) {
         try {
             String name = cleanText(cell(row, mapping.get(Field.NAME)), "Name", 60);
-            String phone = normalizePhone(cell(row, mapping.get(Field.PHONE)));
+            String phone = PhoneNumbers.normalize(cell(row, mapping.get(Field.PHONE)), settings.locale());
             String specialty = cleanText(cell(row, mapping.get(Field.SPECIALTY)), "Specialty", 45);
             String capRaw = cell(row, mapping.get(Field.CAPACITY)).strip();
             int capacity = capRaw.isEmpty() ? 5 : Integer.parseInt(capRaw);
             if (capacity < 1 || capacity > 100) {
                 return RowEval.error(name, "Capacity must be between 1 and 100.");
             }
-            if (trainers.stream().anyMatch(t -> t.phone().equals(phone))) {
+            if (trainers.stream().anyMatch(t -> phone.equals(PhoneNumbers.key(t.phone(), settings.locale())))) {
                 return RowEval.duplicate(name + " · " + phone, "Phone already belongs to a trainer.");
             }
             Trainer created = new Trainer(name, phone, specialty, capacity);
@@ -427,7 +428,7 @@ public final class DataTransferService {
                                               List<Membership> memberships, WorkspaceSettings settings, LocalDate today) {
         try {
             String memberKey = cell(row, mapping.get(Field.MEMBER)).strip();
-            Member member = resolveMember(memberKey, members);
+            Member member = resolveMember(memberKey, members, settings);
             String planKey = cell(row, mapping.get(Field.PLAN_NAME)).strip();
             String termKey = cell(row, mapping.get(Field.TERM)).strip();
             Plan plan = resolvePlan(planKey, termKey, plans);
@@ -463,7 +464,7 @@ public final class DataTransferService {
                                            Map<String, Integer> highWaterMarks) {
         try {
             String memberKey = cell(row, mapping.get(Field.MEMBER)).strip();
-            Member member = resolveMember(memberKey, members);
+            Member member = resolveMember(memberKey, members, settings);
             String planFilter = cell(row, mapping.get(Field.PLAN_NAME)).strip();
             LocalDate paidOn = parseDate(cell(row, mapping.get(Field.PAID_ON)), settings);
             if (paidOn.isAfter(today) || paidOn.isBefore(member.joinedOn())) {
@@ -528,12 +529,12 @@ public final class DataTransferService {
         }
     }
 
-    private static Member resolveMember(String key, List<Member> members) throws GymException {
+    private static Member resolveMember(String key, List<Member> members, WorkspaceSettings settings) throws GymException {
         if (key.isEmpty()) throw new GymException("Member identifier is required.");
-        String maybePhone = tryNormalizePhone(key);
+        String maybePhone = PhoneNumbers.key(key, settings.locale());
         List<Member> matches = members.stream().filter(m ->
                 m.shortCode().equalsIgnoreCase(key)
-                        || (maybePhone != null && m.phone().equals(maybePhone))
+                        || (maybePhone != null && maybePhone.equals(PhoneNumbers.key(m.phone(), settings.locale())))
                         || m.name().equalsIgnoreCase(key)).toList();
         if (matches.isEmpty()) throw new GymException("Member not found: " + key);
         if (matches.size() > 1) throw new GymException("Multiple members match '" + key + "'; use phone or Member ID.");
@@ -591,26 +592,6 @@ public final class DataTransferService {
             throw new GymException(label + " must be 1–" + limit + " valid characters.");
         }
         return cleaned;
-    }
-
-    private static String normalizePhone(String value) throws GymException {
-        String result = tryNormalizePhone(value);
-        if (result == null) {
-            throw new GymException("Invalid phone number (expected 10 digits or +country code).");
-        }
-        return result;
-    }
-
-    private static String tryNormalizePhone(String value) {
-        if (value == null) return null;
-        String cleaned = value.replaceAll("[()\\s-]", "");
-        if (cleaned.startsWith("+91") && cleaned.length() == 13 && cleaned.substring(3).matches("[0-9]{10}")) {
-            return cleaned.substring(3);
-        }
-        if (cleaned.matches("\\+[1-9][0-9]{6,14}") || cleaned.matches("[0-9]{10}")) {
-            return cleaned;
-        }
-        return null;
     }
 
     private static int findBestColumn(List<String> headers, String[] aliases, Set<Integer> usedCols) {
