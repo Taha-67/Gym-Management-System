@@ -192,7 +192,7 @@ public final class GymService {
             Membership previous = membership(draft, membershipId);
             Member member = member(draft, previous.memberId());
             Membership latest = draft.memberships.stream().filter(term -> term.memberId().equals(member.id()))
-                    .max(Comparator.comparing(Membership::end)).orElseThrow();
+                    .max(Comparator.comparing(Membership::start)).orElseThrow();
             if (!latest.id().equals(previous.id())) {
                 throw new GymException("Select this member’s latest membership to renew.");
             }
@@ -200,8 +200,38 @@ public final class GymService {
         });
     }
 
+    public void freezeMembership(UUID membershipId, LocalDate from, LocalDate through)
+            throws GymException, IOException {
+        change(AccessScope.OWNER, draft -> {
+            Membership term = membership(draft, membershipId);
+            member(draft, term.memberId());
+            if (from == null || through == null || from.isBefore(today()) || from.isBefore(term.start())
+                    || through.isBefore(from) || through.isAfter(term.accessEnd())) {
+                throw new GymException("Choose freeze dates from today within the term's remaining access period.");
+            }
+            if (term.holds().stream().anyMatch(hold -> !hold.through().isBefore(from) && !hold.from().isAfter(through))) {
+                throw new GymException("These dates overlap an existing freeze.");
+            }
+            draft.memberships.set(draft.memberships.indexOf(term), term.withHold(new Membership.Hold(from, through)));
+            draft.log(MEMBERSHIP, "Subscription frozen", term.memberName() + " · " + from + " to " + through, term.id());
+        });
+    }
+
+    public void cancelMembership(UUID membershipId) throws GymException, IOException {
+        change(AccessScope.OWNER, draft -> {
+            Membership term = membership(draft, membershipId);
+            member(draft, term.memberId());
+            LocalDate effective = today();
+            if (term.cancelledOn() != null || effective.isAfter(term.end())) {
+                throw new GymException("This subscription is already cancelled or expired.");
+            }
+            draft.memberships.set(draft.memberships.indexOf(term), term.cancelled(effective));
+            draft.log(MEMBERSHIP, "Subscription cancelled", term.memberName() + " · " + effective, term.id());
+        });
+    }
+
     public static LocalDate renewalStart(Membership previous, LocalDate today) {
-        return previous.end().isBefore(today) ? today : previous.end().plusDays(1);
+        return previous.accessEnd().isBefore(today) ? today : previous.accessEnd().plusDays(1);
     }
 
     private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal, String actor) throws GymException {
@@ -211,7 +241,7 @@ public final class GymService {
         }
         LocalDate end = Membership.expiryFor(start, plan.term());
         boolean overlaps = draft.memberships.stream().anyMatch(term -> term.memberId().equals(member.id())
-                && !term.end().isBefore(start) && !term.start().isAfter(end));
+                && !term.accessEnd().isBefore(term.start()) && !term.accessEnd().isBefore(start) && !term.start().isAfter(end));
         if (overlaps) throw new GymException("These dates overlap the member’s existing membership. Use Renew to extend it.");
         Membership added = new Membership(UUID.randomUUID(), member.id(), member.name(),
                 plan.id(), plan.name(), plan.term(), plan.fee(), start, end, plan.currencyCode());

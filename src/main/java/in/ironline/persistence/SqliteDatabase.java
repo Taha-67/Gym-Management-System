@@ -29,7 +29,7 @@ final class SqliteDatabase {
     private static final byte[] SQLITE_HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
     private static final String CIPHER_NAME = "chacha20";
     static final int DEK_BYTES = 32;
-    static final int SCHEMA_VERSION = 6;
+    static final int SCHEMA_VERSION = 7;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
             java.util.regex.Pattern.compile("^(.+-\\d{4})-(\\d+)$");
@@ -321,6 +321,10 @@ final class SqliteDatabase {
                 if (fromVersion < 6) {
                     upgradePayments(st);
                 }
+                if (fromVersion < 7) {
+                    ensureColumn(conn, "memberships", "freeze_windows TEXT NOT NULL DEFAULT ''");
+                    ensureColumn(conn, "memberships", "cancelled_on TEXT NULL");
+                }
                 syncReceiptSequences(conn, snap.data());
                 writeSettingsRow(conn, baseSettings);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
@@ -497,7 +501,8 @@ final class SqliteDatabase {
                     || !Objects.equals(x.memberName(), y.memberName()) || !Objects.equals(x.planId(), y.planId())
                     || !Objects.equals(x.planName(), y.planName()) || x.term() != y.term()
                     || x.fee().compareTo(y.fee()) != 0 || !Objects.equals(x.start(), y.start())
-                    || !Objects.equals(x.end(), y.end()) || !Objects.equals(x.currencyCode(), y.currencyCode())) return false;
+                    || !Objects.equals(x.end(), y.end()) || !Objects.equals(x.currencyCode(), y.currencyCode())
+                    || !x.holds().equals(y.holds()) || !Objects.equals(x.cancelledOn(), y.cancelledOn())) return false;
         }
         for (int i = 0; i < a.payments().size(); i++) {
             Payment x = a.payments().get(i), y = b.payments().get(i);
@@ -539,7 +544,11 @@ final class SqliteDatabase {
                 sb.append("S|").append(s.id()).append('|').append(s.memberId()).append('|').append(s.memberName()).append('|')
                         .append(s.planId()).append('|').append(s.planName()).append('|').append(s.term().name()).append('|')
                         .append(s.fee().toPlainString()).append('|').append(s.start()).append('|').append(s.end())
-                        .append('|').append(s.currencyCode()).append('\n');
+                        .append('|').append(s.currencyCode());
+                if (!s.holds().isEmpty() || s.cancelledOn() != null) {
+                    sb.append('|').append(encodeHolds(s.holds())).append('|').append(s.cancelledOn());
+                }
+                sb.append('\n');
             }
             for (Payment y : data.payments()) {
                 sb.append("Y|").append(y.id()).append('|').append(y.membershipId()).append('|').append(y.memberName()).append('|')
@@ -701,7 +710,9 @@ final class SqliteDatabase {
                     fee TEXT NOT NULL,
                     start_date TEXT NOT NULL,
                     end_date TEXT NOT NULL,
-                    currency_code TEXT NOT NULL DEFAULT 'INR'
+                    currency_code TEXT NOT NULL DEFAULT 'INR',
+                    freeze_windows TEXT NOT NULL DEFAULT '',
+                    cancelled_on TEXT NULL
                 )""");
         createPaymentsTable(st);
         st.execute("""
@@ -801,7 +812,7 @@ final class SqliteDatabase {
             ps.executeBatch();
         }
         try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT INTO memberships(sort_order, id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date, currency_code) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                "INSERT INTO memberships(sort_order, id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date, currency_code, freeze_windows, cancelled_on) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Membership s : data.memberships()) {
                 ps.setInt(1, i++);
@@ -815,6 +826,8 @@ final class SqliteDatabase {
                 ps.setString(9, s.start().toString());
                 ps.setString(10, s.end().toString());
                 ps.setString(11, s.currencyCode());
+                ps.setString(12, encodeHolds(s.holds()));
+                ps.setString(13, s.cancelledOn() == null ? null : s.cancelledOn().toString());
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -1145,9 +1158,10 @@ final class SqliteDatabase {
             }
         }
         List<Membership> memberships = new ArrayList<>();
-        String membershipSql = version >= 3
-                ? "SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date, currency_code FROM memberships ORDER BY sort_order, rowid"
-                : "SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date FROM memberships ORDER BY sort_order, rowid";
+        String membershipSql = "SELECT id, member_id, member_name, plan_id, plan_name, term, fee, start_date, end_date"
+                + (version >= 3 ? ", currency_code" : "")
+                + (version >= 7 ? ", freeze_windows, cancelled_on" : "")
+                + " FROM memberships ORDER BY sort_order, rowid";
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(membershipSql)) {
             while (rs.next()) {
@@ -1161,7 +1175,9 @@ final class SqliteDatabase {
                         new BigDecimal(rs.getString(7)),
                         LocalDate.parse(rs.getString(8)),
                         LocalDate.parse(rs.getString(9)),
-                        version >= 3 ? rs.getString(10) : WorkspaceSettings.DEFAULT_CURRENCY));
+                        version >= 3 ? rs.getString(10) : WorkspaceSettings.DEFAULT_CURRENCY,
+                        version >= 7 ? decodeHolds(rs.getString(11)) : List.of(),
+                        version >= 7 && rs.getString(12) != null ? LocalDate.parse(rs.getString(12)) : null));
             }
         }
         List<Payment> payments = new ArrayList<>();
@@ -1244,6 +1260,19 @@ final class SqliteDatabase {
                 throw new IOException("Duplicate receipt number: " + p.receiptCode());
             }
         }
+    }
+
+    private static String encodeHolds(List<Membership.Hold> holds) {
+        return holds.stream().map(hold -> hold.from() + ":" + hold.through()).collect(Collectors.joining(","));
+    }
+
+    static List<Membership.Hold> decodeHolds(String value) {
+        if (value.isEmpty()) return List.of();
+        return Arrays.stream(value.split(",")).map(window -> {
+            String[] dates = window.split(":", -1);
+            if (dates.length != 2) throw new IllegalArgumentException("Invalid stored freeze window.");
+            return new Membership.Hold(LocalDate.parse(dates[0]), LocalDate.parse(dates[1]));
+        }).toList();
     }
 
     static Map<String, Integer> extractReceiptSequencesFromData(GymData data) {

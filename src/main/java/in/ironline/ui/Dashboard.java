@@ -144,8 +144,9 @@ final class Dashboard {
         rows.getStyleClass().add("membership-statuses");
         HBox.setHgrow(rows, Priority.ALWAYS);
         int countDigits = Long.toString(members).length();
-        for (Membership.Status status : List.of(ACTIVE, EXPIRING, EXPIRED, UPCOMING, NONE)) {
+        for (Membership.Status status : List.of(ACTIVE, EXPIRING, EXPIRED, UPCOMING, FROZEN, CANCELLED, NONE)) {
             long count = view.count(status);
+            if (count == 0 && (status == FROZEN || status == CANCELLED)) continue;
             long percentage = members == 0 ? 0 : Math.round(100.0 * count / members);
             Button row = Ui.button("", null, "status-link", () -> shell.showMembers(status.toString()));
             row.setId("membership-status-" + status.name().toLowerCase(Locale.ROOT));

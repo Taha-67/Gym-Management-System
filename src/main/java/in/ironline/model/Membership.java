@@ -4,17 +4,18 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Currency;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
 public record Membership(UUID id, UUID memberId, String memberName, UUID planId, String planName,
                          Plan.Term term, BigDecimal fee, LocalDate start, LocalDate end,
-                         String currencyCode) implements Serializable {
+                         String currencyCode, List<Hold> holds, LocalDate cancelledOn) implements Serializable {
     public static final int EXPIRY_WINDOW_DAYS = 7;
 
     public enum Status {
         ACTIVE("Active"), EXPIRING("Expiring"), EXPIRED("Expired"),
-        UPCOMING("Upcoming"), NONE("No membership"), ARCHIVED("Archived");
+        UPCOMING("Upcoming"), FROZEN("Frozen"), CANCELLED("Cancelled"), NONE("No membership"), ARCHIVED("Archived");
 
         private final String label;
 
@@ -22,8 +23,50 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
         @Override public String toString() { return label; }
     }
 
+    public record Hold(LocalDate from, LocalDate through) implements Serializable {
+        public Hold {
+            if (from == null || through == null || through.isBefore(from)) {
+                throw new IllegalArgumentException("Invalid freeze dates.");
+            }
+        }
+
+        public boolean includes(LocalDate date) {
+            return !date.isBefore(from) && !date.isAfter(through);
+        }
+    }
+
     public Membership {
         currencyCode = normalizeCurrency(currencyCode);
+        holds = holds == null ? List.of() : List.copyOf(holds);
+        for (Hold hold : holds) {
+            if (hold.from().isBefore(start) || hold.through().isAfter(end)) {
+                throw new IllegalArgumentException("Freeze dates must be inside the subscription term.");
+            }
+        }
+        if (cancelledOn != null && cancelledOn.isAfter(end)) {
+            throw new IllegalArgumentException("Cancellation date must be on or before expiry.");
+        }
+    }
+
+    public Membership(UUID id, UUID memberId, String memberName, UUID planId, String planName,
+                      Plan.Term term, BigDecimal fee, LocalDate start, LocalDate end, String currencyCode) {
+        this(id, memberId, memberName, planId, planName, term, fee, start, end, currencyCode, List.of(), null);
+    }
+
+    public Membership withHold(Hold hold) {
+        var updated = new java.util.ArrayList<>(holds);
+        updated.add(hold);
+        return new Membership(id, memberId, memberName, planId, planName, term, fee, start, end,
+                currencyCode, updated, cancelledOn);
+    }
+
+    public Membership cancelled(LocalDate date) {
+        return new Membership(id, memberId, memberName, planId, planName, term, fee, start, end,
+                currencyCode, holds, date);
+    }
+
+    public LocalDate accessEnd() {
+        return cancelledOn == null ? end : cancelledOn.minusDays(1);
     }
 
     /** Backwards-compatible v1.x constructor defaulting currency to INR. */
@@ -37,9 +80,11 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
     }
 
     public Status status(LocalDate date) {
+        if (cancelledOn != null && !date.isBefore(cancelledOn)) return Status.CANCELLED;
         if (date.isBefore(start)) return Status.UPCOMING;
         if (date.isAfter(end)) return Status.EXPIRED;
-        if (!end.isAfter(date.plusDays(EXPIRY_WINDOW_DAYS))) return Status.EXPIRING;
+        if (holds.stream().anyMatch(hold -> hold.includes(date))) return Status.FROZEN;
+        if (!accessEnd().isAfter(date.plusDays(EXPIRY_WINDOW_DAYS))) return Status.EXPIRING;
         return Status.ACTIVE;
     }
 

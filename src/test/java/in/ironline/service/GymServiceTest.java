@@ -174,6 +174,35 @@ class GymServiceTest {
     }
 
     @Test
+    void freezesAndCancellationKeepTheOriginalTermAndFinancialHistory() throws Exception {
+        UUID member = member("Asha Dey", "0000000001");
+        UUID plan = plan();
+        service.startMembership(member, plan, TODAY);
+        Membership original = service.data().memberships().getFirst();
+        service.recordPayment(original.id(), TODAY, Payment.Method.CASH, new BigDecimal("200.00"));
+        service.freezeMembership(original.id(), TODAY, TODAY.plusDays(2));
+        assertThrows(GymException.class, () -> service.freezeMembership(original.id(), TODAY.plusDays(1), TODAY.plusDays(3)));
+        service.freezeMembership(original.id(), TODAY.plusDays(5), TODAY.plusDays(6));
+        service = reopen();
+        Membership frozen = service.data().memberships().getFirst();
+        assertEquals(2, frozen.holds().size());
+        assertEquals(Membership.Status.FROZEN, frozen.status(TODAY));
+        assertEquals(Membership.Status.ACTIVE, frozen.status(TODAY.plusDays(3)));
+        assertEquals(original.end(), frozen.end());
+
+        service.cancelMembership(original.id());
+        service.renewMembership(original.id(), plan);
+        service = reopen();
+        Membership cancelled = service.data().memberships().getFirst();
+        assertEquals(Membership.Status.CANCELLED, cancelled.status(TODAY));
+        assertEquals(original.fee(), cancelled.fee());
+        assertEquals(original.end(), cancelled.end());
+        assertEquals(TODAY, service.data().memberships().getLast().start());
+        assertEquals(new BigDecimal("200.00"), service.data().payments().getFirst().amount());
+        assertEquals(new BigDecimal("1299.50"), new GymOverview(service.data(), TODAY).balance(cancelled));
+    }
+
+    @Test
     void installmentsPersistAsSeparateReceiptsAndReportsShowOnlyTheBalanceDue() throws Exception {
         service.startMembership(member("Asha Dey", "0000000001"), plan(), TODAY);
         Membership term = service.data().memberships().getFirst();

@@ -395,6 +395,7 @@ public final class OperationsStore {
         write(connection -> {
             Staff actor = authorize(connection, session, Role.OWNER, Role.FRONT_DESK);
             String name = entityName(connection, "members", member);
+            requireMembershipAccess(connection, member);
             int inserted = execute(connection, """
                     INSERT OR IGNORE INTO operations_visits(id, member_id, member_name, checked_in, entered_by)
                     VALUES (?, ?, ?, ?, ?)
@@ -403,6 +404,35 @@ public final class OperationsStore {
             audit(connection, actor, "Member checked in", name);
             return null;
         });
+    }
+
+    private void requireMembershipAccess(Connection connection, UUID member) throws SQLException, GymException {
+        LocalDate day;
+        try (var query = command(connection, "SELECT time_zone_id FROM workspace_settings WHERE id = 1");
+             var row = query.executeQuery()) {
+            ZoneId zone = row.next() ? ZoneId.of(row.getString(1)) : clock.getZone();
+            day = LocalDate.now(clock.withZone(zone));
+        }
+        boolean frozen = false;
+        boolean cancelled = false;
+        try (var query = command(connection, """
+                SELECT freeze_windows, cancelled_on
+                FROM memberships WHERE member_id = ? AND start_date <= ? AND end_date >= ?
+                """, member, day.toString(), day.toString());
+             var row = query.executeQuery()) {
+            while (row.next()) {
+                String cancellation = row.getString(2);
+                if (cancellation != null && !day.isBefore(LocalDate.parse(cancellation))) {
+                    cancelled = true;
+                } else if (SqliteDatabase.decodeHolds(row.getString(1)).stream().anyMatch(hold -> hold.includes(day))) {
+                    frozen = true;
+                } else {
+                    return;
+                }
+            }
+        }
+        if (frozen) throw new GymException("This subscription is frozen today.");
+        if (cancelled) throw new GymException("This subscription was cancelled.");
     }
 
     public void checkOut(Session session, String visit) throws IOException, GymException {

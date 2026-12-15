@@ -115,11 +115,11 @@ public final class GymOverview {
 
     private static Membership resolveDisplayMembership(List<Membership> terms, LocalDate today) {
         for (Membership term : terms) {
-            if (!today.isBefore(term.start()) && !today.isAfter(term.end())) return term;
+            if (!today.isBefore(term.start()) && !today.isAfter(term.accessEnd())) return term;
         }
         Membership next = null;
         for (Membership term : terms) {
-            if (term.start().isAfter(today)) next = term;
+            if (term.start().isAfter(today) && !term.accessEnd().isBefore(term.start())) next = term;
         }
         return next == null ? (terms.isEmpty() ? null : terms.getFirst()) : next;
     }

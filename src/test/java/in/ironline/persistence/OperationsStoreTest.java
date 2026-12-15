@@ -48,6 +48,32 @@ class OperationsStoreTest {
     }
 
     @Test
+    void checkInHonorsFreezeAndCancellationWhileKeepingVisitHistory() throws Exception {
+        var store = new FileGymStore(temp, true);
+        var service = new in.ironline.service.GymService(store, CLOCK, new GymData());
+        service.saveMember("Synthetic Member", "0000000001", "");
+        var member = service.data().members().getFirst().id();
+        service.savePlan(null, "Fixture", in.ironline.model.Plan.Term.MONTHLY, java.math.BigDecimal.TEN, true);
+        var plan = service.data().plans().getFirst().id();
+        service.startMembership(member, plan, service.today());
+        var term = service.data().memberships().getFirst().id();
+        var operations = new OperationsStore(store, CLOCK, true);
+        var owner = operations.createOwner("owner", "Sample owner", "synthetic passphrase".toCharArray());
+        operations.checkIn(owner, member);
+        var visit = operations.visits(owner, null, null, true).getFirst();
+        service.freezeMembership(term, service.today(), service.today());
+        operations.checkOut(owner, visit.id());
+        assertTrue(assertThrows(GymException.class, () -> operations.checkIn(owner, member))
+                .getMessage().contains("frozen"));
+        service.cancelMembership(term);
+        assertTrue(assertThrows(GymException.class, () -> operations.checkIn(owner, member))
+                .getMessage().contains("cancelled"));
+        service.renewMembership(term, plan);
+        operations.checkIn(owner, member);
+        assertEquals(2, operations.visits(owner, NOW.minusSeconds(1), NOW.plusSeconds(1), false).size());
+    }
+
+    @Test
     void operationsStayScopedToWorkspaceAndRespectRolesAndBackups() throws Exception {
         var demo = new FileGymStore(temp, true);
         var live = TestWorkspaces.live(temp);

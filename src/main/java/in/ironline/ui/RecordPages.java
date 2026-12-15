@@ -310,8 +310,8 @@ final class RecordPages {
         return switch (status) {
             case ACTIVE -> "chip-active";
             case EXPIRING -> "chip-expiring";
-            case EXPIRED -> "chip-expired";
-            case UPCOMING -> "chip-upcoming";
+            case EXPIRED, CANCELLED -> "chip-expired";
+            case UPCOMING, FROZEN -> "chip-upcoming";
             case NONE, ARCHIVED -> "chip-neutral";
         };
     }

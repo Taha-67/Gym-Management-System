@@ -138,7 +138,8 @@ public final class BusinessReports {
             if (latest == null) continue;
             Membership.Status status = latest.status(today);
             boolean paid = overview.balance(latest).signum() == 0;
-            if (status == Membership.Status.EXPIRING || status == Membership.Status.EXPIRED || !paid) {
+            if (status == Membership.Status.EXPIRING || status == Membership.Status.EXPIRED
+                    || status == Membership.Status.FROZEN || status == Membership.Status.CANCELLED || !paid) {
                 renewals.add(new RenewalRow(member.name(), member.phone(), latest.planName(),
                         latest.end(), status, overview.paymentStatus(latest), latest.currencyCode(), latest.fee(), overview.balance(latest)));
             }

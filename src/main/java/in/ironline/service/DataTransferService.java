@@ -442,7 +442,7 @@ public final class DataTransferService {
                         "Matching subscription already exists.");
             }
             boolean overlaps = memberships.stream().anyMatch(m -> m.memberId().equals(member.id())
-                    && !m.end().isBefore(start) && !m.start().isAfter(end));
+                    && !m.accessEnd().isBefore(m.start()) && !m.accessEnd().isBefore(start) && !m.start().isAfter(end));
             if (overlaps) {
                 return RowEval.error(member.name() + " · " + plan.name(),
                         "Subscription dates overlap an existing term.");

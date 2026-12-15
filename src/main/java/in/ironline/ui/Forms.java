@@ -546,11 +546,24 @@ final class Forms {
                 factChip("Payment", view.paymentStatus(term),
                         view.balance(term).signum() > 0 ? "chip-expiring" : "chip-active"));
 
+        if (term.cancelledOn() != null) facts.getChildren().add(fact("Cancelled on", date(term.cancelledOn())));
+        if (!term.holds().isEmpty()) {
+            facts.getChildren().add(list("Freeze history", term.holds().stream()
+                    .map(hold -> date(hold.from()) + " to " + date(hold.through())).toList()));
+        }
+
         Dialog<ButtonType> dlg = createDetailDialog(view.memberName(term), "Subscription details", facts);
         FlowPane quick = detailActions();
         boolean memberExists = view.member(term.memberId()) != null;
         if (memberExists && view.terms(term.memberId()).getFirst().id().equals(term.id())) {
             quick.getChildren().add(detailAction(dlg, "Renew subscription", Glyph.RENEW, "", () -> renew(term)));
+        }
+        if (memberExists && term.cancelledOn() == null && !shell.today().isAfter(term.end())) {
+            quick.getChildren().addAll(
+                    detailAction(dlg, "Freeze access", null, "", () -> freezeMembership(term)),
+                    detailAction(dlg, "Cancel subscription", null, "", () -> confirm("Cancel subscription?",
+                            "Access ends today. Fees, outstanding balances and receipts are preserved.",
+                            "Cancel subscription", () -> service().cancelMembership(term.id()), "Subscription cancelled.")));
         }
         if (view.balance(term).signum() > 0 && memberExists) {
             quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(term)));
@@ -562,6 +575,18 @@ final class Forms {
         }
         if (!quick.getChildren().isEmpty()) facts.getChildren().add(quick);
         dlg.show();
+    }
+
+    private void freezeMembership(Membership term) {
+        LocalDate earliest = shell.today().isAfter(term.start()) ? shell.today() : term.start();
+        DatePicker from = Ui.date(earliest);
+        DatePicker through = Ui.date(earliest);
+        form("Freeze access", "Access is paused for the selected dates. The expiry and balance stay the same.",
+                "Save freeze", from, () -> {
+                    LocalDate first = Ui.readDate(from);
+                    LocalDate last = Ui.readDate(through);
+                    return () -> service().freezeMembership(term.id(), first, last);
+                }, "Subscription frozen.", field("First day", from), field("Last day", through));
     }
 
     void renew(Membership term) {
