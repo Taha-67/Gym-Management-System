@@ -1,6 +1,7 @@
 package in.ironline.service;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,12 +23,13 @@ public final class CsvCodec {
         if (file == null || !Files.isRegularFile(file)) {
             throw new IOException("Selected CSV file does not exist.");
         }
-        long size = Files.size(file);
-        if (size == 0) throw new IOException("The selected CSV file is empty.");
-        if (size > MAX_IMPORT_BYTES) {
-            throw new IOException("CSV file exceeds the 5 MiB safety limit.");
+        try (var stream = Files.newInputStream(file)) {
+            byte[] bytes = stream.readNBytes((int) MAX_IMPORT_BYTES + 1);
+            if (bytes.length > MAX_IMPORT_BYTES) {
+                throw new IOException("CSV file exceeds the 5 MiB safety limit.");
+            }
+            return parse(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
         }
-        return parse(Files.readString(file, StandardCharsets.UTF_8));
     }
 
     public static CsvTable parse(String raw) throws IOException {
@@ -37,6 +39,7 @@ public final class CsvCodec {
         List<String> currentRow = new ArrayList<>();
         StringBuilder cell = new StringBuilder();
         boolean inQuotes = false;
+        boolean closedQuote = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
@@ -47,11 +50,15 @@ public final class CsvCodec {
                         i++;
                     } else {
                         inQuotes = false;
+                        closedQuote = true;
                     }
                 } else {
                     cell.append(c);
                 }
             } else {
+                if (closedQuote && c != ',' && c != '\r' && c != '\n') {
+                    throw new IOException("Unexpected character after a quoted value on row " + (records.size() + 1) + ".");
+                }
                 if (c == '"') {
                     if (cell.length() > 0) {
                         throw new IOException("Malformed CSV quote on row " + (records.size() + 1) + ".");
@@ -60,10 +67,12 @@ public final class CsvCodec {
                 } else if (c == ',') {
                     currentRow.add(cell.toString());
                     cell.setLength(0);
+                    closedQuote = false;
                 } else if (c == '\r' || c == '\n') {
                     if (c == '\r' && i + 1 < input.length() && input.charAt(i + 1) == '\n') i++;
                     currentRow.add(cell.toString());
                     cell.setLength(0);
+                    closedQuote = false;
                     if (!isBlankRow(currentRow)) {
                         records.add(List.copyOf(currentRow));
                         if (records.size() > MAX_IMPORT_ROWS + 1) {
@@ -83,11 +92,17 @@ public final class CsvCodec {
             currentRow.add(cell.toString());
             if (!isBlankRow(currentRow)) records.add(List.copyOf(currentRow));
         }
+        if (records.size() > MAX_IMPORT_ROWS + 1) {
+            throw new IOException("CSV file exceeds maximum supported row limit (" + MAX_IMPORT_ROWS + ").");
+        }
         if (records.isEmpty()) throw new IOException("CSV file contains no header row.");
         List<String> headers = records.getFirst().stream().map(String::strip).toList();
         List<List<String>> dataRows = new ArrayList<>(Math.max(0, records.size() - 1));
         for (int r = 1; r < records.size(); r++) {
             List<String> row = records.get(r);
+            if (row.size() > headers.size()) {
+                throw new IOException("CSV row " + (r + 1) + " has more fields than the header.");
+            }
             if (row.size() < headers.size()) {
                 List<String> padded = new ArrayList<>(row);
                 while (padded.size() < headers.size()) padded.add("");

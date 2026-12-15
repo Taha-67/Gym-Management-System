@@ -56,6 +56,20 @@ class DataTransferServiceTest {
     }
 
     @Test
+    void malformedRecordsAreRejectedBeforePreview() throws Exception {
+        assertThrows(IOException.class, () -> CsvCodec.parse("Name,Phone\n\"A\"x,12"));
+        assertThrows(IOException.class, () -> CsvCodec.parse("Name,Phone\n\"\"\"A,12"));
+        assertThrows(IOException.class, () -> CsvCodec.parse("Name,Phone\nA,12,unexpected"));
+        String row = "A,12\n";
+        String atLimit = "Name,Phone\n" + row.repeat(CsvCodec.MAX_IMPORT_ROWS);
+        assertEquals(CsvCodec.MAX_IMPORT_ROWS, CsvCodec.parse(atLimit).rows().size());
+        assertThrows(IOException.class, () -> CsvCodec.parse(atLimit + "A,12"));
+        Path invalidUtf8 = dir.resolve("invalid.csv");
+        java.nio.file.Files.write(invalidUtf8, new byte[]{(byte) 0xc3, 0x28});
+        assertThrows(IOException.class, () -> CsvCodec.readFile(invalidUtf8));
+    }
+
+    @Test
     void previewDetectsDuplicatesAndErrorsAndImportCommitsAtomicallyWithSafetyBackup() throws Exception {
         FileGymStore store = TestWorkspaces.live(dir);
         GymService service = new GymService(store, CLOCK, new GymData());
