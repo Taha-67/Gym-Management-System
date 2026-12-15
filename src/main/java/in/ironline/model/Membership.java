@@ -3,6 +3,7 @@ package in.ironline.model;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
@@ -37,11 +38,12 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
 
     public Membership {
         currencyCode = normalizeCurrency(currencyCode);
-        holds = holds == null ? List.of() : List.copyOf(holds);
+        // Legacy serialization only admits ArrayList for collection fields.
+        holds = holds == null ? new ArrayList<>() : new ArrayList<>(holds);
         discount = discount == null ? BigDecimal.ZERO : discount;
         if (discount.signum() < 0) throw new IllegalArgumentException("Discount must not be negative.");
         for (Hold hold : holds) {
-            if (hold.from().isBefore(start) || hold.through().isAfter(end)) {
+            if (hold == null || hold.from().isBefore(start) || hold.through().isAfter(end)) {
                 throw new IllegalArgumentException("Freeze dates must be inside the subscription term.");
             }
         }
@@ -55,8 +57,11 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
         this(id, memberId, memberName, planId, planName, term, fee, start, end, currencyCode, List.of(), null, BigDecimal.ZERO);
     }
 
+    @Override
+    public List<Hold> holds() { return List.copyOf(holds); }
+
     public Membership withHold(Hold hold) {
-        var updated = new java.util.ArrayList<>(holds);
+        var updated = new ArrayList<>(holds);
         updated.add(hold);
         return new Membership(id, memberId, memberName, planId, planName, term, fee, start, end,
                 currencyCode, updated, cancelledOn, discount);
