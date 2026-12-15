@@ -20,6 +20,7 @@ final class WindowPreferences {
     private final PauseTransition settle = new PauseTransition(Duration.millis(150));
     private Rectangle2D restored;
     private boolean maximized;
+    private boolean sage;
 
     WindowPreferences(Stage stage, Path file) {
         this.stage = stage;
@@ -33,6 +34,7 @@ final class WindowPreferences {
         } catch (IOException | IllegalArgumentException ignored) {
             saved.clear();
         }
+        sage = "sage".equals(saved.getProperty("appearance"));
         Rectangle2D requested = readBounds(saved);
         Rectangle2D work = workArea(requested);
         stage.setMinWidth(Math.min(stage.getMinWidth(), work.getWidth()));
@@ -78,10 +80,18 @@ final class WindowPreferences {
         if (!maximized) restored = new Rectangle2D(stage.getX(), stage.getY(), stage.getWidth(), stage.getHeight());
     }
 
+    boolean sage() { return sage; }
+
+    void setSage(boolean enabled) {
+        sage = enabled;
+        save();
+    }
+
     void save() {
         settle.stop();
         remember();
         Properties settings = new Properties();
+        settings.setProperty("appearance", sage ? "sage" : "obsidian");
         settings.setProperty("maximized", Boolean.toString(maximized));
         settings.setProperty("x", Double.toString(restored.getMinX()));
         settings.setProperty("y", Double.toString(restored.getMinY()));

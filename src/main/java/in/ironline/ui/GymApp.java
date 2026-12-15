@@ -33,7 +33,8 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public final class GymApp extends Application {
-    static final String STYLESHEET = Objects.requireNonNull(GymApp.class.getResource("gymstack.css")).toExternalForm();
+    private static final String STYLESHEET = Objects.requireNonNull(GymApp.class.getResource("gymstack.css")).toExternalForm();
+    static final String SAGE_STYLESHEET = Objects.requireNonNull(GymApp.class.getResource("sage.css")).toExternalForm();
 
     static {
         for (String fontFile : new String[]{"Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"}) {
@@ -53,6 +54,7 @@ public final class GymApp extends Application {
     private Path directory;
     private Stage stage;
     private Scene scene;
+    private WindowPreferences placement;
     private volatile AutoCloseable lock;
     private Shell shell;
     private FileGymStore store;
@@ -101,13 +103,30 @@ public final class GymApp extends Application {
         scene = new Scene(loading, Color.web("#101213"));
         scene.getStylesheets().add(STYLESHEET);
         stage.setScene(scene);
-        WindowPreferences placement = new WindowPreferences(stage, directory.resolve("window.properties"));
+        placement = new WindowPreferences(stage, directory.resolve("window.properties"));
         stage.setOnHiding(event -> {
             if (lock != null) placement.save();
         });
         placement.show();
+        applyAppearance(scene.getStylesheets());
         WindowsCaption.style(stage.getTitle());
         load();
+    }
+
+    boolean sageAppearance() { return placement != null && placement.sage(); }
+
+    void setSageAppearance(boolean sage) {
+        placement.setSage(sage);
+        applyAppearance(scene.getStylesheets());
+    }
+
+    void applyAppearance(javafx.collections.ObservableList<String> stylesheets) {
+        if (!stylesheets.contains(STYLESHEET)) stylesheets.add(STYLESHEET);
+        if (sageAppearance()) {
+            if (!stylesheets.contains(SAGE_STYLESHEET)) stylesheets.add(SAGE_STYLESHEET);
+        } else {
+            stylesheets.remove(SAGE_STYLESHEET);
+        }
     }
 
     private void load() {

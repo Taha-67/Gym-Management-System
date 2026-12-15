@@ -1,0 +1,27 @@
+/* Sage keeps the shared component styles and uses a warmer, green-tinted palette. */
+.root, .gymstack-dialog, .popover-card {
+    -glass-face: linear-gradient(to bottom right, #263b31, #182a22 71%);
+    -glass-reflection: linear-gradient(to bottom, rgba(188,225,192,.075), transparent 43%);
+    -glass-edge: rgba(203,228,183,.36) rgba(196,215,188,.20) rgba(196,215,188,.16) rgba(196,215,188,.25);
+    -menu-surface: #23372b;
+    -input-surface: #17291f;
+    -row-active: #334d3c;
+    -row-hover: rgba(190,224,189,.12);
+    -ink: #f2f7ed;
+    -ink-soft: #dceadd;
+    -muted: #b1c7b8;
+    -subtle: #a0b7a7;
+    -base: #132019;
+    -rail: #1a2c22;
+    -surface: rgba(32,53,41,.83);
+    -surface-solid: #203529;
+    -accent: #c2e4b2;
+    -accent-bright: #e2f2d1;
+    -accent-deep: #aed697;
+    -accent-ink: #112015;
+    -accent-tint: rgba(194,228,178,.15);
+    -accent-border: rgba(194,228,178,.33);
+}
+.app-shell {
+    -fx-background-color: radial-gradient(center 32% -12%, radius 90%, #3e5547 0%, #22392c 42%, #132019 82%);
+}

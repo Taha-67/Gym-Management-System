@@ -36,7 +36,7 @@ final class ImportExportDialog {
         dialog.initOwner(app.stage());
         dialog.setTitle("Import CSV records — GymStack");
         DialogPane pane = dialog.getDialogPane();
-        pane.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(pane.getStylesheets());
         pane.getStyleClass().add("gymstack-dialog");
         pane.setPrefWidth(780);
         pane.getButtonTypes().setAll(ButtonType.CANCEL);

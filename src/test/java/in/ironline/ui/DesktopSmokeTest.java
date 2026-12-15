@@ -68,6 +68,15 @@ class DesktopSmokeTest {
         });
         try {
             open(fixture);
+            if (Boolean.getBoolean("gymstack.sageTest")) {
+                fx(() -> {
+                    var appearance = root("#workspace-menu", MenuButton.class).getItems().stream()
+                            .filter(item -> item.getText().equals("Appearance")).findFirst().orElseThrow();
+                    ((javafx.scene.control.Menu) appearance).getItems().getLast().fire();
+                    assertTrue(stage.getScene().getStylesheets().contains(GymApp.SAGE_STYLESHEET));
+                    return null;
+                });
+            }
             var primaryVisual = fx(() -> javafx.stage.Screen.getPrimary().getVisualBounds());
             System.out.printf(Locale.ROOT, "Primary visual bounds: %.0fx%.0f%n",
                     primaryVisual.getWidth(), primaryVisual.getHeight());
@@ -85,6 +94,8 @@ class DesktopSmokeTest {
             double restoredWidth = fx(stage::getWidth);
             close();
             open(fixture);
+            assertEquals(Boolean.getBoolean("gymstack.sageTest"),
+                    fx(() -> stage.getScene().getStylesheets().contains(GymApp.SAGE_STYLESHEET)));
             assertFalse(fx(stage::isMaximized));
             await(() -> Math.abs(stage.getWidth() - restoredWidth) <= 1);
             assertEquals(restoredWidth, fx(stage::getWidth), 1);

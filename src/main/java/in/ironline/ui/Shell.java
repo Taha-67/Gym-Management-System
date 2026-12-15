@@ -121,7 +121,7 @@ final class Shell {
         main.setBottom(statusBar());
 
         resultsPanel.getStyleClass().add("popover-card");
-        resultsPanel.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(resultsPanel.getStylesheets());
         quickJumpPopup.getContent().add(resultsPanel);
         quickJumpPopup.setAutoHide(true);
         alertsPopup.setAutoHide(true);
@@ -551,6 +551,11 @@ final class Shell {
         notice(app.demo() ? "Demo workspace opened." : "Live workspace opened.", false);
     }
 
+    private void chooseAppearance(boolean sage) {
+        app.setSageAppearance(sage);
+        app.applyAppearance(resultsPanel.getStylesheets());
+    }
+
     private void updateWorkspaceControl() {
         boolean isDemo = app.demo();
         workspaceMenu.setText("Workspace");
@@ -575,7 +580,17 @@ final class Shell {
         MenuItem allCsv = new MenuItem("All CSV files to folder…");
         allCsv.setOnAction(event -> ImportExportDialog.exportAllCsvFolder(app, this));
         csv.getItems().addAll(new SeparatorMenuItem(), allCsv);
-        workspaceMenu.getItems().setAll(switchMode, backupsItem, importItem, csv);
+        var appearance = new javafx.scene.control.Menu("Appearance");
+        var themeGroup = new ToggleGroup();
+        var obsidian = new javafx.scene.control.RadioMenuItem("Obsidian");
+        var sage = new javafx.scene.control.RadioMenuItem("Sage");
+        obsidian.setToggleGroup(themeGroup);
+        sage.setToggleGroup(themeGroup);
+        themeGroup.selectToggle(app.sageAppearance() ? sage : obsidian);
+        obsidian.setOnAction(event -> chooseAppearance(false));
+        sage.setOnAction(event -> chooseAppearance(true));
+        appearance.getItems().addAll(obsidian, sage);
+        workspaceMenu.getItems().setAll(switchMode, backupsItem, importItem, csv, appearance);
         if (isDemo) {
             MenuItem reset = new MenuItem("Reset demo records…");
             reset.setOnAction(event -> forms.confirm("Reset demo records?",
@@ -694,7 +709,7 @@ final class Shell {
         List<Membership> expiring = view.expiring();
         VBox panel = new VBox(6);
         panel.getStyleClass().add("popover-card");
-        panel.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(panel.getStylesheets());
         panel.setPrefWidth(356);
 
         HBox head = Ui.row(8, Ui.label("Upcoming renewals", "section-title"), Ui.space());

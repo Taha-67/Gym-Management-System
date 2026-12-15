@@ -1132,7 +1132,7 @@ final class Forms {
         dialog.initOwner(app.stage());
         dialog.setTitle((initialSetup ? "Encrypt Live workspace" : "Unlock Live workspace") + " — GymStack");
         DialogPane pane = dialog.getDialogPane();
-        pane.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(pane.getStylesheets());
         pane.getStyleClass().add("gymstack-dialog");
         pane.setPrefWidth(540);
         pane.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
@@ -1261,7 +1261,7 @@ final class Forms {
         dialog.initOwner(app.stage());
         dialog.setTitle(title + " — GymStack");
         DialogPane pane = dialog.getDialogPane();
-        pane.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(pane.getStylesheets());
         pane.getStyleClass().add("gymstack-dialog");
         pane.setPrefWidth(540);
         pane.getButtonTypes().add(ButtonType.CLOSE);
@@ -1296,7 +1296,7 @@ final class Forms {
         dialog.initOwner(app.stage());
         dialog.setTitle("Restore " + wsLabel + " backup — GymStack");
         DialogPane pane = dialog.getDialogPane();
-        pane.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(pane.getStylesheets());
         pane.getStyleClass().add("gymstack-dialog");
         pane.setPrefWidth(680);
         pane.getButtonTypes().add(ButtonType.CLOSE);
@@ -1335,7 +1335,7 @@ final class Forms {
                 d.initOwner(app.stage());
                 d.setTitle("Unlock encrypted backup — GymStack");
                 DialogPane p = d.getDialogPane();
-                p.getStylesheets().add(GymApp.STYLESHEET);
+                app.applyAppearance(p.getStylesheets());
                 p.getStyleClass().add("gymstack-dialog");
                 p.getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
                 VBox box = new VBox(10, Ui.wrapped(keyNeeded.getMessage(), "muted"), pf);
@@ -1554,7 +1554,7 @@ final class Forms {
             WindowsCaption.style(dialog.getTitle());
             Platform.runLater(() -> placeDialog(dialog));
         });
-        pane.getStylesheets().add(GymApp.STYLESHEET);
+        app.applyAppearance(pane.getStylesheets());
         pane.getStyleClass().add("gymstack-dialog");
         double width = Math.min(DIALOG_WIDTH, ownerBounds(app.stage()).getWidth() - 24);
         pane.setMinWidth(width);
