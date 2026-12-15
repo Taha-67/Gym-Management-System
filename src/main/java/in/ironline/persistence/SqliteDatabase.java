@@ -29,7 +29,7 @@ final class SqliteDatabase {
     private static final byte[] SQLITE_HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
     private static final String CIPHER_NAME = "chacha20";
     static final int DEK_BYTES = 32;
-    static final int SCHEMA_VERSION = 5;
+    static final int SCHEMA_VERSION = 6;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
             java.util.regex.Pattern.compile("^(.+-\\d{4})-(\\d+)$");
@@ -318,6 +318,9 @@ final class SqliteDatabase {
                 if (fromVersion < 5) {
                     OperationsSchema.create(st);
                 }
+                if (fromVersion < 6) {
+                    upgradePayments(st);
+                }
                 syncReceiptSequences(conn, snap.data());
                 writeSettingsRow(conn, baseSettings);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
@@ -604,6 +607,53 @@ final class SqliteDatabase {
         }
     }
 
+    private static void upgradePayments(Statement st) throws SQLException {
+        st.execute("DROP INDEX IF EXISTS idx_payments_receipt_code");
+        st.execute("DROP INDEX IF EXISTS idx_payments_membership");
+        st.execute("ALTER TABLE payments RENAME TO payments_before_installments");
+        createPaymentsTable(st);
+        st.execute("""
+                INSERT INTO payments
+                SELECT sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method,
+                    currency_code, receipt_code, receipt_gym_name, receipt_branch, receipt_location,
+                    receipt_gym_phone, receipt_gym_email, receipt_tax_id, receipt_footer, receipt_logo_png,
+                    receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot
+                FROM payments_before_installments""");
+        st.execute("DROP TABLE payments_before_installments");
+    }
+
+    private static void createPaymentsTable(Statement st) throws SQLException {
+        st.execute("""
+                CREATE TABLE payments (
+                    sort_order INTEGER NOT NULL,
+                    id TEXT PRIMARY KEY NOT NULL,
+                    membership_id TEXT NOT NULL REFERENCES memberships(id),
+                    member_name TEXT NOT NULL,
+                    plan_name TEXT NOT NULL,
+                    amount TEXT NOT NULL,
+                    paid_on TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    currency_code TEXT NOT NULL DEFAULT 'INR',
+                    receipt_code TEXT NOT NULL DEFAULT '',
+                    receipt_gym_name TEXT NOT NULL DEFAULT '',
+                    receipt_branch TEXT NOT NULL DEFAULT '',
+                    receipt_location TEXT NOT NULL DEFAULT '',
+                    receipt_gym_phone TEXT NOT NULL DEFAULT '',
+                    receipt_gym_email TEXT NOT NULL DEFAULT '',
+                    receipt_tax_id TEXT NOT NULL DEFAULT '',
+                    receipt_footer TEXT NOT NULL DEFAULT '',
+                    receipt_logo_png BLOB NULL,
+                    receipt_member_code TEXT NOT NULL DEFAULT '',
+                    receipt_member_phone TEXT NOT NULL DEFAULT '',
+                    receipt_member_email TEXT NOT NULL DEFAULT '',
+                    has_receipt_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (has_receipt_snapshot IN (0, 1))
+                )""");
+        st.execute("CREATE INDEX idx_payments_membership ON payments(membership_id)");
+        st.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_receipt_code
+                ON payments(LOWER(receipt_code)) WHERE receipt_code <> ''""");
+    }
+
     private static void createSchema(Statement st) throws SQLException {
         st.execute("""
                 CREATE TABLE metadata (
@@ -653,34 +703,7 @@ final class SqliteDatabase {
                     end_date TEXT NOT NULL,
                     currency_code TEXT NOT NULL DEFAULT 'INR'
                 )""");
-        st.execute("""
-                CREATE TABLE payments (
-                    sort_order INTEGER NOT NULL,
-                    id TEXT PRIMARY KEY NOT NULL,
-                    membership_id TEXT NOT NULL UNIQUE REFERENCES memberships(id),
-                    member_name TEXT NOT NULL,
-                    plan_name TEXT NOT NULL,
-                    amount TEXT NOT NULL,
-                    paid_on TEXT NOT NULL,
-                    method TEXT NOT NULL,
-                    currency_code TEXT NOT NULL DEFAULT 'INR',
-                    receipt_code TEXT NOT NULL DEFAULT '',
-                    receipt_gym_name TEXT NOT NULL DEFAULT '',
-                    receipt_branch TEXT NOT NULL DEFAULT '',
-                    receipt_location TEXT NOT NULL DEFAULT '',
-                    receipt_gym_phone TEXT NOT NULL DEFAULT '',
-                    receipt_gym_email TEXT NOT NULL DEFAULT '',
-                    receipt_tax_id TEXT NOT NULL DEFAULT '',
-                    receipt_footer TEXT NOT NULL DEFAULT '',
-                    receipt_logo_png BLOB NULL,
-                    receipt_member_code TEXT NOT NULL DEFAULT '',
-                    receipt_member_phone TEXT NOT NULL DEFAULT '',
-                    receipt_member_email TEXT NOT NULL DEFAULT '',
-                    has_receipt_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (has_receipt_snapshot IN (0, 1))
-                )""");
-        st.execute("""
-                CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_receipt_code
-                ON payments(LOWER(receipt_code)) WHERE receipt_code <> ''""");
+        createPaymentsTable(st);
         st.execute("""
                 CREATE TABLE receipt_sequences (
                     prefix_year TEXT PRIMARY KEY NOT NULL,
@@ -1208,14 +1231,14 @@ final class SqliteDatabase {
                 throw new IOException("Membership " + s.id() + " contains invalid dates or fee.");
             }
         }
-        Set<UUID> paidMemberships = new HashSet<>();
+        Set<UUID> paymentIds = new HashSet<>();
         Set<String> receiptCodes = new HashSet<>();
         for (Payment p : data.payments()) {
             if (p.id() == null || p.membershipId() == null || !membershipIds.contains(p.membershipId())) {
                 throw new IOException("Payment references a missing subscription.");
             }
-            if (!paidMemberships.add(p.membershipId())) {
-                throw new IOException("Duplicate payment for subscription " + p.membershipId() + ".");
+            if (!paymentIds.add(p.id())) {
+                throw new IOException("Duplicate payment ID: " + p.id());
             }
             if (!p.receiptCode().isBlank() && !receiptCodes.add(p.receiptCode().toLowerCase(Locale.ROOT))) {
                 throw new IOException("Duplicate receipt number: " + p.receiptCode());

@@ -558,7 +558,7 @@ class DesktopSmokeTest {
         fx(() -> { ((Button) dialog().lookupButton(ButtonType.CANCEL)).fire(); return null; });
         press("#view-unpaid");
         fx(() -> {
-            assertEquals("Unpaid", root("#record-filter", ComboBox.class).getValue());
+            assertEquals("Balance due", root("#record-filter", ComboBox.class).getValue());
             GymOverview overview = new GymOverview(app.service().data(), app.service().today());
             TableView<?> rows = root("#records-table", TableView.class);
             assertFalse(rows.getItems().isEmpty());

@@ -130,7 +130,7 @@ public final class Reports {
                     term.planName(), term.term().toString(),
                     date(term.start(), effective) + " to " + date(term.end(), effective),
                     view.status(term).toString(), money(term.fee(), term.currencyCode(), effective),
-                    view.payment(term.id()) == null ? "Unpaid" : "Paid");
+                    view.paymentStatus(term));
         }
         report.append("\nPAYMENTS (").append(data.payments().size()).append(")\n");
         for (Payment payment : data.payments().stream().sorted(Comparator.comparing(Payment::paidOn).reversed()).toList()) {

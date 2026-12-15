@@ -200,7 +200,7 @@ final class RecordPages {
         expiry.setMinWidth(92);
         status.setMinWidth(88);
         TableColumn<Membership, String> paidCol = Ui.chipColumn("PAYMENT", 104,
-                term -> overview.payment(term.id()) == null ? "Unpaid" : "Paid",
+                overview::paymentStatus,
                 paid -> "Paid".equals(paid) ? "chip-active" : "chip-expiring");
         paidCol.setMinWidth(80);
         TableColumn<Membership, String> member = Ui.column("MEMBER", 142, overview::memberName, text -> text, "primary-cell");
@@ -214,11 +214,11 @@ final class RecordPages {
         rows.defaultSort(start, TableColumn.SortType.DESCENDING);
         rows.details(term -> shell.forms().membershipDetails(term, overview));
         List<String> filters = new ArrayList<>(statuses(false));
-        filters.add("Unpaid");
+        filters.add("Balance due");
         Node toolbar = toolbar(rows, termFilter, "Search subscriptions", filters,
                 (term, state) -> matches(state.query, overview.memberName(term), term.planName(), term.term().toString())
                         && (state.unfiltered() || overview.status(term).toString().equals(state.selection)
-                        || ("Unpaid".equals(state.selection) && overview.payment(term.id()) == null)),
+                        || ("Balance due".equals(state.selection) && overview.balance(term).signum() > 0)),
                 rows.action("Details", null, "", term -> shell.forms().membershipDetails(term, overview)),
                 rows.action("Renew", Glyph.RENEW, "", shell.forms()::renew),
                 rows.action("Record payment", Glyph.PAYMENTS, "", shell.forms()::payment));

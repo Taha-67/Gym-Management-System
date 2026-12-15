@@ -174,6 +174,34 @@ class GymServiceTest {
     }
 
     @Test
+    void installmentsPersistAsSeparateReceiptsAndReportsShowOnlyTheBalanceDue() throws Exception {
+        service.startMembership(member("Asha Dey", "0000000001"), plan(), TODAY);
+        Membership term = service.data().memberships().getFirst();
+        service.recordPayment(term.id(), TODAY, Payment.Method.CASH, new BigDecimal("500.25"));
+        service = reopen();
+        GymOverview view = new GymOverview(service.data(), TODAY);
+        assertEquals("Part paid", view.paymentStatus(term));
+        assertEquals(new BigDecimal("999.25"), view.balance(term));
+        var report = BusinessReports.calculate(service.data(), service.settings(),
+                new BusinessReports.DateRange(TODAY, TODAY, "Today"), TODAY);
+        assertEquals(new BigDecimal("999.25"), report.unpaidByCurrency().get(term.currencyCode()));
+        assertEquals("Part paid", report.renewalPipeline().getFirst().paymentStatus());
+        assertThrows(GymException.class,
+                () -> service.recordPayment(term.id(), TODAY, Payment.Method.CARD, new BigDecimal("999.26")));
+        assertThrows(GymException.class,
+                () -> service.recordPayment(term.id(), TODAY, Payment.Method.CARD, new BigDecimal("0.001")));
+        service.recordPayment(term.id(), TODAY, Payment.Method.CARD);
+        view = new GymOverview(reopen().data(), TODAY);
+        var receipts = view.payments(term.id());
+        assertEquals(2, receipts.size());
+        assertNotEquals(receipts.getFirst().receiptNumber(), receipts.getLast().receiptNumber());
+        assertEquals(new BigDecimal("500.25"), receipts.getFirst().amount());
+        assertEquals(new BigDecimal("999.25"), receipts.getLast().amount());
+        assertEquals("Paid", view.paymentStatus(term));
+        assertEquals(new BigDecimal("1499.50"), view.revenue());
+    }
+
+    @Test
     void moneyValidationAndIndianGroupingAreExact() throws Exception {
         assertThrows(GymException.class,
                 () -> service.savePlan(null, "Foundation", Plan.Term.MONTHLY, new BigDecimal("0.001"), true));

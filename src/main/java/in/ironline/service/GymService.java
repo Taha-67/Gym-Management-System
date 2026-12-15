@@ -222,6 +222,11 @@ public final class GymService {
 
     public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method)
             throws GymException, IOException {
+        recordPayment(membershipId, date, method, null);
+    }
+
+    public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method, BigDecimal requestedAmount)
+            throws GymException, IOException {
         change(draft -> {
             Membership membership = membership(draft, membershipId);
             Member member = member(draft, membership.memberId());
@@ -229,15 +234,27 @@ public final class GymService {
                 throw new GymException("Enter a payment date between the member’s joining date and today.");
             }
             if (method == null) throw new GymException("Select a payment method.");
-            if (draft.payments.stream().anyMatch(payment -> payment.membershipId().equals(membershipId))) {
-                throw new GymException("A payment is already recorded for this membership.");
+            BigDecimal collected = draft.payments.stream()
+                    .filter(payment -> payment.membershipId().equals(membershipId))
+                    .map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal balance = membership.fee().subtract(collected);
+            if (balance.signum() <= 0) throw new GymException("This subscription has no balance due.");
+            BigDecimal amount = requestedAmount == null ? balance : requestedAmount;
+            if (amount.signum() <= 0 || amount.compareTo(balance) > 0) {
+                throw new GymException("Enter a positive amount up to the outstanding balance.");
+            }
+            try {
+                amount = amount.setScale(Money.fractionDigits(membership.currencyCode()),
+                        java.math.RoundingMode.UNNECESSARY);
+            } catch (ArithmeticException invalid) {
+                throw new GymException("Enter a payment amount in valid units for " + membership.currencyCode() + ".");
             }
             WorkspaceSettings currentSettings = settings();
             Map<String, Integer> highWater = store.receiptHighWaterMarks();
             String receiptNo = nextReceiptNumber(draft.payments, highWater, currentSettings, date);
             ReceiptSnapshot snapshot = ReceiptSnapshot.capture(currentSettings, member, membership);
             Payment payment = new Payment(UUID.randomUUID(), membershipId, member.name(),
-                    membership.planName(), membership.fee(), date, method, membership.currencyCode(), receiptNo, snapshot);
+                    membership.planName(), amount, date, method, membership.currencyCode(), receiptNo, snapshot);
             draft.payments.add(payment);
             draft.log(PAYMENT, "Payment recorded", member.name() + " · " + membership.planName(), payment.id());
         });

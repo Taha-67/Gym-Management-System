@@ -310,7 +310,7 @@ public final class DataTransferService {
                             Formats.date(s.end(), effective),
                             s.currencyCode(), s.fee().toPlainString(),
                             overview.status(s).toString(),
-                            overview.payment(s.id()) == null ? "Unpaid" : "Paid");
+                            overview.paymentStatus(s));
                 }).toList();
                 yield CsvCodec.write(headers, rows, true);
             }
@@ -482,27 +482,36 @@ public final class DataTransferService {
             if (memberTerms.isEmpty()) {
                 return RowEval.error(member.name(), "No matching subscription exists for this member.");
             }
+            Map<UUID, BigDecimal> collected = new HashMap<>();
+            for (Payment payment : payments) {
+                collected.merge(payment.membershipId(), payment.amount(), BigDecimal::add);
+            }
             List<Membership> unpaid = memberTerms.stream()
-                    .filter(s -> payments.stream().noneMatch(p -> p.membershipId().equals(s.id())))
+                    .filter(term -> term.fee().compareTo(collected.getOrDefault(term.id(), BigDecimal.ZERO)) > 0)
                     .toList();
             if (unpaid.isEmpty()) {
                 return RowEval.duplicate(member.name() + " · " + memberTerms.getFirst().planName(),
-                        "Matched subscription is already paid.");
+                        "Matched subscription has no balance due.");
             }
             if (unpaid.size() > 1) {
-                return RowEval.error(member.name(), "Multiple unpaid subscriptions exist; specify Plan column or settle individually.");
+                return RowEval.error(member.name(), "Multiple subscriptions have a balance due; specify a plan or record payment from the subscription.");
             }
             Membership target = unpaid.getFirst();
+            BigDecimal previous = collected.getOrDefault(target.id(), BigDecimal.ZERO);
+            BigDecimal balance = target.fee().subtract(previous);
 
             String curRaw = cell(row, mapping.get(Field.CURRENCY)).strip();
             if (!curRaw.isEmpty() && !Money.normalizeCurrency(curRaw).equals(target.currencyCode())) {
                 return RowEval.error(member.name(), "Currency mismatch: subscription uses " + target.currencyCode());
             }
             String amtRaw = cell(row, mapping.get(Field.AMOUNT)).strip();
+            if (amtRaw.isEmpty() && previous.signum() > 0) {
+                return RowEval.error(member.name(), "Map the Amount column to settle a part-paid subscription.");
+            }
             if (!amtRaw.isEmpty()) {
                 BigDecimal amt = Money.parseFee(amtRaw, target.currencyCode(), settings.locale());
-                if (amt.compareTo(target.fee()) != 0) {
-                    return RowEval.error(member.name(), "Amount mismatch: expected " + Formats.money(target.fee(), target.currencyCode(), settings));
+                if (amt.compareTo(balance) != 0) {
+                    return RowEval.error(member.name(), "Amount mismatch: expected " + Formats.money(balance, target.currencyCode(), settings));
                 }
             }
             String receiptCode = customReceipt.isEmpty()
@@ -510,7 +519,7 @@ public final class DataTransferService {
                     : customReceipt;
             ReceiptSnapshot snapshot = ReceiptSnapshot.capture(settings, member, target);
             Payment created = new Payment(UUID.randomUUID(), target.id(), member.name(),
-                    target.planName(), target.fee(), paidOn, method, target.currencyCode(), receiptCode, snapshot);
+                    target.planName(), balance, paidOn, method, target.currencyCode(), receiptCode, snapshot);
             return RowEval.ready(member.name() + " · " + receiptCode,
                     Formats.money(created.amount(), created.currencyCode(), settings) + " (" + method + ")",
                     () -> payments.add(created));

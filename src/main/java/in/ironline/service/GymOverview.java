@@ -13,7 +13,8 @@ public final class GymOverview {
     private final LocalDate today;
     private final Map<UUID, Member> members;
     private final Map<UUID, Trainer> trainers;
-    private final Map<UUID, Payment> payments;
+    private final Map<UUID, List<Payment>> payments;
+    private final Map<UUID, BigDecimal> collected;
     private final Map<UUID, List<Membership>> memberships;
     private final Map<UUID, List<Member>> rosters;
     private final Map<UUID, Membership> displayMemberships;
@@ -27,7 +28,11 @@ public final class GymOverview {
         trainers = new HashMap<>(data.trainers().size() * 2);
         for (Trainer trainer : data.trainers()) trainers.put(trainer.id(), trainer);
         payments = new HashMap<>(data.payments().size() * 2);
-        for (Payment payment : data.payments()) payments.put(payment.membershipId(), payment);
+        collected = new HashMap<>();
+        for (Payment payment : data.payments()) {
+            payments.computeIfAbsent(payment.membershipId(), ignored -> new ArrayList<>()).add(payment);
+            collected.merge(payment.membershipId(), payment.amount(), BigDecimal::add);
+        }
 
         Map<UUID, List<Membership>> grouped = new HashMap<>();
         for (Membership term : data.memberships()) {
@@ -68,7 +73,23 @@ public final class GymOverview {
 
     public Member member(UUID id) { return members.get(id); }
     public Trainer trainer(UUID id) { return trainers.get(id); }
-    public Payment payment(UUID membershipId) { return payments.get(membershipId); }
+    public List<Payment> payments(UUID membershipId) {
+        return List.copyOf(payments.getOrDefault(membershipId, List.of()));
+    }
+
+    public Payment payment(UUID membershipId) {
+        List<Payment> entries = payments.get(membershipId);
+        return entries == null ? null : entries.getLast();
+    }
+
+    public BigDecimal balance(Membership term) {
+        return term.fee().subtract(collected.getOrDefault(term.id(), BigDecimal.ZERO)).max(BigDecimal.ZERO);
+    }
+
+    public String paymentStatus(Membership term) {
+        if (balance(term).signum() == 0) return "Paid";
+        return collected.getOrDefault(term.id(), BigDecimal.ZERO).signum() == 0 ? "Unpaid" : "Part paid";
+    }
 
     public String memberName(Membership membership) {
         Member current = member(membership.memberId());

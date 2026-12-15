@@ -229,7 +229,7 @@ final class Dashboard {
             String time = days == 0 ? "Today" : days == 1 ? "1 day" : days + " days";
             Label person = Ui.label(name, "item-title");
             person.setTooltip(new Tooltip(name));
-            var payment = view.payment(membership.id());
+            boolean dueBalance = view.balance(membership).signum() > 0;
             Label plan = Ui.label(membership.planName(), "muted");
             plan.setMinWidth(0);
             Label due = Ui.label("· " + Formats.shortDate(membership.end()), "muted");
@@ -245,24 +245,24 @@ final class Dashboard {
             renew.getStyleClass().add("queue-renew");
             Button details = Ui.button("", null, "renewal-name", () -> shell.forms().membershipDetails(membership, view));
             details.setGraphic(words);
-            details.setAccessibleText("Subscription details for " + name + (payment == null ? ", unpaid" : ", paid"));
+            details.setAccessibleText("Subscription details for " + name + (", " + view.paymentStatus(membership)));
             details.setMinWidth(0);
             details.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(details, Priority.ALWAYS);
             fitGraphic(details, words);
             details.setTooltip(new Tooltip(name + " · " + membership.planName() + " · " + Formats.date(membership.end())));
             HBox row = Ui.row(6, details);
-            if (payment == null) {
+            if (dueBalance) {
                 Button pay = Ui.button("Pay", null, "mini-warning", () -> shell.forms().payment(membership));
                 pay.setId("queue-pay-" + items.getChildren().size());
                 pay.getStyleClass().add("queue-payment");
-                pay.setTooltip(new Tooltip("No payment recorded. Record the subscription fee."));
+                pay.setTooltip(new Tooltip("Record a payment toward the outstanding balance."));
                 row.getChildren().add(pay);
             } else {
                 Label paid = Ui.label("Paid", "queue-payment");
                 paid.setId("queue-paid-" + items.getChildren().size());
                 paid.getStyleClass().add("queue-paid");
-                paid.setTooltip(new Tooltip("Payment recorded on " + Formats.date(payment.paidOn())));
+                paid.setTooltip(new Tooltip("No outstanding balance"));
                 row.getChildren().add(paid);
             }
             row.getChildren().addAll(remaining, renew);
@@ -292,12 +292,12 @@ final class Dashboard {
         Button viewAll = Ui.button("View all (" + memberships.size() + ")", Glyph.ARROW, "text-button", shell::showExpiring);
         viewAll.setAccessibleText("View " + memberships.size() + " expiring memberships");
         viewAll.setId("view-expiring");
-        long unpaid = shell.data().memberships().stream().filter(term -> view.payment(term.id()) == null).count();
-        Button outstanding = Ui.button("Unpaid (" + unpaid + ")", null, "text-button",
-                () -> shell.showMemberships("Unpaid"));
+        long unpaid = shell.data().memberships().stream().filter(term -> view.balance(term).signum() > 0).count();
+        Button outstanding = Ui.button("Balance due (" + unpaid + ")", null, "text-button",
+                () -> shell.showMemberships("Balance due"));
         outstanding.setId("view-unpaid");
-        outstanding.setAccessibleText("View " + unpaid + " unpaid subscriptions");
-        outstanding.setTooltip(new Tooltip("Counts all unpaid subscriptions in this workspace, including those outside the renewal queue."));
+        outstanding.setAccessibleText("View " + unpaid + " subscriptions with a balance due");
+        outstanding.setTooltip(new Tooltip("Counts subscriptions with a balance due, including those outside the renewal queue."));
         HBox queueHeading = Ui.row(5, Glyph.PLANS.draw(18), title, Ui.space(), outstanding, viewAll);
         queueHeading.getStyleClass().add("renewal-heading");
         VBox.setVgrow(items, Priority.ALWAYS);

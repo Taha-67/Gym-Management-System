@@ -329,9 +329,9 @@ final class ReportsPage {
                         Ui.textColumn("PLAN", 125, RenewalRow::planName),
                         Ui.column("END DATE", 115, RenewalRow::endDate, d -> Formats.date(d, settings), ""),
                         Ui.chipColumn("STATUS", 110, RenewalRow::status, RecordPages::statusColor),
-                        Ui.chipColumn("PAYMENT", 100, r -> r.paid() ? "Paid" : "Unpaid",
+                        Ui.chipColumn("PAYMENT", 100, RenewalRow::paymentStatus,
                                 p -> "Paid".equals(p) ? "chip-active" : "chip-expiring"),
-                        Ui.column("AMOUNT", 110, r -> Formats.money(r.fee(), r.currencyCode(), settings), s -> s, "numeric-cell")
+                        Ui.column("BALANCE DUE", 110, r -> Formats.money(r.balance(), r.currencyCode(), settings), s -> s, "numeric-cell")
                 );
                 rows.mount(Ui.row(10, Ui.label("Current renewal & unpaid queue (as of today)", "section-title")), null);
                 yield rows;

@@ -368,7 +368,7 @@ public final class PdfDocuments {
         return switch (kind) {
             case REVENUE -> List.of("Payment method", "Count", "Share", "Collected");
             case MEMBERSHIPS -> List.of("Plan", "Term", "Fee", "Starts", "Active", "Unpaid", "Collected");
-            case RENEWALS -> List.of("Member", "Plan", "End date", "Status", "Fee status", "Amount");
+            case RENEWALS -> List.of("Member", "Plan", "End date", "Status", "Fee status", "Balance due");
             case LEDGER -> List.of("Receipt", "Paid on", "Member", "Plan", "Method", "Amount");
         };
     }
@@ -405,8 +405,8 @@ public final class PdfDocuments {
                     r.memberName(), r.planName(),
                     Formats.date(r.endDate(), settings),
                     r.status().toString(),
-                    r.paid() ? "Paid" : "Unpaid",
-                    Formats.money(r.fee(), r.currencyCode(), settings))).toList();
+                    r.paymentStatus(),
+                    Formats.money(r.balance(), r.currencyCode(), settings))).toList();
             case LEDGER -> snap.ledgerPayments().stream().map(p -> List.of(
                     p.receiptNumber(),
                     Formats.date(p.paidOn(), settings),

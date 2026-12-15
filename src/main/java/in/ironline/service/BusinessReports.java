@@ -70,7 +70,10 @@ public final class BusinessReports {
                           long startsInRange, long activeSubscribers, long unpaidCount, Map<String, BigDecimal> collectedByCurrency) {}
 
     public record RenewalRow(String memberName, String memberPhone, String planName, LocalDate endDate,
-                             Membership.Status status, boolean paid, String currencyCode, BigDecimal fee) {}
+                             Membership.Status status, String paymentStatus, String currencyCode,
+                             BigDecimal fee, BigDecimal balance) {
+        public boolean paid() { return "Paid".equals(paymentStatus); }
+    }
 
     public record ReportSnapshot(
             DateRange range,
@@ -124,20 +127,20 @@ public final class BusinessReports {
 
         // Unpaid & renewal pipeline
         List<Membership> unpaidTerms = data.memberships().stream()
-                .filter(s -> overview.member(s.memberId()) != null && overview.payment(s.id()) == null)
+                .filter(s -> overview.member(s.memberId()) != null && overview.balance(s).signum() > 0)
                 .toList();
         Map<String, BigDecimal> unpaidTotals = new TreeMap<>();
-        for (Membership s : unpaidTerms) unpaidTotals.merge(s.currencyCode(), s.fee(), BigDecimal::add);
+        for (Membership s : unpaidTerms) unpaidTotals.merge(s.currencyCode(), overview.balance(s), BigDecimal::add);
 
         List<RenewalRow> renewals = new ArrayList<>();
         for (Member member : data.members()) {
             Membership latest = overview.displayMembership(member.id());
             if (latest == null) continue;
             Membership.Status status = latest.status(today);
-            boolean paid = overview.payment(latest.id()) != null;
+            boolean paid = overview.balance(latest).signum() == 0;
             if (status == Membership.Status.EXPIRING || status == Membership.Status.EXPIRED || !paid) {
                 renewals.add(new RenewalRow(member.name(), member.phone(), latest.planName(),
-                        latest.end(), status, paid, latest.currencyCode(), latest.fee()));
+                        latest.end(), status, overview.paymentStatus(latest), latest.currencyCode(), latest.fee(), overview.balance(latest)));
             }
         }
         renewals.sort(Comparator.comparing(RenewalRow::endDate).thenComparing(RenewalRow::memberName));
@@ -158,7 +161,7 @@ public final class BusinessReports {
                     .count();
             long unpaid = data.memberships().stream()
                     .filter(s -> s.planId().equals(plan.id()) && overview.member(s.memberId()) != null
-                            && overview.payment(s.id()) == null)
+                            && overview.balance(s).signum() > 0)
                     .count();
             Map<String, BigDecimal> planCollected = new TreeMap<>();
             for (Payment p : filteredPayments) {
@@ -216,12 +219,12 @@ public final class BusinessReports {
                                     : Formats.moneyTotals(p.collectedByCurrency(), effective))).toList(),
                     true);
             case RENEWALS -> CsvCodec.write(
-                    List.of("Member", "Phone", "Plan", "End Date", "Current Status", "Current Fee Status", "Currency", "Fee"),
+                    List.of("Member", "Phone", "Plan", "End Date", "Current Status", "Current Fee Status", "Currency", "Fee", "Balance Due"),
                     snap.renewalPipeline().stream().map(r -> List.of(
                             r.memberName(), r.memberPhone(), r.planName(),
                             Formats.date(r.endDate(), effective),
-                            r.status().toString(), r.paid() ? "Paid" : "Unpaid",
-                            r.currencyCode(), r.fee().toPlainString())).toList(),
+                            r.status().toString(), r.paymentStatus(),
+                            r.currencyCode(), r.fee().toPlainString(), r.balance().toPlainString())).toList(),
                     true);
             case LEDGER -> CsvCodec.write(
                     List.of("Receipt", "Paid On", "Member", "Plan", "Method", "Currency", "Amount"),

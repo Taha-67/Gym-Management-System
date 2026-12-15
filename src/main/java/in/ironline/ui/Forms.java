@@ -318,7 +318,6 @@ final class Forms {
     void memberDetails(Member member, GymOverview overview) {
         Membership membership = overview.displayMembership(member.id());
         Membership.Status status = overview.status(member);
-        Payment payment = membership == null ? null : overview.payment(membership.id());
 
         VBox facts = new VBox(0,
                 fact("Member ID", member.shortCode()),
@@ -331,13 +330,20 @@ final class Forms {
             facts.getChildren().addAll(
                     fact("Membership", membership.planName() + " · " + membership.term()),
                     fact("Current term", date(membership.start()) + " to " + date(membership.end())),
-                    factChip("Fee payment", payment == null ? "Unpaid" : "Paid · " + payment.receiptNumber(),
-                            payment == null ? "chip-expiring" : "chip-active"));
+                    factChip("Fee payment", overview.paymentStatus(membership),
+                            overview.balance(membership).signum() > 0 ? "chip-expiring" : "chip-active"));
         }
         List<Membership> terms = overview.terms(member.id());
         if (terms.size() > 1) {
             facts.getChildren().add(list("Subscription history", terms.stream()
                     .map(term -> term.planName() + "  ·  " + date(term.start()) + " to " + date(term.end())).toList()));
+        }
+
+        List<Membership> balances = terms.stream().filter(term -> overview.balance(term).signum() > 0).toList();
+        if (!balances.isEmpty()) {
+            facts.getChildren().add(list("Outstanding balances", balances.stream()
+                    .map(term -> term.planName() + " · " + date(term.start()) + " · "
+                            + money(overview.balance(term), term.currencyCode())).toList()));
         }
 
         Dialog<ButtonType> dlg = createDetailDialog(member.name(), "Member profile · " + member.shortCode(), facts);
@@ -351,7 +357,7 @@ final class Forms {
         } else {
             Membership latest = terms.getFirst();
             quick.getChildren().add(detailAction(dlg, "Renew", Glyph.RENEW, "", () -> renew(latest)));
-            if (payment == null) {
+            if (overview.balance(membership).signum() > 0) {
                 quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(membership)));
             }
         }
@@ -528,7 +534,7 @@ final class Forms {
     }
 
     void membershipDetails(Membership term, GymOverview view) {
-        Payment paid = view.payment(term.id());
+        List<Payment> payments = view.payments(term.id());
         Membership.Status status = view.status(term);
         VBox facts = new VBox(0,
                 fact("Plan", term.planName() + " · " + term.term()),
@@ -536,8 +542,9 @@ final class Forms {
                 fact("Expiry", date(term.end())),
                 factChip("Status", status.toString(), RecordPages.statusColor(status)),
                 fact("Fee", money(term.fee(), term.currencyCode())),
-                factChip("Payment", paid == null ? "Unpaid" : paid.receiptNumber() + " · " + date(paid.paidOn()),
-                        paid == null ? "chip-expiring" : "chip-active"));
+                fact("Balance due", money(view.balance(term), term.currencyCode())),
+                factChip("Payment", view.paymentStatus(term),
+                        view.balance(term).signum() > 0 ? "chip-expiring" : "chip-active"));
 
         Dialog<ButtonType> dlg = createDetailDialog(view.memberName(term), "Subscription details", facts);
         FlowPane quick = detailActions();
@@ -545,12 +552,13 @@ final class Forms {
         if (memberExists && view.terms(term.memberId()).getFirst().id().equals(term.id())) {
             quick.getChildren().add(detailAction(dlg, "Renew subscription", Glyph.RENEW, "", () -> renew(term)));
         }
-        if (paid == null && memberExists) {
+        if (view.balance(term).signum() > 0 && memberExists) {
             quick.getChildren().add(detailAction(dlg, "Record payment", Glyph.PAYMENTS, "primary", () -> payment(term)));
-        } else if (paid != null) {
-            quick.getChildren().addAll(
-                    detailAction(dlg, "Save PDF receipt", Glyph.PAYMENTS, "", () -> shell.receiptPdf(paid)),
-                    detailAction(dlg, "Save text receipt", Glyph.EXPORT, "", () -> shell.receipt(paid)));
+        }
+        for (Payment payment : payments) {
+            quick.getChildren().add(detailAction(dlg, payment.receiptNumber() + " · "
+                    + money(payment.amount(), payment.currencyCode()), Glyph.PAYMENTS, "",
+                    () -> paymentDetails(payment)));
         }
         if (!quick.getChildren().isEmpty()) facts.getChildren().add(quick);
         dlg.show();
@@ -583,15 +591,15 @@ final class Forms {
     void payment(Membership current) {
         GymOverview view = overview();
         List<Membership> unpaid = shell.data().memberships().stream()
-                .filter(term -> view.member(term.memberId()) != null && view.payment(term.id()) == null)
+                .filter(term -> view.member(term.memberId()) != null && view.balance(term).signum() > 0)
                 .sorted(Comparator.comparing(view::memberName).thenComparing(Membership::start)).toList();
-        if (current != null && view.payment(current.id()) != null) {
+        if (current != null && view.balance(current).signum() == 0 && view.payment(current.id()) != null) {
             paymentDetails(view.payment(current.id()));
             return;
         }
         if (unpaid.isEmpty() || (current != null && !unpaid.contains(current))) {
             detail("Record membership fee", "No eligible unpaid subscriptions.",
-                    Ui.wrapped("Select a subscription for an existing member. Each subscription can be paid once.", "muted"));
+                    Ui.wrapped("Choose an existing member with an outstanding balance.", "muted"));
             return;
         }
         ComboBox<Membership> membership = Ui.choice(unpaid, "Choose an unpaid subscription",
@@ -603,18 +611,26 @@ final class Forms {
         ComboBox<Payment.Method> method = Ui.choice(List.of(Payment.Method.values()), "Choose method", Object::toString);
         method.setId("payment-method");
         method.setValue(app.settings().paymentMethod());
-        Label amount = Ui.wrapped(current == null ? "Choose a subscription to see the amount." : money(current.fee(), current.currencyCode()), "preview");
-        membership.valueProperty().addListener((property, old, value) -> amount.setText(value == null
-                ? "Choose a subscription to see the amount." : "Amount due  " + money(value.fee(), value.currencyCode())));
-        if (current != null) amount.setText("Amount due  " + money(current.fee(), current.currencyCode()));
-        form("Record membership fee", "Record a full fee received from the member.",
-                "Save payment", current == null ? membership : method, () -> {
-                    UUID id = selected(membership, "Choose an unpaid subscription.").id();
+        TextField received = text("payment-amount", "", "Full balance if blank");
+        Label amount = Ui.wrapped("", "preview");
+        Runnable updateBalance = () -> {
+            Membership term = membership.getValue();
+            amount.setText(term == null ? "Choose a subscription to see the balance."
+                    : "Balance due  " + money(view.balance(term), term.currencyCode()));
+        };
+        membership.valueProperty().addListener((property, old, value) -> updateBalance.run());
+        updateBalance.run();
+        form("Record membership fee", "Record the amount received from the member.",
+                "Save payment", current == null ? membership : received, () -> {
+                    Membership term = selected(membership, "Choose a subscription with a balance due.");
                     Payment.Method paidWith = selected(method, "Choose a payment method.");
                     LocalDate date = Ui.readDate(paidOn);
-                    return () -> service().recordPayment(id, date, paidWith);
-                }, "Payment recorded.", field("Subscription", membership), Ui.row(12, field("Paid on", paidOn), field("Method", method)),
-                amount);
+                    BigDecimal value = received.getText().isBlank() ? null
+                            : Money.parseFee(received.getText(), term.currencyCode(), app.settings().locale());
+                    return () -> service().recordPayment(term.id(), date, paidWith, value);
+                }, "Payment recorded.", field("Subscription", membership),
+                Ui.row(12, field("Paid on", paidOn), field("Method", method)),
+                field("Amount received", received), amount);
     }
 
     void paymentDetails(Payment payment) {
