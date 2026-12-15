@@ -56,11 +56,11 @@ test('showcase loads at the Pages project path and links to the demo', async ({ 
   }
   const downloadTabs = page.getByRole('group', { name: 'Choose operating system and architecture' });
   for (const [label, expectedHref, expectedBadge] of [
-    ['Windows x64', /\/releases\/latest\/download\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
-    ['macOS Silicon', /\/releases\/latest\/download\/GymStack-1\.7\.0-macos-arm64\.dmg$/, 'CI VM tested · No real Mac'],
-    ['macOS Intel', /\/releases\/latest\/download\/GymStack-1\.7\.0-macos-x64\.dmg$/, 'CI VM tested · No real Mac'],
-    ['Linux x64', /\/releases\/latest\/download\/GymStack-1\.7\.0-linux-x64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
-    ['Linux ARM64', /\/releases\/latest\/download\/GymStack-1\.7\.0-linux-arm64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+    ['Windows x64', /\/releases\/download\/v1\.7\.0\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
+    ['macOS Silicon', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-macos-arm64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['macOS Intel', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-macos-x64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['Linux x64', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-linux-x64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+    ['Linux ARM64', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-linux-arm64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
   ]) {
     const tab = downloadTabs.getByRole('button', { name: label, exact: true });
     await tab.click();
@@ -138,13 +138,23 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   await expect(dialog).toBeVisible();
   await select(dialog.getByLabel('Subscription', { exact: true }), new RegExp(member));
   await dialog.getByLabel('Payment method').selectOption('UPI');
+  await dialog.getByLabel('Amount received').fill('345.67');
   await save('Save payment');
-  await recordAction(page, row(page, member), 'Details');
+  await nav(page, 'Memberships').click();
+  await expect(row(page, member)).toContainText('Part paid');
+  await recordAction(page, row(page, member), 'Record payment');
+  await save('Save payment');
+  await nav(page, 'Payments').click();
+
+  await recordAction(page, row(page, member).filter({hasText:'₹2,000'}), 'Details');
   await expect(dialog).toContainText(member);
   await expect(dialog).toContainText(plan);
-  await expect(dialog).toContainText('₹2,345.67');
-  await expect(dialog).toContainText('UPI');
+  await expect(dialog).toContainText('₹2,000');
+  await expect(dialog).toContainText('Cash');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.keyboard.press('Escape');
+  await recordAction(page, row(page, member).filter({hasText:'₹345.67'}), 'Details');
+  await expect(dialog).toContainText('UPI');
   await page.keyboard.press('Escape');
 
   await nav(page, 'Memberships').click();
@@ -169,13 +179,16 @@ test('member, trainer, subscription, payment, and renewal stay linked', async ({
   const currentMonth = chart.getByRole('button').last();
   await currentMonth.click();
   await expect(dialog).toContainText('Monthly collections');
-  await expect(row(dialog, member)).toContainText('₹2,345.67');
-  await button(row(dialog, member), 'Details').click();
+  await expect(row(dialog, member)).toHaveCount(2);
+  await expect(row(dialog, member).filter({hasText:'₹345.67'})).toBeVisible();
+  await button(row(dialog, member).filter({hasText:'₹2,000'}), 'Details').click();
   await expect(dialog).toContainText(member);
   await page.keyboard.press('Escape');
 
   await button(page, 'View all').click();
-  await dialog.getByRole('button', { name: new RegExp('^Payment recorded · ' + member) }).click();
+  const receipts = dialog.getByRole('button', { name: new RegExp('^Payment recorded · ' + member) });
+  await expect(receipts).toHaveCount(2);
+  await receipts.first().click();
   await expect(dialog).toContainText('Payment receipt');
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);

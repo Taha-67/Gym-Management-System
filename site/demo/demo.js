@@ -5,7 +5,7 @@ import {
   CURRENCIES, LOCALES, DATE_STYLES, TIMEZONES, DEFAULT_SETTINGS, DEMO_FIXTURE_VERSION,
   today, offset, expiry, dateText, money, totalsByCurrency, moneyTotals, nextReceiptCode,
   methods, statuses, status, currentMemberStatus, displaySubscription, makeDemo, loadWorkspace, persist, report,
-  serializeCsv, parseCsv, previewCsvMembers, businessReport
+  serializeCsv, parseCsv, previewCsvMembers, businessReport, paymentBalance
 } from './workspace.js';
 
 const $ = selector => document.querySelector(selector);
@@ -25,7 +25,9 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
 const byId = (collection, id, workspace = state) => workspace[collection].find(record => record.id === id);
 const name = id => byId('members', id)?.name ?? 'Archived member';
 const plan = id => byId('plans', id)?.name ?? 'Archived plan';
-const paid = id => state.payments.find(record => record.subscription === id);
+const balance = subscription => paymentBalance(subscription, state.payments);
+const paymentStatus = subscription => balance(subscription) === 0 ? 'Paid'
+  : balance(subscription) < Number(subscription.fee) ? 'Part paid' : 'Unpaid';
 const activeToday = () => today(state.settings?.timezone);
 const shortDate = date => {
   if (date === activeToday()) return 'Today';
@@ -141,13 +143,13 @@ function dashboard() {
   const queue = currentTerms.filter(sub => status(sub, date) === 'Expiring').sort((a, b) => a.end.localeCompare(b.end));
   const later = currentTerms.filter(sub => sub.end > offset(date, 7)).sort((a, b) => a.end.localeCompare(b.end))[0];
   const queueRows = queue.slice(0, 5).map(sub => {
-    const payment = paid(sub.id);
+    const settled = balance(sub) === 0;
     const remaining = Math.round((Date.parse(sub.end) - Date.parse(date)) / 86400000);
     return '<div class="renewal-row"><div class="queue-person">' + memberIdentity(name(sub.member)) + '<small>' + esc(plan(sub.plan)) + ' · ' + shortDate(sub.end) + '</small></div>' +
-      (payment ? '<span class="paid" title="Fee recorded">Paid</span>' : btn('Pay', 'pay', sub.id, 'pay')) +
+      (settled ? '<span class="paid" title="Fee recorded">Paid</span>' : btn('Pay', 'pay', sub.id, 'pay')) +
       '<span class="days">' + (remaining === 0 ? 'Today' : remaining + ' ' + (remaining === 1 ? 'day' : 'days')) + '</span>' + btn('Renew', 'renew', sub.id) + '</div>';
   }).join('');
-  const unpaid = state.subscriptions.filter(sub => !paid(sub.id)).length;
+  const unpaid = state.subscriptions.filter(sub => balance(sub) > 0).length;
   const allTimeTotals = totalsByCurrency(state.payments);
   const matchesAllTime = allTimeTotals.size === periodTotals.size
     && [...allTimeTotals.entries()].every(([cur, val]) => Math.abs((periodTotals.get(cur) || 0) - val) < 0.005);
@@ -236,15 +238,15 @@ function records() {
     }
     case 'Memberships': {
       const values = ['Active','Expiring','Expired','Upcoming','Unpaid'];
-      const list = state.subscriptions.filter(sub => !route.filter || (route.filter === 'Unpaid' ? !paid(sub.id) : status(sub,refDate) === route.filter))
+      const list = state.subscriptions.filter(sub => !route.filter || (route.filter === 'Unpaid' ? balance(sub) > 0 : status(sub,refDate) === route.filter))
         .sort((a,b) => b.start.localeCompare(a.start));
       return hero('Memberships','Start or renew a subscription\nand review its payment status.',btn('New subscription','new-subscription')) +
         sections('Memberships') +
         directory('subscriptions',filter('Subscription status filter','All statuses',values),
           ['Member','Plan','Term','Start','Expiry',badge('Status'),number('Fee'),badge('Payment'),actionColumn('Actions')],list,sub =>
             [esc(name(sub.member)),esc(plan(sub.plan)),termName(byId('plans',sub.plan)?.months),dateText(sub.start,s,'compact'),dateText(sub.end,s,'compact'),
-              chip(status(sub,refDate)),money(sub.fee,sub.currency,s),chip(paid(sub.id) ? 'Paid' : 'Unpaid'),
-              btn('Details','subscription',sub.id) + btn('Renew','renew',sub.id) + (!paid(sub.id) ? btn('Record payment','pay',sub.id) : '')],
+              chip(status(sub,refDate)),money(sub.fee,sub.currency,s),chip(paymentStatus(sub)),
+              btn('Details','subscription',sub.id) + btn('Renew','renew',sub.id) + (balance(sub) > 0 ? btn('Record payment','pay',sub.id) : '')],
           'Expiry alert window: 7 days');
     }
     case 'Payments': {
@@ -367,7 +369,7 @@ function reportsView() {
       rep.planBreakdown.map(r => [esc(r.plan.name), termName(r.plan.months), money(r.plan.fee, r.plan.currency, s), String(r.starts), String(r.activeSubs), String(r.unpaid), moneyTotals(r.collected, s)])));
   } else if (reportState.tab === 'renewals') {
     detailHtml = panel('Current renewal & unpaid pipeline (as of today)', table(['Member', 'Plan', 'End date', badge('Current status'), number('Fee'), badge('Payment')],
-      rep.renewals.map(sub => [esc(name(sub.member)), esc(plan(sub.plan)), dateText(sub.end, s), status(sub, refDate), money(sub.fee, sub.currency, s), paid(sub.id) ? 'Paid' : 'Unpaid'])));
+      rep.renewals.map(sub => [esc(name(sub.member)), esc(plan(sub.plan)), dateText(sub.end, s), status(sub, refDate), money(sub.fee, sub.currency, s), paymentStatus(sub)])));
   } else {
     detailHtml = panel('Payment & tax ledger', paymentTable(rep.filteredPayments));
   }
@@ -523,19 +525,36 @@ function subscriptionForm(old) {
 }
 
 function recordPayment(id) {
-  const unpaid = state.subscriptions.filter(sub => !paid(sub.id));
+  const unpaid = state.subscriptions.filter(sub => balance(sub) > 0);
   if (!unpaid.length) { show('Record fee', '<p>All subscription fees have been recorded.</p>'); return; }
   const d = activeToday();
-  form('Record fee', select('subscription', 'Subscription', unpaid.map(sub => [sub.id, name(sub.member) + ' · ' + plan(sub.plan) + ' · ' + dateText(sub.start, state.settings) + ' · ' + money(sub.fee, sub.currency, state.settings)]), unpaid.find(sub => sub.id === id)?.id, 'Choose a subscription') +
+  form('Record fee', select('subscription', 'Subscription', unpaid.map(sub => [sub.id, name(sub.member) + ' · ' + plan(sub.plan) + ' · ' + dateText(sub.start, state.settings) + ' · ' + money(balance(sub), sub.currency, state.settings) + ' due']), unpaid.find(sub => sub.id === id)?.id, 'Choose a subscription') +
     input('date', 'Payment date', d, 'date', 'required max="' + d + '"') +
-    select('method', 'Payment method', methods.map(m => [m, m]), state.settings.method), 'Save payment', data => {
+    select('method', 'Payment method', methods.map(m => [m, m]), state.settings.method) +
+    input('amount', 'Amount received', '', 'text', 'inputmode="decimal" placeholder="Full balance if blank"'), 'Save payment', data => {
     const subscription = byId('subscriptions', data.get('subscription'));
-    if (paid(subscription.id)) throw Error('A payment is already recorded.');
+    const due = balance(subscription);
+    const currency = subscription.currency || state.settings.currency;
+    const digits = CURRENCIES[currency]?.decimals ?? 2;
+    const raw = data.get('amount').trim();
+    const decimal = new Intl.NumberFormat(state.settings.locale).formatToParts(1.1)
+      .find(part => part.type === 'decimal')?.value ?? '.';
+    const text = decimal === '.' ? raw : raw.replace(decimal, '.');
+    const parts = text.split('.');
+    if (raw && (!/^[0-9]+(?:\.[0-9]+)?$/.test(text) || (parts[1]?.length ?? 0) > digits)) {
+      throw Error('Enter a valid amount in ' + currency + '.');
+    }
+    const amount = raw ? Number(text) : due;
+    if (!(amount > 0 && amount <= due)) throw Error('Enter an amount up to the balance due.');
     const paidOn = data.get('date');
+    const member = byId('members', subscription.member);
+    if (!member || paidOn > d || (member.joinedOn && paidOn < member.joinedOn)) {
+      throw Error('Choose a payment date between the joining date and today.');
+    }
     const receiptCode = nextReceiptCode(state.payments, state.settings, paidOn);
     const record = {
       id: crypto.randomUUID(), receiptCode, subscription: subscription.id,
-      amount: subscription.fee, currency: subscription.currency || state.settings.currency,
+      amount, currency,
       date: paidOn, method: data.get('method')
     };
     change('Payment recorded · ' + name(subscription.member), 'Payments', record.id, draft => draft.payments.push(record));
@@ -663,8 +682,12 @@ function settings() {
 
 function subscriptionDetails(s) {
   show('Subscription · ' + name(s.member), '<p>' + esc(plan(s.plan)) + ' · ' + dateText(s.start, state.settings) + ' – ' + dateText(s.end, state.settings) +
-    '</p><p>' + status(s, activeToday()) + ' · ' + (paid(s.id) ? 'Paid' : 'Unpaid') + '</p><div class="tools">' +
-    (paid(s.id) ? btn('Receipt', 'receipt', paid(s.id).id) : btn('Pay', 'pay', s.id, 'pay')) + btn('Renew', 'renew', s.id) + '</div>');
+    '</p><p>' + status(s, activeToday()) + ' · ' + paymentStatus(s) + '</p><p>Balance due ' +
+    money(balance(s), s.currency, state.settings) + '</p><div class="tools">' +
+    (balance(s) > 0 ? btn('Pay', 'pay', s.id, 'pay') : '') +
+    state.payments.filter(p => p.subscription === s.id)
+      .map(p => btn(p.receiptCode || 'Receipt', 'receipt', p.id)).join('') +
+    btn('Renew', 'renew', s.id) + '</div>');
 }
 
 function search() {

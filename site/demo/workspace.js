@@ -131,6 +131,14 @@ export function money(amount, currencyCode, settings = DEFAULT_SETTINGS) {
   }).format(num);
 }
 
+export function paymentBalance(subscription, payments) {
+  const digits = CURRENCIES[subscription.currency]?.decimals ?? 2;
+  const units = 10 ** digits;
+  const collected = payments.reduce((sum, payment) => payment.subscription === subscription.id
+    ? sum + Math.round(Number(payment.amount) * units) : sum, 0);
+  return Math.max(0, Math.round(Number(subscription.fee) * units) - collected) / units;
+}
+
 export function totalsByCurrency(payments) {
   const map = new Map();
   for (const p of payments) {
@@ -414,7 +422,7 @@ export function previewCsvMembers(table, state, mapping) {
 }
 
 export function businessReport(state, from, through, refToday) {
-  const paidSet = new Set(state.payments.map(p => p.subscription));
+  const due = subscription => paymentBalance(subscription, state.payments) > 0;
   const filteredPayments = state.payments
     .filter(p => (!from || p.date >= from) && (!through || p.date <= through))
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -430,17 +438,17 @@ export function businessReport(state, from, through, refToday) {
   const planBreakdown = state.plans.map(plan => {
     const starts = state.subscriptions.filter(s => s.plan === plan.id && (!from || s.start >= from) && (!through || s.start <= through)).length;
     const activeSubs = state.subscriptions.filter(s => s.plan === plan.id && ['Active', 'Expiring'].includes(status(s, refToday))).length;
-    const unpaid = state.subscriptions.filter(s => s.plan === plan.id && !paidSet.has(s.id)).length;
+    const unpaid = state.subscriptions.filter(s => s.plan === plan.id && due(s)).length;
     const planPayments = filteredPayments.filter(p => state.subscriptions.find(s => s.id === p.subscription)?.plan === plan.id);
     return { plan, starts, activeSubs, unpaid, collected: totalsByCurrency(planPayments) };
   });
-  const openUnpaid = state.subscriptions.filter(s => !paidSet.has(s.id) && state.members.some(m => m.id === s.member));
+  const openUnpaid = state.subscriptions.filter(s => due(s) && state.members.some(m => m.id === s.member));
   const renewals = state.members.map(m => displaySubscription(state,m.id,refToday))
-    .filter(s => s && (['Expiring', 'Expired'].includes(status(s, refToday)) || !paidSet.has(s.id)))
+    .filter(s => s && (['Expiring', 'Expired'].includes(status(s, refToday)) || due(s)))
     .sort((a, b) => a.end.localeCompare(b.end));
   return {
     filteredPayments, collected, methodBreakdown, planBreakdown, renewals,
     unpaidCount: openUnpaid.length,
-    unpaidTotals: totalsByCurrency(openUnpaid.map(s => ({amount:s.fee,currency:s.currency})))
+    unpaidTotals: totalsByCurrency(openUnpaid.map(s => ({amount:paymentBalance(s, state.payments),currency:s.currency})))
   };
 }
