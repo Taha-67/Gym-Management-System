@@ -10,7 +10,7 @@ import java.util.UUID;
 
 public record Membership(UUID id, UUID memberId, String memberName, UUID planId, String planName,
                          Plan.Term term, BigDecimal fee, LocalDate start, LocalDate end,
-                         String currencyCode, List<Hold> holds, LocalDate cancelledOn) implements Serializable {
+                         String currencyCode, List<Hold> holds, LocalDate cancelledOn, BigDecimal discount) implements Serializable {
     public static final int EXPIRY_WINDOW_DAYS = 7;
 
     public enum Status {
@@ -38,6 +38,8 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
     public Membership {
         currencyCode = normalizeCurrency(currencyCode);
         holds = holds == null ? List.of() : List.copyOf(holds);
+        discount = discount == null ? BigDecimal.ZERO : discount;
+        if (discount.signum() < 0) throw new IllegalArgumentException("Discount must not be negative.");
         for (Hold hold : holds) {
             if (hold.from().isBefore(start) || hold.through().isAfter(end)) {
                 throw new IllegalArgumentException("Freeze dates must be inside the subscription term.");
@@ -50,19 +52,19 @@ public record Membership(UUID id, UUID memberId, String memberName, UUID planId,
 
     public Membership(UUID id, UUID memberId, String memberName, UUID planId, String planName,
                       Plan.Term term, BigDecimal fee, LocalDate start, LocalDate end, String currencyCode) {
-        this(id, memberId, memberName, planId, planName, term, fee, start, end, currencyCode, List.of(), null);
+        this(id, memberId, memberName, planId, planName, term, fee, start, end, currencyCode, List.of(), null, BigDecimal.ZERO);
     }
 
     public Membership withHold(Hold hold) {
         var updated = new java.util.ArrayList<>(holds);
         updated.add(hold);
         return new Membership(id, memberId, memberName, planId, planName, term, fee, start, end,
-                currencyCode, updated, cancelledOn);
+                currencyCode, updated, cancelledOn, discount);
     }
 
     public Membership cancelled(LocalDate date) {
         return new Membership(id, memberId, memberName, planId, planName, term, fee, start, end,
-                currencyCode, holds, date);
+                currencyCode, holds, date, discount);
     }
 
     public LocalDate accessEnd() {

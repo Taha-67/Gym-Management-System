@@ -231,6 +231,28 @@ class GymServiceTest {
     }
 
     @Test
+    void authorizedDiscountsSnapshotTheAgreedFeeForEachTerm() throws Exception {
+        UUID member = member("Synthetic Member", "0000000001");
+        UUID plan = plan();
+        var discount = new BigDecimal("99.50");
+        service.setAccessGuard(scope -> {
+            if (scope == GymService.AccessScope.OWNER) throw new GymException("Owner required.");
+        });
+        assertThrows(GymException.class, () -> service.startMembership(member, plan, TODAY, discount, "desk"));
+        service = reopen();
+        assertThrows(GymException.class, () -> service.startMembership(member, plan, TODAY, new BigDecimal("1500"), "owner"));
+        service.startMembership(member, plan, TODAY, discount, "owner");
+        Membership term = reopen().data().memberships().getFirst();
+        assertEquals(discount, term.discount());
+        assertEquals(new BigDecimal("1400.00"), term.fee());
+        service.recordPayment(term.id(), TODAY, Payment.Method.CASH);
+        service.renewMembership(term.id(), plan);
+        var persisted = reopen().data();
+        assertEquals(new BigDecimal("1400.00"), persisted.payments().getFirst().amount());
+        assertEquals(new BigDecimal("1499.50"), persisted.memberships().getLast().fee());
+    }
+
+    @Test
     void adjustmentsAreOwnerOnlyAndPreserveReceiptsWhileReopeningTheBalance() throws Exception {
         service.startMembership(member("Synthetic Member", "0000000001"), plan(), TODAY);
         Membership term = service.data().memberships().getFirst();

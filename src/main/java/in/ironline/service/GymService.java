@@ -180,7 +180,13 @@ public final class GymService {
     }
 
     public void startMembership(UUID memberId, UUID planId, LocalDate start) throws GymException, IOException {
-        change(draft -> addTerm(draft, member(draft, memberId), plan(draft, planId), start, false, ""));
+        startMembership(memberId, planId, start, BigDecimal.ZERO, "");
+    }
+
+    public void startMembership(UUID memberId, UUID planId, LocalDate start, BigDecimal discount, String actor)
+            throws GymException, IOException {
+        change(discountScope(discount), draft ->
+                addTerm(draft, member(draft, memberId), plan(draft, planId), start, false, actor, discount));
     }
 
     public void renewMembership(UUID membershipId, UUID planId) throws GymException, IOException {
@@ -188,7 +194,12 @@ public final class GymService {
     }
 
     public void renewMembership(UUID membershipId, UUID planId, String actor) throws GymException, IOException {
-        change(draft -> {
+        renewMembership(membershipId, planId, BigDecimal.ZERO, actor);
+    }
+
+    public void renewMembership(UUID membershipId, UUID planId, BigDecimal discount, String actor)
+            throws GymException, IOException {
+        change(discountScope(discount), draft -> {
             Membership previous = membership(draft, membershipId);
             Member member = member(draft, previous.memberId());
             Membership latest = draft.memberships.stream().filter(term -> term.memberId().equals(member.id()))
@@ -196,7 +207,7 @@ public final class GymService {
             if (!latest.id().equals(previous.id())) {
                 throw new GymException("Select this member’s latest membership to renew.");
             }
-            addTerm(draft, member, plan(draft, planId), renewalStart(latest, today()), true, actor);
+            addTerm(draft, member, plan(draft, planId), renewalStart(latest, today()), true, actor, discount);
         });
     }
 
@@ -234,7 +245,15 @@ public final class GymService {
         return previous.accessEnd().isBefore(today) ? today : previous.accessEnd().plusDays(1);
     }
 
-    private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal, String actor) throws GymException {
+    private static AccessScope discountScope(BigDecimal discount) {
+        return discount != null && discount.signum() != 0 ? AccessScope.OWNER : AccessScope.FRONT_DESK;
+    }
+
+    private void addTerm(Draft draft, Member member, Plan plan, LocalDate start, boolean renewal,
+                         String actor, BigDecimal requestedDiscount) throws GymException {
+        BigDecimal discount = Money.validateFee(requestedDiscount, plan.currencyCode());
+        if (discount.compareTo(plan.fee()) > 0) throw new GymException("Discount cannot exceed the plan fee.");
+        if (discount.signum() > 0) required(actor, "Owner", 100);
         if (!plan.offered()) throw new GymException("Choose a plan that is currently offered.");
         if (start == null || start.isBefore(member.joinedOn()) || start.isAfter(today().plusYears(10))) {
             throw new GymException("Choose a start date between the member’s joining date and ten years from today.");
@@ -244,10 +263,13 @@ public final class GymService {
                 && !term.accessEnd().isBefore(term.start()) && !term.accessEnd().isBefore(start) && !term.start().isAfter(end));
         if (overlaps) throw new GymException("These dates overlap the member’s existing membership. Use Renew to extend it.");
         Membership added = new Membership(UUID.randomUUID(), member.id(), member.name(),
-                plan.id(), plan.name(), plan.term(), plan.fee(), start, end, plan.currencyCode());
+                plan.id(), plan.name(), plan.term(), plan.fee().subtract(discount), start, end, plan.currencyCode(),
+                List.of(), null, discount);
         draft.memberships.add(added);
         draft.log(MEMBERSHIP, renewal ? "Membership renewed" : "Membership created",
-                member.name() + " · " + plan.name() + (actor.isBlank() ? "" : " · " + actor), added.id());
+                member.name() + " · " + plan.name()
+                        + (discount.signum() == 0 ? "" : " · Discount " + discount.toPlainString() + " " + plan.currencyCode())
+                        + (actor.isBlank() ? "" : " · " + actor), added.id());
     }
 
     public void recordPayment(UUID membershipId, LocalDate date, Payment.Method method)

@@ -512,6 +512,10 @@ final class Forms {
         ComboBox<Plan> plan = planChoices(plans);
         DatePicker start = Ui.date(shell.today());
         start.setId("subscription-start");
+        TextField discount = text("subscription-discount", "", "Optional amount in plan currency");
+        VBox discountField = field("Discount", discount);
+        discountField.setVisible(app.canManageWorkspace());
+        discountField.setManaged(discountField.isVisible());
         Label preview = Ui.wrapped("", "preview");
         Runnable refresh = () -> {
             try {
@@ -526,11 +530,13 @@ final class Forms {
         form("Start subscription", "Set the member, plan and first day of access.",
                 "Start subscription", member, () -> {
                     UUID memberId = selected(member, "Choose a member.").id();
-                    UUID planId = selected(plan, "Choose a plan.").id();
+                    Plan selectedPlan = selected(plan, "Choose a plan.");
                     LocalDate date = Ui.readDate(start);
-                    return () -> service().startMembership(memberId, planId, date);
+                    BigDecimal reduction = readDiscount(discount, selectedPlan);
+                    return () -> service().startMembership(memberId, selectedPlan.id(), date, reduction,
+                            reduction.signum() == 0 ? "" : app.ownerActor());
                 }, "Subscription started.", field("Member", member), field("Plan", plan),
-                field("Start date", start), preview);
+                field("Start date", start), discountField, preview);
     }
 
     void membershipDetails(Membership term, GymOverview view) {
@@ -546,6 +552,7 @@ final class Forms {
                 factChip("Payment", view.paymentStatus(term),
                         view.balance(term).signum() > 0 ? "chip-expiring" : "chip-active"));
 
+        if (term.discount().signum() > 0) facts.getChildren().add(fact("Discount", money(term.discount(), term.currencyCode())));
         if (term.cancelledOn() != null) facts.getChildren().add(fact("Cancelled on", date(term.cancelledOn())));
         if (!term.holds().isEmpty()) {
             facts.getChildren().add(list("Freeze history", term.holds().stream()
@@ -607,10 +614,21 @@ final class Forms {
         LocalDate begins = GymService.renewalStart(term, shell.today());
         Label preview = Ui.wrapped(termPreview(plan.getValue(), begins), "preview");
         plan.valueProperty().addListener((property, old, value) -> preview.setText(termPreview(value, begins)));
+        TextField discount = text("renewal-discount", "", "Optional amount in plan currency");
+        VBox discountField = field("Discount", discount);
+        discountField.setVisible(app.canManageWorkspace());
+        discountField.setManaged(discountField.isVisible());
         form("Renew subscription", "Member: " + view.memberName(term), "Renew subscription", plan, () -> {
-            UUID planId = selected(plan, "Choose a plan.").id();
-            return () -> service().renewMembership(term.id(), planId);
-        }, "Subscription renewed.", field("Plan", plan), fact("New start", date(begins)), preview);
+            Plan selectedPlan = selected(plan, "Choose a plan.");
+            BigDecimal reduction = readDiscount(discount, selectedPlan);
+            return () -> service().renewMembership(term.id(), selectedPlan.id(), reduction,
+                    reduction.signum() == 0 ? "" : app.ownerActor());
+        }, "Subscription renewed.", field("Plan", plan), fact("New start", date(begins)), discountField, preview);
+    }
+
+    private BigDecimal readDiscount(TextField field, Plan plan) throws GymException {
+        return field.getText().isBlank() ? BigDecimal.ZERO
+                : Money.parseFee(field.getText(), plan.currencyCode(), app.settings().locale());
     }
 
     void payment(Membership current) {
