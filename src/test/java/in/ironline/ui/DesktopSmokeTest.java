@@ -875,7 +875,7 @@ class DesktopSmokeTest {
         fill("#member-name", "Mina Example");
         fill("#member-phone", "bad number");
         fireDialog();
-        await(() -> "Enter a 10-digit phone number or an international number with +country code.".equals(error()));
+        await(() -> "Enter 7 to 15 digits, including the country code after + for international numbers.".equals(error()));
         assertEquals(0, fx(() -> app.service().data().members().size()));
         await(() -> hasNodeFocus(dialog().getScene(), dialog().lookup("#form-error")));
         captureScene(dialog().getScene(), evidence.resolve("member-validation.png"));
@@ -987,14 +987,29 @@ class DesktopSmokeTest {
         press("#page-primary");
         choose("#payment-membership", 0);
         choose("#payment-method", Payment.Method.UPI.ordinal());
+        fill("#payment-amount", "249.50");
         captureScene(dialog().getScene(), evidence.resolve("payment-form.png"));
         fireDialog();
+        awaitNotice("Payment recorded.");
+        fx(() -> {
+            var data = app.service().data();
+            var paidTerm = data.memberships().stream()
+                    .filter(term -> term.id().equals(data.payments().getFirst().membershipId())).findFirst().orElseThrow();
+            assertEquals("Part paid", new GymOverview(data, app.service().today()).paymentStatus(paidTerm));
+            assertEquals(new BigDecimal("249.50"), data.payments().getFirst().amount());
+            return null;
+        });
+        press("#page-primary");
+        choose("#payment-membership", 0);
+        choose("#payment-method", Payment.Method.CASH.ordinal());
+        fireDialog();
+        await(() -> app.service().data().payments().size() == 2);
         awaitNotice("Payment recorded.");
         fx(() -> {
             assertEquals(new BigDecimal("1249.50"), new GymOverview(app.service().data(), app.service().today()).revenue());
             ComboBox<?> method = root("#record-filter", ComboBox.class);
             method.getSelectionModel().select(1);
-            assertTrue(root("#records-table", TableView.class).getItems().isEmpty());
+            assertEquals(1, root("#records-table", TableView.class).getItems().size());
             method.getSelectionModel().select(2);
             assertEquals(1, root("#records-table", TableView.class).getItems().size());
             return null;
@@ -1015,7 +1030,7 @@ class DesktopSmokeTest {
             assertEquals("Mina Edited", data.members().getFirst().name());
             assertEquals(data.trainers().getFirst().id(), data.members().getFirst().trainerId());
             assertEquals(2, data.memberships().size());
-            assertEquals(1, data.payments().size());
+            assertEquals(2, data.payments().size());
             return null;
         });
         press("#nav-trainers");
@@ -1043,7 +1058,7 @@ class DesktopSmokeTest {
         fireDialog();
         awaitNotice("Member removed.");
         assertTrue(fx(() -> app.service().data().members().isEmpty()));
-        assertEquals(1, fx(() -> app.service().data().payments().size()));
+        assertEquals(2, fx(() -> app.service().data().payments().size()));
     }
 
     private void open(Path directory) throws Exception {
