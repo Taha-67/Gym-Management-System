@@ -354,6 +354,17 @@ public final class GymApp extends Application {
 
     boolean liveLocked() { return liveLocked; }
 
+    boolean canManageWorkspace() {
+        return demo || (activeSession != null && activeSession.staff().role() == in.ironline.persistence.OperationsStore.Role.OWNER);
+    }
+
+    String ownerActor() throws IOException, in.ironline.model.GymException {
+        if (demo) return "Demo owner";
+        var session = activeSession;
+        operations.requireOwnerAccess(session);
+        return session.staff().username();
+    }
+
     void requireOwnerOperation() throws IOException, in.ironline.model.GymException {
         if (!demo) operations.requireScope(activeSession, true);
     }

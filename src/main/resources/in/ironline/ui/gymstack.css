@@ -1173,3 +1173,5 @@
     -fx-border-radius: 12;
     -fx-padding: 12;
 }
+
+.collection-bar.adjustment-bar { -fx-fill: -warning; }

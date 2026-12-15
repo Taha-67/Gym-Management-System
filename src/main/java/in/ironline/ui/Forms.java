@@ -558,7 +558,7 @@ final class Forms {
         if (memberExists && view.terms(term.memberId()).getFirst().id().equals(term.id())) {
             quick.getChildren().add(detailAction(dlg, "Renew subscription", Glyph.RENEW, "", () -> renew(term)));
         }
-        if (memberExists && term.cancelledOn() == null && !shell.today().isAfter(term.end())) {
+        if (app.canManageWorkspace() && memberExists && term.cancelledOn() == null && !shell.today().isAfter(term.end())) {
             quick.getChildren().addAll(
                     detailAction(dlg, "Freeze access", null, "", () -> freezeMembership(term)),
                     detailAction(dlg, "Cancel subscription", null, "", () -> confirm("Cancel subscription?",
@@ -658,6 +658,21 @@ final class Forms {
                 field("Amount received", received), amount);
     }
 
+    private void adjustPayment(Payment original) {
+        ComboBox<Payment.AdjustmentKind> kind = Ui.choice(List.of(Payment.AdjustmentKind.values()),
+                "Choose an adjustment", Object::toString);
+        TextField amount = text("adjustment-amount", "", "Amount");
+        TextField reason = text("adjustment-reason", "", "Reason for the ledger");
+        form("Adjust " + original.receiptNumber(),
+                "This records a separate entry and reopens the balance by the adjustment amount. Return funds separately for a refund.",
+                "Record adjustment", kind, () -> {
+                    Payment.AdjustmentKind selected = selected(kind, "Choose refund or correction.");
+                    BigDecimal reduction = Money.parseFee(amount.getText(), original.currencyCode(), app.settings().locale());
+                    String explanation = reason.getText();
+                    return () -> service().adjustPayment(original.id(), selected, reduction, explanation, app.ownerActor());
+                }, "Adjustment recorded.", field("Type", kind), field("Amount", amount), field("Reason", reason));
+    }
+
     void paymentDetails(Payment payment) {
         VBox facts = new VBox(0,
                 fact("Member", payment.memberName()),
@@ -666,7 +681,11 @@ final class Forms {
                 fact("Method", payment.method().toString()),
                 fact("Currency", payment.currencyCode()),
                 fact("Amount", money(payment.amount(), payment.currencyCode())));
-        Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), "Recorded payment", facts);
+        if (payment.adjustment() != null) {
+            facts.getChildren().addAll(fact("Original receipt", payment.adjustment().originalReceipt()),
+                    fact("Reason", payment.adjustment().reason()), fact("Recorded by", payment.adjustment().recordedBy()));
+        }
+        Dialog<ButtonType> dlg = createDetailDialog(payment.receiptNumber(), payment.entryLabel(), facts);
         Button pdfBtn = Ui.button("Save PDF receipt", Glyph.PAYMENTS, "primary",
                 () -> shell.receiptPdf(payment, dlg.getDialogPane().getScene().getWindow()));
         pdfBtn.setId("receipt-save-pdf");
@@ -677,6 +696,10 @@ final class Forms {
                 () -> shell.receipt(payment, dlg.getDialogPane().getScene().getWindow()));
         txtBtn.setId("receipt-save-text");
         FlowPane quick = detailActions(pdfBtn, printBtn, txtBtn);
+        if (payment.adjustment() == null && app.canManageWorkspace()) {
+            quick.getChildren().add(detailAction(dlg, "Record adjustment", null, "",
+                    () -> adjustPayment(payment)));
+        }
         facts.getChildren().add(quick);
         dlg.show();
     }

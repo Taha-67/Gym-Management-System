@@ -290,6 +290,36 @@ public final class GymService {
         });
     }
 
+    public void adjustPayment(UUID originalId, Payment.AdjustmentKind kind, BigDecimal amount, String reason,
+                              String actor) throws GymException, IOException {
+        change(AccessScope.OWNER, draft -> {
+            Payment original = draft.payments.stream().filter(payment -> payment.id().equals(originalId))
+                    .filter(payment -> payment.adjustment() == null).findFirst()
+                    .orElseThrow(() -> new GymException("Choose an original payment receipt."));
+            if (kind == null) throw new GymException("Select refund or correction.");
+            String explanation = required(reason, "Reason", 180);
+            String recordedBy = required(actor, "Owner", 100);
+            LocalDate date = today();
+            if (date.isBefore(original.paidOn())) throw new GymException("Check the workspace date before recording an adjustment.");
+            BigDecimal prior = draft.payments.stream().filter(payment -> payment.adjustment() != null
+                            && originalId.equals(payment.adjustment().originalId()))
+                    .map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal reduction = Money.validateFee(amount, original.currencyCode());
+            if (reduction.signum() <= 0 || reduction.compareTo(original.amount().add(prior)) > 0) {
+                throw new GymException("Enter a positive amount up to the remaining value of the original receipt.");
+            }
+            WorkspaceSettings current = settings();
+            String receipt = nextReceiptNumber(draft.payments, store.receiptHighWaterMarks(), current, date);
+            Payment.Adjustment adjustment = new Payment.Adjustment(originalId, original.receiptNumber(),
+                    kind, explanation, recordedBy);
+            Payment entry = new Payment(UUID.randomUUID(), original.membershipId(), original.memberName(),
+                    original.planName(), reduction.negate(), date, original.method(), original.currencyCode(),
+                    receipt, original.receiptSnapshot(), adjustment);
+            draft.payments.add(entry);
+            draft.log(PAYMENT, kind + " recorded", receipt + " · " + original.receiptNumber() + " · " + recordedBy, entry.id());
+        });
+    }
+
     @FunctionalInterface
     public interface BatchMutation {
         GymData apply(GymData current) throws GymException, IOException;

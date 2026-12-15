@@ -10,7 +10,7 @@ import java.util.UUID;
 public record Payment(UUID id, UUID membershipId, String memberName, String planName,
                       BigDecimal amount, LocalDate paidOn, Method method,
                       String currencyCode, String receiptCode,
-                      ReceiptSnapshot receiptSnapshot) implements Serializable {
+                      ReceiptSnapshot receiptSnapshot, Adjustment adjustment) implements Serializable {
     public enum Method {
         CASH("Cash"), UPI("UPI"), CARD("Card"), TRANSFER("Bank transfer");
 
@@ -20,10 +20,41 @@ public record Payment(UUID id, UUID membershipId, String memberName, String plan
         @Override public String toString() { return label; }
     }
 
+    public enum AdjustmentKind {
+        REFUND("Refund"), CORRECTION("Correction");
+        private final String label;
+        AdjustmentKind(String label) { this.label = label; }
+        @Override public String toString() { return label; }
+    }
+
+    public record Adjustment(UUID originalId, String originalReceipt, AdjustmentKind kind,
+                             String reason, String recordedBy) implements Serializable {
+        public Adjustment {
+            java.util.Objects.requireNonNull(originalId);
+            java.util.Objects.requireNonNull(kind);
+            if (originalReceipt == null || originalReceipt.isBlank() || reason == null || reason.isBlank()
+                    || recordedBy == null || recordedBy.isBlank()) {
+                throw new IllegalArgumentException("An adjustment requires the original receipt, reason and owner.");
+            }
+        }
+    }
+
     public Payment {
         currencyCode = normalizeCurrency(currencyCode);
         receiptCode = receiptCode == null ? "" : receiptCode.strip();
+        if (adjustment != null && (amount.signum() >= 0 || receiptCode.isEmpty())) {
+            throw new IllegalArgumentException("An adjustment requires a negative amount and its own receipt.");
+        }
     }
+
+    public Payment(UUID id, UUID membershipId, String memberName, String planName,
+                   BigDecimal amount, LocalDate paidOn, Method method, String currencyCode,
+                   String receiptCode, ReceiptSnapshot receiptSnapshot) {
+        this(id, membershipId, memberName, planName, amount, paidOn, method, currencyCode,
+                receiptCode, receiptSnapshot, null);
+    }
+
+    public String entryLabel() { return adjustment == null ? "Payment" : adjustment.kind().toString(); }
 
     /** Backwards-compatible v1.x constructor preserving INR currency and UUID-derived receipt fallback. */
     public Payment(UUID id, UUID membershipId, String memberName, String planName,
@@ -40,7 +71,7 @@ public record Payment(UUID id, UUID membershipId, String memberName, String plan
 
     public Payment withReceiptSnapshot(ReceiptSnapshot snapshot) {
         return new Payment(id, membershipId, memberName, planName, amount, paidOn, method,
-                currencyCode, receiptCode, snapshot);
+                currencyCode, receiptCode, snapshot, adjustment);
     }
 
     public String receiptNumber() {

@@ -71,18 +71,22 @@ public final class Reports {
             if (!branchLoc.isBlank()) out.append(" · ").append(branchLoc);
             out.append('\n');
             if (demo) out.append("Demo workspace · sample data\n");
-            out.append("Membership fee receipt\n").append("-".repeat(48)).append('\n');
+            out.append(payment.adjustment() == null ? "Membership fee receipt\n" : payment.entryLabel() + " receipt\n").append("-".repeat(48)).append('\n');
         } else {
             out.append("GymStack\n");
             if (demo) out.append("Demo workspace · sample data\n");
-            out.append("Membership fee receipt (Legacy pre-v1.4.0)\n").append("-".repeat(48)).append('\n');
+            out.append(payment.adjustment() == null ? "Membership fee receipt (Legacy pre-v1.4.0)\n" : payment.entryLabel() + " receipt\n").append("-".repeat(48)).append('\n');
         }
         out.append("Receipt       ").append(payment.receiptNumber()).append('\n')
                 .append("Payment ID    ").append(payment.id()).append('\n')
-                .append("Received on   ").append(date(payment.paidOn(), effective)).append('\n')
+                .append(payment.adjustment() == null ? "Received on   " : "Recorded on   ").append(date(payment.paidOn(), effective)).append('\n')
                 .append("Received from ").append(payment.memberName()).append('\n');
         if (snap != null && !snap.memberCode().isBlank()) {
             out.append("Member ID     ").append(snap.memberCode()).append('\n');
+        }
+        if (payment.adjustment() != null) {
+            out.append("Original receipt ").append(payment.adjustment().originalReceipt()).append('\n')
+                    .append("Reason           ").append(payment.adjustment().reason()).append('\n');
         }
         out.append("Membership    ").append(payment.planName());
         if (term != null) out.append(" · ").append(term.term());

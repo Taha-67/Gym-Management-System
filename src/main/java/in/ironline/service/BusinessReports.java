@@ -228,11 +228,15 @@ public final class BusinessReports {
                             r.currencyCode(), r.fee().toPlainString(), r.balance().toPlainString())).toList(),
                     true);
             case LEDGER -> CsvCodec.write(
-                    List.of("Receipt", "Paid On", "Member", "Plan", "Method", "Currency", "Amount"),
+                    List.of("Receipt", "Recorded On", "Member", "Plan", "Method", "Currency", "Amount",
+                            "Entry", "Original Receipt", "Adjustment Reason", "Recorded By"),
                     snap.ledgerPayments().stream().map(p -> List.of(
                             p.receiptNumber(), Formats.date(p.paidOn(), effective),
                             p.memberName(), p.planName(), p.method().toString(),
-                            p.currencyCode(), p.amount().toPlainString())).toList(),
+                            p.currencyCode(), p.amount().toPlainString(), p.entryLabel(),
+                            p.adjustment() == null ? "" : p.adjustment().originalReceipt(),
+                            p.adjustment() == null ? "" : p.adjustment().reason(),
+                            p.adjustment() == null ? "" : p.adjustment().recordedBy())).toList(),
                     true);
         };
     }

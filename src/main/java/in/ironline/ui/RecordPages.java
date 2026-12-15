@@ -258,7 +258,7 @@ final class RecordPages {
         rows.columns(Ui.column("RECEIPT", 140, Payment::receiptNumber, text -> text, "primary-cell"),
                 Ui.textColumn("MEMBER", 180, Payment::memberName),
                 Ui.textColumn("PLAN", 144, Payment::planName), date,
-                Ui.column("METHOD", 119, Payment::method, Object::toString, ""),
+                Ui.column("METHOD", 119, p -> p.adjustment() == null ? p.method().toString() : p.entryLabel(), Object::toString, ""),
                 Ui.column("AMOUNT", 112, payment -> money(payment.amount(), payment.currencyCode()), value -> value, "numeric-cell"));
         rows.defaultSort(date, TableColumn.SortType.DESCENDING);
         rows.details(shell.forms()::paymentDetails);

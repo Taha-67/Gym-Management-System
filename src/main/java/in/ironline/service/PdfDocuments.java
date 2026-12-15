@@ -172,7 +172,7 @@ public final class PdfDocuments {
                         Messages.get("receipt.paymentId", locale),
                         payment.id().toString().substring(0, 13).toUpperCase(Locale.ROOT), unsupported);
                 keyVal(cs, fonts, rightCardX, rightEdge, y - 86,
-                        "Status", "PAID", unsupported);
+                        "Entry", payment.entryLabel().toUpperCase(Locale.ROOT), unsupported);
 
                 y = cardBottom - 26;
 
@@ -213,8 +213,13 @@ public final class PdfDocuments {
                 fillRect(cs, totalX, y - totalH, totalW, totalH, PAID_BG);
                 strokeRect(cs, totalX, y - totalH, totalW, totalH, PAID_BORDER);
                 drawText(cs, fonts.semiBold, 10, new Color(36, 92, 60), totalX + 14, y - 26,
-                        Messages.get("receipt.totalPaid", locale), unsupported);
+                        payment.adjustment() == null ? Messages.get("receipt.totalPaid", locale) : "Adjustment amount", unsupported);
                 drawRightText(cs, fonts.semiBold, 14, INK, pageW - MARGIN - 14, y - 27, formattedAmount, unsupported);
+
+                if (payment.adjustment() != null) {
+                    drawText(cs, fonts.semiBold, 10, INK, MARGIN, y - totalH - 18,
+                            "Original receipt: " + payment.adjustment().originalReceipt(), unsupported);
+                }
 
                 // Footer & immutable snapshot message (never fabricate historical footer for legacy receipts)
                 float footerY = MARGIN + 62;

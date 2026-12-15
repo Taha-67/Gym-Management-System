@@ -52,7 +52,7 @@ final class Revenue {
         selected.setAlignment(Pos.CENTER_RIGHT);
         selected.setMinWidth(Region.USE_PREF_SIZE);
         HBox heading = Ui.row(8, Glyph.CHART.draw(18), Ui.label("Revenue overview", "section-title"));
-        HBox allTime = Ui.row(10, total, Ui.label("All-time revenue", "chart-period"));
+        HBox allTime = Ui.row(10, total, Ui.label("All-time net revenue", "chart-period"));
         ComboBox<Period> period = Ui.choice(List.of(Period.values()), "Revenue period", Period::toString);
         period.setId("revenue-period");
         period.setAccessibleText("Revenue period");

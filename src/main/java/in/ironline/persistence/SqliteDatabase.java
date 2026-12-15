@@ -29,7 +29,7 @@ final class SqliteDatabase {
     private static final byte[] SQLITE_HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
     private static final String CIPHER_NAME = "chacha20";
     static final int DEK_BYTES = 32;
-    static final int SCHEMA_VERSION = 7;
+    static final int SCHEMA_VERSION = 8;
     private static final String FORMAT_ID = "gymstack-sqlite";
     private static final java.util.regex.Pattern RECEIPT_SEQ_PATTERN =
             java.util.regex.Pattern.compile("^(.+-\\d{4})-(\\d+)$");
@@ -325,6 +325,7 @@ final class SqliteDatabase {
                     ensureColumn(conn, "memberships", "freeze_windows TEXT NOT NULL DEFAULT ''");
                     ensureColumn(conn, "memberships", "cancelled_on TEXT NULL");
                 }
+                if (fromVersion < 8) addAdjustmentColumns(conn);
                 syncReceiptSequences(conn, snap.data());
                 writeSettingsRow(conn, baseSettings);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
@@ -337,6 +338,14 @@ final class SqliteDatabase {
         } catch (SQLException failure) {
             throw new IOException("Schema upgrade failed cleanly. Original file was preserved. " + failure.getMessage(), failure);
         }
+    }
+
+    private static void addAdjustmentColumns(Connection conn) throws SQLException {
+        ensureColumn(conn, "payments", "adjustment_original_id TEXT NULL");
+        ensureColumn(conn, "payments", "adjustment_original_receipt TEXT NULL");
+        ensureColumn(conn, "payments", "adjustment_kind TEXT NULL");
+        ensureColumn(conn, "payments", "adjustment_reason TEXT NULL");
+        ensureColumn(conn, "payments", "adjustment_actor TEXT NULL");
     }
 
     private static void addV3Columns(Connection conn) throws SQLException {
@@ -512,7 +521,8 @@ final class SqliteDatabase {
                     || x.method() != y.method()
                     || !Objects.equals(x.currencyCode(), y.currencyCode())
                     || !Objects.equals(x.receiptCode(), y.receiptCode())
-                    || !Objects.equals(x.receiptSnapshot(), y.receiptSnapshot())) return false;
+                    || !Objects.equals(x.receiptSnapshot(), y.receiptSnapshot())
+                    || !Objects.equals(x.adjustment(), y.adjustment())) return false;
         }
         for (int i = 0; i < a.activity().size(); i++) {
             Activity x = a.activity().get(i), y = b.activity().get(i);
@@ -563,6 +573,13 @@ final class SqliteDatabase {
                             .append('|').append(rs.memberPhone()).append('|').append(rs.memberEmail()).append('|')
                             .append(rs.hasLogo() ? Base64.getEncoder().encodeToString(rs.logoBytes()) : "");
                 }
+                if (y.adjustment() != null) {
+                    Payment.Adjustment adjustment = y.adjustment();
+                    sb.append("|R|").append(adjustment.originalId()).append('|')
+                            .append(adjustment.originalReceipt()).append('|').append(adjustment.kind().name())
+                            .append('|').append(adjustment.reason().length()).append(':').append(adjustment.reason())
+                            .append('|').append(adjustment.recordedBy());
+                }
                 sb.append('\n');
             }
             for (Activity a : data.activity()) {
@@ -596,6 +613,7 @@ final class SqliteDatabase {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
                 createSchema(st);
+                addAdjustmentColumns(conn);
                 OperationsSchema.create(st);
                 st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
                 writeDataRows(conn, data);
@@ -835,8 +853,9 @@ final class SqliteDatabase {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO payments(sort_order, id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code, "
                         + "receipt_gym_name, receipt_branch, receipt_location, receipt_gym_phone, receipt_gym_email, receipt_tax_id, receipt_footer, receipt_logo_png, "
-                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot) "
-                        + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot, "
+                        + "adjustment_original_id, adjustment_original_receipt, adjustment_kind, adjustment_reason, adjustment_actor) "
+                        + "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
             int i = 0;
             for (Payment y : data.payments()) {
                 ps.setInt(1, i++);
@@ -878,6 +897,12 @@ final class SqliteDatabase {
                     ps.setString(21, "");
                     ps.setInt(22, 0);
                 }
+                Payment.Adjustment adjustment = y.adjustment();
+                ps.setString(23, adjustment == null ? null : adjustment.originalId().toString());
+                ps.setString(24, adjustment == null ? null : adjustment.originalReceipt());
+                ps.setString(25, adjustment == null ? null : adjustment.kind().name());
+                ps.setString(26, adjustment == null ? null : adjustment.reason());
+                ps.setString(27, adjustment == null ? null : adjustment.recordedBy());
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -1184,7 +1209,9 @@ final class SqliteDatabase {
         String paymentSql = version >= 4
                 ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code, "
                         + "receipt_gym_name, receipt_branch, receipt_location, receipt_gym_phone, receipt_gym_email, receipt_tax_id, receipt_footer, receipt_logo_png, "
-                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot FROM payments ORDER BY sort_order, rowid"
+                        + "receipt_member_code, receipt_member_phone, receipt_member_email, has_receipt_snapshot"
+                        + (version >= 8 ? ", adjustment_original_id, adjustment_original_receipt, adjustment_kind, adjustment_reason, adjustment_actor" : "")
+                        + " FROM payments ORDER BY sort_order, rowid"
                 : (version >= 3
                         ? "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method, currency_code, receipt_code FROM payments ORDER BY sort_order, rowid"
                         : "SELECT id, membership_id, member_name, plan_name, amount, paid_on, method FROM payments ORDER BY sort_order, rowid");
@@ -1209,7 +1236,10 @@ final class SqliteDatabase {
                         Payment.Method.valueOf(rs.getString(7)),
                         version >= 3 ? rs.getString(8) : WorkspaceSettings.DEFAULT_CURRENCY,
                         version >= 3 ? rs.getString(9) : "",
-                        receiptSnapshot));
+                        receiptSnapshot,
+                        version >= 8 && rs.getString(22) != null ? new Payment.Adjustment(UUID.fromString(rs.getString(22)),
+                                rs.getString(23), Payment.AdjustmentKind.valueOf(rs.getString(24)), rs.getString(25),
+                                rs.getString(26)) : null));
             }
         }
         List<Activity> activity = new ArrayList<>();
@@ -1247,17 +1277,32 @@ final class SqliteDatabase {
                 throw new IOException("Membership " + s.id() + " contains invalid dates or fee.");
             }
         }
-        Set<UUID> paymentIds = new HashSet<>();
+        Map<UUID, Payment> paymentIds = new HashMap<>();
         Set<String> receiptCodes = new HashSet<>();
         for (Payment p : data.payments()) {
             if (p.id() == null || p.membershipId() == null || !membershipIds.contains(p.membershipId())) {
                 throw new IOException("Payment references a missing subscription.");
             }
-            if (!paymentIds.add(p.id())) {
+            if (paymentIds.putIfAbsent(p.id(), p) != null) {
                 throw new IOException("Duplicate payment ID: " + p.id());
             }
             if (!p.receiptCode().isBlank() && !receiptCodes.add(p.receiptCode().toLowerCase(Locale.ROOT))) {
                 throw new IOException("Duplicate receipt number: " + p.receiptCode());
+            }
+        }
+        Map<UUID, BigDecimal> reductions = new HashMap<>();
+        for (Payment p : data.payments()) {
+            if (p.adjustment() == null) continue;
+            Payment original = paymentIds.get(p.adjustment().originalId());
+            if (original == null || original.adjustment() != null
+                    || !p.membershipId().equals(original.membershipId())
+                    || !p.currencyCode().equals(original.currencyCode())
+                    || !p.adjustment().originalReceipt().equals(original.receiptNumber())
+                    || p.paidOn().isBefore(original.paidOn())) {
+                throw new IOException("Invalid original receipt on adjustment " + p.receiptNumber() + ".");
+            }
+            if (reductions.merge(original.id(), p.amount().negate(), BigDecimal::add).compareTo(original.amount()) > 0) {
+                throw new IOException("Adjustments exceed the original receipt amount.");
             }
         }
     }

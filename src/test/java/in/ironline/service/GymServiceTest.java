@@ -231,6 +231,37 @@ class GymServiceTest {
     }
 
     @Test
+    void adjustmentsAreOwnerOnlyAndPreserveReceiptsWhileReopeningTheBalance() throws Exception {
+        service.startMembership(member("Synthetic Member", "0000000001"), plan(), TODAY);
+        Membership term = service.data().memberships().getFirst();
+        service.recordPayment(term.id(), TODAY, Payment.Method.CARD, new BigDecimal("500.00"));
+        var original = service.data().payments().getFirst();
+        service.setAccessGuard(scope -> {
+            if (scope == GymService.AccessScope.OWNER) throw new GymException("Owner required.");
+        });
+        assertThrows(GymException.class, () -> service.adjustPayment(original.id(),
+                Payment.AdjustmentKind.REFUND, new BigDecimal("30.00"), "Sample refund", "fixture-owner"));
+        assertEquals(1, service.data().payments().size());
+        service = reopen();
+        service.adjustPayment(original.id(), Payment.AdjustmentKind.REFUND,
+                new BigDecimal("30.00"), "Sample refund", "fixture-owner");
+        service.adjustPayment(original.id(), Payment.AdjustmentKind.CORRECTION,
+                new BigDecimal("20.00"), "Duplicate tender amount", "fixture-owner");
+        assertThrows(GymException.class, () -> service.adjustPayment(original.id(),
+                Payment.AdjustmentKind.REFUND, new BigDecimal("450.01"), "Sample refund", "fixture-owner"));
+        service = reopen();
+        var view = new GymOverview(service.data(), TODAY);
+        var entries = view.payments(term.id());
+        assertEquals(original, entries.getFirst());
+        assertEquals(3, entries.size());
+        assertEquals("fixture-owner", entries.getLast().adjustment().recordedBy());
+        assertEquals(original.receiptNumber(), entries.getLast().adjustment().originalReceipt());
+        assertEquals(new BigDecimal("450.00"), view.revenue());
+        assertEquals(new BigDecimal("1049.50"), view.balance(term));
+        assertTrue(Reports.receipt(entries.getLast(), term, false).contains(original.receiptNumber()));
+    }
+
+    @Test
     void moneyValidationAndIndianGroupingAreExact() throws Exception {
         assertThrows(GymException.class,
                 () -> service.savePlan(null, "Foundation", Plan.Term.MONTHLY, new BigDecimal("0.001"), true));

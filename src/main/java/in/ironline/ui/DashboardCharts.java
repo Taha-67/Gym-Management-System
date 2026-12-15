@@ -23,8 +23,14 @@ final class DashboardCharts {
 
     static Pane collectionsChart(List<RevenueReport.Month> months, YearMonth current,
                                  Consumer<RevenueReport.Month> openMonth) {
-        double peak = months.stream().mapToDouble(month -> month.total().doubleValue()).max().orElse(1);
-        double ceiling = chartCeiling(peak);
+        String currency = Formats.activeSettings().currencyCode();
+        var values = months.stream().map(month -> month.totalsByCurrency()
+                .getOrDefault(currency, BigDecimal.ZERO)).toList();
+        double peak = values.stream().mapToDouble(BigDecimal::doubleValue).max().orElse(0);
+        double low = values.stream().mapToDouble(BigDecimal::doubleValue).min().orElse(0);
+        double floor = low < 0 ? -chartCeiling(-low) : 0;
+        double ceiling = peak > 0 ? chartCeiling(peak) : (floor < 0 ? 0 : 1);
+        double span = ceiling - floor;
         int intervals = 5;
         List<Column> columns = new ArrayList<>();
         List<Label> ticks = new ArrayList<>();
@@ -36,7 +42,8 @@ final class DashboardCharts {
             @Override protected void layoutChildren() {
                 double bottom = snapPositionY(getHeight() - 18);
                 double height = Math.max(1, bottom - 7);
-                double gutter = 31;
+                double gutter = floor < 0 ? 48 : 31;
+                double zero = snapPositionY(bottom + height * floor / span);
                 double slot = (getWidth() - gutter) / columns.size();
                 Column inspected = columns.stream().filter(c -> c.inspect.isHover()).findFirst()
                         .orElseGet(() -> columns.stream().filter(c -> c.inspect.isFocused()).findFirst().orElse(null));
@@ -56,9 +63,10 @@ final class DashboardCharts {
                     Column col = columns.get(i);
                     double center = gutter + slot * (i + 0.5);
                     double width = snapSizeX(Math.min(47, slot * 0.58));
-                    double barHeight = snapSizeY(height * col.value.doubleValue() / ceiling);
+                    double end = snapPositionY(bottom - height * (col.value.doubleValue() - floor) / span);
+                    double barHeight = Math.abs(zero - end);
                     col.ink.setX(snapPositionX(center - width / 2));
-                    col.ink.setY(bottom - barHeight);
+                    col.ink.setY(Math.min(zero, end));
                     col.ink.setWidth(width);
                     col.ink.setHeight(barHeight);
                     col.track.setX(col.ink.getX());
@@ -67,7 +75,7 @@ final class DashboardCharts {
                     col.track.setHeight(height);
                     centerLabel(col.month, center, bottom + 4);
                     col.amount.setVisible(slot >= 48 || col == inspected);
-                    centerLabel(col.amount, center, bottom - barHeight - col.amount.prefHeight(-1) - 3);
+                    centerLabel(col.amount, center, Math.max(0, Math.min(zero, end) - col.amount.prefHeight(-1) - 3));
                     col.inspect.resizeRelocate(gutter + slot * i, 0, slot, getHeight());
                     col.ink.pseudoClassStateChanged(javafx.css.PseudoClass.getPseudoClass("inspected"), col == inspected);
                     if (col == inspected) {
@@ -91,14 +99,14 @@ final class DashboardCharts {
             Line line = new Line();
             line.getStyleClass().add("chart-rule");
             rules.add(line);
-            Label tick = Ui.label(Formats.compactMoney(ceiling * i / intervals), "chart-axis-label");
+            Label tick = Ui.label(Formats.compactMoney(floor + span * i / intervals), "chart-axis-label");
             ticks.add(tick);
             chart.getChildren().addAll(line, tick);
         }
-        StringBuilder description = new StringBuilder("Monthly collections. ");
+        StringBuilder description = new StringBuilder("Monthly net collections chart in " + currency + ". ");
         months.forEach(bucket -> {
             YearMonth month = bucket.month();
-            BigDecimal amount = bucket.total();
+            BigDecimal amount = bucket.totalsByCurrency().getOrDefault(currency, BigDecimal.ZERO);
             boolean latest = month.equals(current);
             Rectangle ink = new Rectangle();
             Rectangle track = new Rectangle();
@@ -108,6 +116,7 @@ final class DashboardCharts {
             ink.setArcWidth(10);
             ink.setArcHeight(10);
             ink.getStyleClass().addAll("collection-bar", latest ? "current-bar" : "previous-bar");
+            if (amount.signum() < 0) ink.getStyleClass().add("adjustment-bar");
             String caption = Formats.shortMonth(month, months.size() > 12, Formats.activeSettings());
             String exactMonth = Formats.fullMonthYear(month);
             String fullAmount = Formats.moneyTotals(bucket.totalsByCurrency(), Formats.activeSettings());
