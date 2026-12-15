@@ -1,5 +1,7 @@
 # GymStack — Cross-Platform Architecture & Commercial Readiness Assessment
 
+> This assessment records the v1.7.0 baseline and earlier roadmap. See [2.0.0 commercial readiness](v2-commercial-readiness.md) and [candidate notes](releases/v2.0.0.md) for current scope and approvals.
+
 ## 1. Cross-Platform Architecture Audit
 
 GymStack uses Java 21, OpenJFX 21 (`javafx-controls`, `javafx-graphics`, `javafx-base`), Eclipse Temurin `jlink` custom runtime images, and `jpackage` native bundles.

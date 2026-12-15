@@ -102,7 +102,9 @@ if [[ "${GYMSTACK_SKIP_TESTS:-0}" == "1" ]]; then
     MVN_ARGS+=(-DskipTests)
 fi
 
-"$ROOT/mvnw" "${MVN_ARGS[@]}" package \
+"$ROOT/mvnw" "${MVN_ARGS[@]}" "-Djavafx.platform=$JAVAFX_CLASSIFIER" package
+
+"$ROOT/mvnw" -B \
     org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies \
     -DincludeScope=runtime \
     -DincludeGroupIds=org.openjfx \
@@ -135,16 +137,31 @@ done
     --compress=zip-6 \
     --output "$RUNTIME"
 
+NOTICES="$WORK/release-notices"
+mkdir -p "$NOTICES"
+cp -R "$ROOT/licenses" "$NOTICES/"
+cp "$ROOT/INSTALL.md" "$ROOT/docs/SECURITY_AND_PRIVACY.md" "$NOTICES/"
+cp "$TARGET/GymStack-maven-sbom.json" "$NOTICES/licenses/"
+printf '%s\n' "$METADATA" > "$NOTICES/licenses/Runtime-build.txt"
+(
+    cd "$APP_INPUT"
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum -- *.jar
+    else
+        shasum -a 256 -- *.jar
+    fi
+) > "$NOTICES/licenses/Application-jars.sha256"
+
 stage_project_source() {
     local dest="$1"
     local paths=(
         src/main src/test .mvn/wrapper .github/workflows
         tests/browser/.gitignore tests/browser/package.json tests/browser/package-lock.json
-        tests/browser/playwright.config.mjs tests/browser/server.mjs tests/browser/showcase.spec.mjs
+        tests/browser/playwright.config.mjs tests/browser/server.mjs tests/browser/showcase.spec.mjs tests/browser/operations.spec.mjs
         scripts/package-local-setup.ps1 scripts/verify-portable.ps1 scripts/gymstack.ico
         scripts/package-unix.sh scripts/verify-unix.sh scripts/gymstack.png
         docs/gymstack-logo.svg docs/screenshots docs/design-reference docs/releases
-        docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md
+        docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md docs/SECURITY_AND_PRIVACY.md docs/v2-commercial-readiness.md
         docs/final-desktop/interaction.mp4 docs/final-desktop/exact-dashboard site licenses
         pom.xml mvnw mvnw.cmd launch.cmd launch.sh .gitignore .gitattributes
         README.md DESIGN.md INSTALL.md AGENTS.md
@@ -185,9 +202,7 @@ if [[ "$OS_SLUG" == "linux" ]]; then
 
     IMAGE="$PAYLOAD/GymStack"
     stage_project_source "$IMAGE/Project Source"
-    cp "$ROOT/INSTALL.md" "$IMAGE/"
-    cp -R "$ROOT/licenses" "$IMAGE/"
-    printf '%s\n' "$METADATA" > "$IMAGE/licenses/Runtime-build.txt"
+    cp -R "$NOTICES/." "$IMAGE/"
 
     for rel in "bin/GymStack" "lib/runtime/legal/java.base/LICENSE" "lib/app/$JAR" "lib/app/GymStack.cfg" "lib/app/jna-${JNA_VERSION}.jar" "lib/app/sqlite-jdbc-${SQLITE_VERSION}.jar" "lib/app/pdfbox-${PDFBOX_VERSION}.jar" "INSTALL.md" "licenses/README.md" "licenses/Inter-OFL.txt" "licenses/OpenJFX/LICENSE" "Project Source/pom.xml"; do
         if [[ ! -f "$IMAGE/$rel" ]]; then
@@ -225,6 +240,7 @@ if [[ "$OS_SLUG" == "linux" ]]; then
             --main-class in.ironline.ui.PortableLauncher \
             --runtime-image "$RUNTIME" \
             --icon "$ROOT/scripts/gymstack.png" \
+            --app-content "$NOTICES" \
             --description "GymStack Gym Management System"
         BUILT_DEB="$(find "$DEB_OUT" -maxdepth 1 -type f -name '*.deb' | head -n 1)"
         if [[ -z "$BUILT_DEB" ]]; then
@@ -274,9 +290,7 @@ else
     mkdir -p "$DMG_STAGE"
     cp -R "$APP_BUNDLE" "$DMG_STAGE/GymStack.app"
     ln -s /Applications "$DMG_STAGE/Applications"
-    cp "$ROOT/INSTALL.md" "$DMG_STAGE/"
-    cp -R "$ROOT/licenses" "$DMG_STAGE/"
-    printf '%s\n' "$METADATA" > "$DMG_STAGE/licenses/Runtime-build.txt"
+    cp -R "$NOTICES/." "$DMG_STAGE/"
 
     DMG_PATH="$DIST/GymStack-${VERSION}-macos-${ARCH_SLUG}.dmg"
     # Prevent Spotlight from indexing the staging folder and retry transient hdiutil Volume locks on CI runners.

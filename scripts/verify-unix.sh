@@ -131,11 +131,16 @@ if [[ "$OS_SLUG" == "linux" ]]; then
     DEB_PATH="$DIST/GymStack-${VERSION}-linux-${ARCH_SLUG}.deb"
     if [[ -f "$DEB_PATH" ]]; then
         verify_sha256 "$DEB_PATH"
-        if [[ "$(id -u)" -eq 0 ]] || (command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null); then
+        if [[ "${GYMSTACK_VERIFY_DEB_EXTRACT:-0}" != "1" ]] &&
+           { [[ "$(id -u)" -eq 0 ]] || (command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null); }; then
             sudo apt-get install -y "$DEB_PATH"
             smoke_launch "/opt/gymstack/bin/GymStack" "$SCRATCH/profile-deb" "GymStack/data"
         else
-            echo "Verified .deb checksum; skipping system install without passwordless sudo."
+            DEB_EXTRACT="$SCRATCH/Debian Extracted Space Path"
+            mkdir -p "$DEB_EXTRACT"
+            dpkg-deb -x "$DEB_PATH" "$DEB_EXTRACT"
+            smoke_launch "$DEB_EXTRACT/opt/gymstack/bin/GymStack" "$SCRATCH/profile-deb" "GymStack/data"
+            echo "Verified the extracted .deb launcher. System installation was skipped."
         fi
     fi
 else

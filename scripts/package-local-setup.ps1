@@ -41,7 +41,8 @@ $jar = "$($pom.project.artifactId)-$version.jar"
 $required = @('GymStack.exe', 'runtime/bin/server/jvm.dll', 'runtime/legal/java.base/LICENSE',
     "app/$jar", 'app/GymStack.cfg', 'INSTALL.md', 'Project Source/pom.xml',
     'Project Source/scripts/package-local-setup.ps1', 'licenses/README.md',
-    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', "app/jna-$jna.jar", "app/sqlite-jdbc-$sqlite.jar",
+    'licenses/Inter-OFL.txt', 'licenses/OpenJFX/LICENSE', 'licenses/GymStack-maven-sbom.json',
+    'licenses/Application-jars.sha256', "app/jna-$jna.jar", "app/sqlite-jdbc-$sqlite.jar",
     "app/pdfbox-$pdfbox.jar")
 $required += @('base', 'graphics', 'controls') | ForEach-Object { "app/javafx-$_-$javafx-win.jar" }
 
@@ -49,7 +50,8 @@ New-Item -ItemType Directory -Force -Path $appInput, $payload, $dist | Out-Null
 Push-Location -LiteralPath $root
 try {
     $env:JAVA_HOME = $JdkHome
-    Invoke-Checked "$root\mvnw.cmd" @('-B', 'package', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
+    Invoke-Checked "$root\mvnw.cmd" @('-B', 'package')
+    Invoke-Checked "$root\mvnw.cmd" @('-B', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
         '-DincludeScope=runtime', '-DincludeGroupIds=org.openjfx', '-DincludeClassifiers=win', "-DoutputDirectory=$appInput")
     Invoke-Checked "$root\mvnw.cmd" @('-B', 'org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies',
         '-DincludeScope=runtime', '-DincludeGroupIds=net.java.dev.jna,io.github.willena,org.apache.pdfbox,commons-logging', "-DoutputDirectory=$appInput")
@@ -72,11 +74,11 @@ try {
     # Deliberately include only project source and documentation. Live data and Git metadata stay local.
     $sourcePaths = @('src/main', 'src/test', '.mvn/wrapper', '.github/workflows',
         'tests/browser/.gitignore', 'tests/browser/package.json', 'tests/browser/package-lock.json',
-        'tests/browser/playwright.config.mjs', 'tests/browser/server.mjs', 'tests/browser/showcase.spec.mjs',
+        'tests/browser/playwright.config.mjs', 'tests/browser/server.mjs', 'tests/browser/showcase.spec.mjs', 'tests/browser/operations.spec.mjs',
         'scripts/package-local-setup.ps1', 'scripts/verify-portable.ps1', 'scripts/gymstack.ico',
         'scripts/package-unix.sh', 'scripts/verify-unix.sh', 'scripts/gymstack.png',
         'docs/gymstack-logo.svg', 'docs/screenshots', 'docs/design-reference', 'docs/releases',
-        'docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md',
+        'docs/CROSS_PLATFORM_AND_COMMERCIAL_READINESS.md', 'docs/SECURITY_AND_PRIVACY.md', 'docs/v2-commercial-readiness.md',
         'docs/final-desktop/interaction.mp4', 'docs/final-desktop/exact-dashboard', 'site', 'licenses',
         'pom.xml', 'mvnw', 'mvnw.cmd', 'launch.cmd', 'launch.sh', '.gitignore', '.gitattributes',
         'README.md', 'DESIGN.md', 'INSTALL.md', 'AGENTS.md')
@@ -87,6 +89,13 @@ try {
     }
     Copy-Item -LiteralPath (Join-Path $root 'INSTALL.md') -Destination $image
     Copy-Item -LiteralPath (Join-Path $root 'licenses') -Destination $image -Recurse
+    Copy-Item -LiteralPath (Join-Path $root 'docs/SECURITY_AND_PRIVACY.md') -Destination $image
+    Copy-Item -LiteralPath (Join-Path $target 'GymStack-maven-sbom.json') -Destination (Join-Path $image 'licenses')
+    $jarHashes = Get-ChildItem -LiteralPath $appInput -File -Filter '*.jar' | Sort-Object Name | ForEach-Object {
+        $digest = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$digest  $($_.Name)"
+    }
+    Set-Content -LiteralPath (Join-Path $image 'licenses/Application-jars.sha256') -Value $jarHashes -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $image 'licenses/Runtime-build.txt') -Value $metadata -Encoding UTF8
 
     foreach ($relative in $required) {

@@ -54,6 +54,9 @@ test('showcase loads at the Pages project path and links to the demo', async ({ 
     const target = await link.getAttribute('href');
     await expect(page.locator(target)).toHaveCount(1);
   }
+  const sagePreview = page.getByRole('img', { name: /GymStack desktop Demo in Sage appearance/ });
+  await sagePreview.scrollIntoViewIfNeeded();
+  await expect.poll(() => sagePreview.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   const downloadTabs = page.getByRole('group', { name: 'Choose operating system and architecture' });
   for (const [label, expectedHref, expectedBadge] of [
     ['Windows x64', /\/releases\/download\/v1\.7\.0\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
