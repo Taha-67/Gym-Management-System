@@ -1,8 +1,8 @@
 # Install GymStack
 
-GymStack 2.0.0 is a release candidate. The package targets are Windows x64, macOS Apple Silicon and Intel, and Linux x64 and ARM64. The launcher includes Java 21. A fresh app opens in **Demo** with fictional records. Use **Workspace → Switch to live workspace** to work with encrypted operational records. A returning installation opens its last selected workspace.
+GymStack 2.0.0 is available for Windows x64, macOS Apple Silicon and Intel, and Linux x64 and ARM64. The launcher includes Java 21. A fresh app opens in **Demo** with fictional records. Use **Workspace → Switch to live workspace** to work with encrypted operational records. A returning installation opens its last selected workspace.
 
-Published downloads remain available for [v1.7.0](https://github.com/Taha-67/GymStack/releases/tag/v1.7.0). Use the version printed on your package and its matching checksum. Candidate packages are for verification until approved for release.
+Published downloads are available on [GymStack v2.0.0](https://github.com/Taha-67/GymStack/releases/tag/v2.0.0) (previous release: [v1.7.0](https://github.com/Taha-67/GymStack/releases/tag/v1.7.0)). Verify every download against its matching `.sha256` file before launch.
 
 ## Set up a Live workspace
 
@@ -17,7 +17,7 @@ Published downloads remain available for [v1.7.0](https://github.com/Taha-67/Gym
 
 1. In v1.7.0, export an encrypted Live backup and keep the database, checksum and key sidecar together. Verify that you have the Recovery Key or export passphrase for that copy. Keep a copy on another storage device you control.
 2. Close GymStack, then extract the new portable package into a separate folder or install the matching platform package. Do not copy the workspace database into the application folder.
-3. Open the candidate and unlock Live with the existing protection method. The application writes a safety snapshot before upgrading the workspace schema in place. Review existing staff, attendance, subscriptions, payments and receipts before relying on the upgraded workspace.
+3. Open GymStack v2.0.0 and unlock Live with the existing protection method. The application writes a safety snapshot before upgrading the workspace schema in place. Review existing staff, attendance, subscriptions, payments and receipts before relying on the upgraded workspace.
 4. For rollback, preserve the upgraded data and use the pre-upgrade v1.7.0 backup with v1.7.0 in a separate data directory. v1.7.0 cannot open the newer schema. Export any required records created after upgrading before falling back.
 
 For backup transfer and recovery details, see [Security and privacy](docs/SECURITY_AND_PRIVACY.md).
@@ -26,10 +26,10 @@ For backup transfer and recovery details, see [Security and privacy](docs/SECURI
 
 ## Windows x64
 
-- **Historical v1.7.0 verification:** Windows 11 x64 was tested on a physical workstation and in CI. The 2.0.0 candidate requires its own Windows verification.
-- **Untested minimum OS:** Windows 10 x64 is outside this candidate’s verification.
+- **Verified environment:** Windows 11 x64 was tested on a physical workstation and in CI.
+- **Untested minimum OS:** Windows 10 x64 is outside this release’s verification.
 
-1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [stable v1.7.0 release](https://github.com/Taha-67/GymStack/releases/tag/v1.7.0) or your approved candidate package set.
+1. Download `GymStack-Local-Setup.zip` and `GymStack-Local-Setup.zip.sha256` from the [v2.0.0 release](https://github.com/Taha-67/GymStack/releases/tag/v2.0.0).
 2. Verify the download in PowerShell before extracting:
    ```powershell
    Get-FileHash -Algorithm SHA256 GymStack-Local-Setup.zip
@@ -45,8 +45,8 @@ For backup transfer and recovery details, see [Security and privacy](docs/SECURI
 
 ## macOS (Apple Silicon arm64 & Intel x64)
 
-- **Historical v1.7.0 verification:** Both architectures were packaged and smoke-tested in CI. Candidate verification for these architectures is pending.
-- **Physical Mac testing:** Pending on both architectures. Historical verification covered the CI images used by the release.
+- **CI verification:** Both architectures were packaged and smoke-tested in CI.
+- **Physical Mac testing:** Pending on both architectures. Verification covered the CI images used by the release.
 
 1. Download the matching `.dmg` (`macos-arm64` for Apple Silicon or `macos-x64` for Intel) and its `.sha256` file.
 2. Verify in Terminal:
@@ -55,7 +55,7 @@ For backup transfer and recovery details, see [Security and privacy](docs/SECURI
    ```
    *(Replace `macos-arm64` with `macos-x64` for Intel Macs.)*
 3. Open the `.dmg` and drag **`GymStack.app`** into **Applications**.
-4. The candidate uses an ad-hoc signature and macOS may block it until you grant an exception. For an approved package whose source and checksum you have verified, follow [Apple's per-app opening instructions](https://support.apple.com/en-us/102445).
+4. The app uses an ad-hoc signature and macOS may block it until you grant an exception. Once you have verified the source and checksum, follow [Apple's per-app opening instructions](https://support.apple.com/en-us/102445).
 
 - **Local data folder:** `~/Library/Application Support/GymStack/data`
 
@@ -63,7 +63,7 @@ For backup transfer and recovery details, see [Security and privacy](docs/SECURI
 
 ## Linux (x64 & ARM64)
 
-- **Build targets:** Ubuntu 22.04 x64 and Ubuntu 24.04 ARM64 CI images. See the candidate notes for platform checks.
+- **Build targets:** Ubuntu 22.04 x64 and Ubuntu 24.04 ARM64 CI images. See the [v2.0.0 release notes](docs/releases/v2.0.0.md) for platform checks.
 - **Physical & minimum OS status:** **No physical Linux desktop has been tested yet.** Non-CI distributions (Ubuntu 24.04 x64, Debian 12+, Fedora/Arch tarballs, or non-Ubuntu ARM64 distros) follow upstream library bounds below and have not been individually tested.
 
 ### Option A — Debian / Ubuntu `.deb`

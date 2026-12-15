@@ -59,11 +59,11 @@ test('showcase loads at the Pages project path and links to the demo', async ({ 
   await expect.poll(() => sagePreview.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   const downloadTabs = page.getByRole('group', { name: 'Choose operating system and architecture' });
   for (const [label, expectedHref, expectedBadge] of [
-    ['Windows x64', /\/releases\/download\/v1\.7\.0\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
-    ['macOS Silicon', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-macos-arm64\.dmg$/, 'CI VM tested · No real Mac'],
-    ['macOS Intel', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-macos-x64\.dmg$/, 'CI VM tested · No real Mac'],
-    ['Linux x64', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-linux-x64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
-    ['Linux ARM64', /\/releases\/download\/v1\.7\.0\/GymStack-1\.7\.0-linux-arm64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+    ['Windows x64', /\/releases\/download\/v2\.0\.0\/GymStack-Local-Setup\.zip$/, 'Physical PC + CI tested'],
+    ['macOS Silicon', /\/releases\/download\/v2\.0\.0\/GymStack-2\.0\.0-macos-arm64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['macOS Intel', /\/releases\/download\/v2\.0\.0\/GymStack-2\.0\.0-macos-x64\.dmg$/, 'CI VM tested · No real Mac'],
+    ['Linux x64', /\/releases\/download\/v2\.0\.0\/GymStack-2\.0\.0-linux-x64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
+    ['Linux ARM64', /\/releases\/download\/v2\.0\.0\/GymStack-2\.0\.0-linux-arm64\.tar\.gz$/, 'Xvfb CI tested · No real Linux'],
   ]) {
     const tab = downloadTabs.getByRole('button', { name: label, exact: true });
     await tab.click();
